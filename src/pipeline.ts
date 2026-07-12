@@ -1,0 +1,319 @@
+import { query } from "@anthropic-ai/claude-agent-sdk";
+import { execFileSync, execSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { pipelineStages, type PipelineStageDefinition } from "./stages.js";
+import { buildStageHooks } from "./hooks.js";
+
+export interface StageRunResult {
+  stageName: string;
+  costUsd: number;
+  durationMs: number;
+  numTurns: number;
+  resultText: string;
+}
+
+export type PipelineNodeName = "plan" | "research" | "implement" | "validate" | "review" | "merge-request";
+
+export const pipelineNodeNames: PipelineNodeName[] = [
+  "plan",
+  "research",
+  "implement",
+  "validate",
+  "review",
+  "merge-request",
+];
+
+const maximumValidationRetries = 2;
+const maximumReviewIterations = 2;
+
+export function extractMarkerLines(documentText: string, marker: string): string[] {
+  return documentText.split("\n").filter((line) => line.trimStart().startsWith(marker));
+}
+
+export function reviewVerdict(reviewDocument: string): "APPROVE" | "REQUEST_CHANGES" | "MISSING" {
+  if (reviewDocument.includes("VERDICT: REQUEST_CHANGES")) return "REQUEST_CHANGES";
+  if (reviewDocument.includes("VERDICT: APPROVE")) return "APPROVE";
+  return "MISSING";
+}
+
+function stageDefinitionByName(stageName: string): PipelineStageDefinition {
+  const stageDefinition = pipelineStages.find((candidate) => candidate.stageName === stageName);
+  if (!stageDefinition) throw new Error(`unknown stage: ${stageName}`);
+  return stageDefinition;
+}
+
+function readSpecArtifact(specDirectory: string, artifactFileName: string): string {
+  const artifactPath = join(specDirectory, artifactFileName);
+  return existsSync(artifactPath) ? readFileSync(artifactPath, "utf8") : "";
+}
+
+function nextSpecDirectoryName(specsRoot: string, taskDescription: string): string {
+  const existingSpecCount = existsSync(specsRoot)
+    ? readdirSync(specsRoot).filter((entry) => /^\d{4}-/.test(entry)).length
+    : 0;
+  const sequenceNumber = String(existingSpecCount + 1).padStart(4, "0");
+  const slug = taskDescription
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 40);
+  return `${sequenceNumber}-${slug}`;
+}
+
+function readValidationCommands(workingDirectory: string): string[] {
+  const configPath = join(workingDirectory, ".devpipe.json");
+  if (!existsSync(configPath)) return [];
+  try {
+    const parsedConfig = JSON.parse(readFileSync(configPath, "utf8"));
+    return Array.isArray(parsedConfig.validationCommands) ? parsedConfig.validationCommands : [];
+  } catch {
+    console.log("validate: .devpipe.json is not valid JSON — skipping validation");
+    return [];
+  }
+}
+
+interface ValidationOutcome {
+  passed: boolean;
+  failureReport: string;
+}
+
+function runValidationNode(workingDirectory: string): ValidationOutcome {
+  const validationCommands = readValidationCommands(workingDirectory);
+  if (validationCommands.length === 0) {
+    console.log("validate: no validationCommands in .devpipe.json — skipping");
+    return { passed: true, failureReport: "" };
+  }
+  const failureReports: string[] = [];
+  for (const validationCommand of validationCommands) {
+    try {
+      execSync(validationCommand, { cwd: workingDirectory, stdio: "pipe" });
+      console.log(`validate: pass — ${validationCommand}`);
+    } catch (validationError) {
+      const executionError = validationError as { stdout?: Buffer; stderr?: Buffer };
+      const combinedOutput = `${executionError.stdout ?? ""}\n${executionError.stderr ?? ""}`;
+      const outputTail = combinedOutput.split("\n").slice(-50).join("\n");
+      failureReports.push(`FAILED: ${validationCommand}\n${outputTail}`);
+      console.log(`validate: FAIL — ${validationCommand}`);
+    }
+  }
+  return { passed: failureReports.length === 0, failureReport: failureReports.join("\n\n") };
+}
+
+export async function runStage(
+  stageDefinition: PipelineStageDefinition,
+  stagePrompt: string,
+  specDirectory: string,
+  workingDirectory: string,
+): Promise<StageRunResult> {
+  const stageStartTime = Date.now();
+  let costUsd = 0;
+  let numTurns = 0;
+  let resultText = "";
+
+  for await (const message of query({
+    prompt: stagePrompt,
+    options: {
+      cwd: workingDirectory,
+      model: stageDefinition.modelIdentifier,
+      systemPrompt: stageDefinition.systemPrompt,
+      allowedTools: stageDefinition.allowedTools,
+      disallowedTools: stageDefinition.disallowedTools,
+      mcpServers: stageDefinition.mcpServers,
+      permissionMode: "acceptEdits",
+      settingSources: ["project"],
+      hooks: buildStageHooks(stageDefinition.stageName, workingDirectory, join(specDirectory, "audit.log")),
+    },
+  })) {
+    if (message.type === "result") {
+      resultText = "result" in message ? String(message.result ?? "") : "";
+      costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
+      numTurns = "num_turns" in message ? Number(message.num_turns ?? 0) : 0;
+    }
+  }
+
+  return {
+    stageName: stageDefinition.stageName,
+    costUsd,
+    durationMs: Date.now() - stageStartTime,
+    numTurns,
+    resultText,
+  };
+}
+
+async function runAgentNode(
+  nodeName: PipelineNodeName,
+  stagePrompt: string,
+  specDirectory: string,
+  workingDirectory: string,
+  stageResults: StageRunResult[],
+): Promise<void> {
+  const stageDefinition = stageDefinitionByName(nodeName);
+  console.log(`\n=== stage: ${stageDefinition.stageName} (${stageDefinition.modelIdentifier}) ===`);
+  const stageResult = await runStage(stageDefinition, stagePrompt, specDirectory, workingDirectory);
+  stageResults.push(stageResult);
+  console.log(
+    `=== done: ${stageResult.stageName} | $${stageResult.costUsd.toFixed(4)} | ` +
+      `${stageResult.numTurns} turns | ${(stageResult.durationMs / 1000).toFixed(0)}s ===`,
+  );
+}
+
+function haltPipeline(
+  haltReason: string,
+  detailLines: string[],
+  taskDescription: string,
+  specDirectory: string,
+  resumeNode: PipelineNodeName,
+): void {
+  console.log(`\n=== HALT: ${haltReason} ===`);
+  for (const detailLine of detailLines) console.log(detailLine);
+  console.log(
+    `\nResolve in ${specDirectory}, then resume with:\n` +
+      `  devpipe "${taskDescription}" --spec ${basename(specDirectory)} --from ${resumeNode}`,
+  );
+}
+
+export async function runPipeline(
+  taskDescription: string,
+  workingDirectory: string,
+  onlyStages?: string[],
+  resumeSpecDirectoryName?: string,
+  startNode?: PipelineNodeName,
+): Promise<StageRunResult[]> {
+  const specsRoot = join(workingDirectory, "specs");
+  const specDirectory = resumeSpecDirectoryName
+    ? join(specsRoot, resumeSpecDirectoryName)
+    : join(specsRoot, nextSpecDirectoryName(specsRoot, taskDescription));
+
+  if (resumeSpecDirectoryName) {
+    if (!existsSync(specDirectory)) throw new Error(`spec directory not found: ${specDirectory}`);
+  } else {
+    mkdirSync(specDirectory, { recursive: true });
+    execFileSync("git", ["tag", "-f", "pipeline-start"], { cwd: workingDirectory });
+  }
+
+  if (onlyStages) {
+    return runManualStageSequence(taskDescription, workingDirectory, specDirectory, onlyStages);
+  }
+
+  const stageResults: StageRunResult[] = [];
+  let currentNode: PipelineNodeName = startNode ?? "plan";
+  let validationRetryCount = 0;
+  let reviewIterationCount = 0;
+  let implementRetryContextFileName: string | undefined;
+
+  while (true) {
+    if (currentNode === "validate") {
+      console.log("\n=== stage: validate (code gate) ===");
+      const validationOutcome = runValidationNode(workingDirectory);
+      if (validationOutcome.passed) {
+        currentNode = "review";
+        continue;
+      }
+      if (validationRetryCount >= maximumValidationRetries) {
+        haltPipeline(
+          `validation still failing after ${maximumValidationRetries} retries`,
+          [validationOutcome.failureReport],
+          taskDescription,
+          specDirectory,
+          "implement",
+        );
+        return stageResults;
+      }
+      validationRetryCount += 1;
+      writeFileSync(
+        join(specDirectory, "validation.md"),
+        `# Validation failures (attempt ${validationRetryCount})\n\n${validationOutcome.failureReport}\n`,
+      );
+      implementRetryContextFileName = "validation.md";
+      currentNode = "implement";
+      continue;
+    }
+
+    const stageDefinition = stageDefinitionByName(currentNode);
+    const stagePrompt =
+      currentNode === "implement" && implementRetryContextFileName && stageDefinition.buildRetryPrompt
+        ? stageDefinition.buildRetryPrompt(specDirectory, implementRetryContextFileName)
+        : stageDefinition.buildPrompt(specDirectory, taskDescription);
+    if (currentNode === "implement") implementRetryContextFileName = undefined;
+
+    await runAgentNode(currentNode, stagePrompt, specDirectory, workingDirectory, stageResults);
+
+    if (currentNode === "plan") {
+      const openQuestionLines = extractMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
+      if (openQuestionLines.length > 0) {
+        haltPipeline(
+          "open questions in requirements.md",
+          openQuestionLines,
+          taskDescription,
+          specDirectory,
+          "research",
+        );
+        return stageResults;
+      }
+      currentNode = "research";
+    } else if (currentNode === "research") {
+      currentNode = "implement";
+    } else if (currentNode === "implement") {
+      currentNode = "validate";
+    } else if (currentNode === "review") {
+      const verdict = reviewVerdict(readSpecArtifact(specDirectory, "review.md"));
+      if (verdict === "APPROVE") {
+        currentNode = "merge-request";
+      } else if (verdict === "REQUEST_CHANGES") {
+        if (reviewIterationCount >= maximumReviewIterations) {
+          haltPipeline(
+            `review still requesting changes after ${maximumReviewIterations} implement iterations`,
+            extractMarkerLines(readSpecArtifact(specDirectory, "review.md"), "VERDICT:"),
+            taskDescription,
+            specDirectory,
+            "implement",
+          );
+          return stageResults;
+        }
+        reviewIterationCount += 1;
+        implementRetryContextFileName = "review.md";
+        currentNode = "implement";
+      } else {
+        haltPipeline("review.md has no VERDICT line", [], taskDescription, specDirectory, "review");
+        return stageResults;
+      }
+    } else if (currentNode === "merge-request") {
+      return stageResults;
+    }
+  }
+}
+
+async function runManualStageSequence(
+  taskDescription: string,
+  workingDirectory: string,
+  specDirectory: string,
+  onlyStages: string[],
+): Promise<StageRunResult[]> {
+  const stageResults: StageRunResult[] = [];
+  for (const stageDefinition of pipelineStages) {
+    if (!onlyStages.includes(stageDefinition.stageName)) continue;
+    await runAgentNode(
+      stageDefinition.stageName as PipelineNodeName,
+      stageDefinition.buildPrompt(specDirectory, taskDescription),
+      specDirectory,
+      workingDirectory,
+      stageResults,
+    );
+
+    if (stageDefinition.stageName === "plan") {
+      const openQuestionLines = extractMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
+      if (openQuestionLines.length > 0) {
+        haltPipeline("open questions in requirements.md", openQuestionLines, taskDescription, specDirectory, "research");
+        break;
+      }
+    }
+    if (stageDefinition.stageName === "review") {
+      if (reviewVerdict(readSpecArtifact(specDirectory, "review.md")) === "REQUEST_CHANGES") {
+        haltPipeline("review requested changes", [], taskDescription, specDirectory, "implement");
+        break;
+      }
+    }
+  }
+  return stageResults;
+}

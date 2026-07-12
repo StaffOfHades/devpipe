@@ -1,0 +1,72 @@
+# devpipe — project context
+
+## What this is
+
+A personal AI-assisted development platform built on the Claude Agent SDK (TypeScript). It runs a deterministic five-stage pipeline — plan → research → implement → review → merge-request — where each stage is an independent `query()` call with its own model, system prompt, tool allowlist, and at most one MCP server. Orchestration is plain TypeScript, not agentic delegation: the pipeline shape is fixed code, and agentic freedom exists only inside each stage.
+
+## Core design principles (do not violate)
+
+1. **Specs are the memory.** Stages never share transcripts. They communicate only through markdown files in `specs/NNNN-slug/` (requirements.md, research.md, plan.md, review.md). Anything decided gets written down; anything written down is never re-derived in context.
+2. **Minimal tool surface per stage.** Every tool schema costs tokens on every turn. A stage gets a tool or MCP server only if its job requires it. The reviewer has no Edit tool by design — it reports, never fixes. The MR author reads spec docs, never the diff.
+3. **Search escalation ladder, not search MCPs.** ripgrep → ast-grep → ctags via Bash (documented in `.claude/skills/code-search/SKILL.md`), with the claude-context semantic-search MCP as tier 4, scoped to the research stage only.
+4. **Deterministic orchestration.** Pipeline flow, stage gating (the reviewer's `VERDICT:` line), and sequencing live in TypeScript. Never move orchestration decisions into prompts.
+5. **Portability.** Durable assets (prompts, skills, specs, search tooling) stay vendor-neutral markdown/CLI. Only `pipeline.ts`'s use of `query()` is Anthropic-specific, and it must stay that way — a harness swap should be a weekend job.
+6. **Audit trail.** A PostToolUse hook git-commits after every Edit/Write with message `agent(<stage>): checkpoint <file>`. Keep this behavior in any refactor.
+
+## Design direction (Kiro-era learnings, discussed 2026-07-11)
+
+The owner previously built this workflow as a hand-rolled multi-agent system in Kiro (orchestrator doubling as general-purpose agent, Jira agent, requirement researcher, code researcher, solution analyst, coder, validator, publisher, merge reviewer; non-linear, gap-gated pipeline). Learnings that now bind devpipe design:
+
+1. **Interns model.** Stages are interns: very good in a narrow scope, they never naturally improve. All improvement flows into durable assets — stage prompts, skills, specs — and the eval harness measures whether a change reduced human nudging. Repeated corrections of a stage are a signal that implicit knowledge belongs in a prompt or skill.
+2. **Two interaction tiers.** Judgment-heavy stages (analyst/plan) are conversational — nudge, adjust, approve inside the stage session (specs/0003). Autonomous stages halt only on tripped gates. Stopping is the default under uncertainty; being asked at every step is a failure mode too.
+3. **Non-linearity is a transition table.** Guarded transitions and capped feedback edges over machine-readable markers (VERDICT:, OPEN:, NEEDS-WEB:) in code — never an agent router (specs/0001). Mechanical validation (tests/lint) is a code gate, not model tokens.
+4. **Escalate on failure over predict up front.** A complexity router (Haiku) sets starting models, biased upward; failed gates deterministically escalate the model on retry. Underestimation costs more than overpayment (specs/0002).
+5. **Bench specialists.** Rare-use stage definitions (web researcher first, specs/0004) invoked by gate markers or --stages, never always-on.
+
+## File map
+
+- `src/stages.ts` — stage definitions: model, tools, MCP config, system prompt, prompt builder, output artifact per stage
+- `src/pipeline.ts` — `runPipeline` / `runStage`; spec directory creation, `pipeline-start` git tag, review verdict gate, per-stage cost/turns/duration reporting
+- `src/hooks.ts` — audit-log and git-checkpoint PostToolUse hooks
+- `src/index.ts` — CLI: `devpipe "<task>" [--stages plan,research,...]`; the `--stages` flag is the human checkpoint (run plan+research, hand-edit the spec, resume with implement,review)
+- `.claude/skills/spec-authoring/SKILL.md` — spec format rules (DECIDED:/OPEN: lines, 120-line cap, path:line refs, no code blocks in specs)
+- `.claude/skills/code-search/SKILL.md` — the four-tier search strategy
+- `specs/TEMPLATE-requirements.md` — requirements template
+
+## Stage/model/tool matrix
+
+| Stage | Model | Tools | MCP |
+|---|---|---|---|
+| plan | claude-sonnet-4-6 | Read, Glob, Grep, Write | — |
+| research | claude-sonnet-4-6 | Read, Glob, Grep, Bash, Write | claude-context |
+| implement | claude-opus-4-8 | Read, Glob, Grep, Edit, Write, Bash | — |
+| review | claude-opus-4-8 | Read, Glob, Grep, Bash, Write | — |
+| merge-request | claude-haiku-4-5-20251001 | Read, Bash | GitLab (https://gitlab.com/api/v4/mcp) |
+
+## Known issues / unverified
+
+- VERIFIED 2026-07-11 (SDK 0.3.207, full five-stage run on a toy repo, $1.08): compiles clean, verdict gate reads APPROVE correctly, checkpoint hook and audit.log work, all three model IDs valid. Only code fix needed was the `require()`-in-ESM bug in `nextSpecDirectoryName` (now a proper `readdirSync` import); `HookCallbackMatcher` and the result-message field access were already correct.
+- Target repo must provide a project `.claude/settings.json` allowlisting Bash/Read/Edit/Write/Glob/Grep — `permissionMode: "acceptEdits"` covers edits only, and headless Bash denials would degrade the implement stage. Skills must also exist in the target repo (`settingSources: ["project"]` loads only from there).
+- merge-request stage declares `outputArtifact: merge-request.md` but has no Write tool, so it can never produce it — give it Write or drop the artifact.
+- Checkpoint commit messages embed absolute file paths — make them repo-relative.
+- claude-context MCP env var names for the Ollama embedding provider still unverified — Milvus was down during the verification run; research fell back to ripgrep without stalling.
+- GitLab MCP auth from a headless SDK run still untested — toy repo had no GitLab remote; the stage exited cleanly without an MR.
+
+## Roadmap (in priority order)
+
+1. DONE 2026-07-11 — Fix compile errors; get one full pipeline run working end-to-end on a toy repo.
+2. specs/0001 — transition-table orchestration: gates (OPEN:, validation, verdict), capped feedback edges, --spec resume. Subsumes the old review-loop item.
+3. specs/0002 — model routing (Haiku complexity tier) + deterministic escalation on retry edges.
+4. specs/0003 — interactive analyst stage (streaming-input session; needs the owner at the terminal to build/test).
+5. specs/0004 — web researcher bench stage (NEEDS-WEB: gate marker).
+6. Move stage system prompts from `stages.ts` string literals to `prompts/<stage>.md` files (diffable, portable, refinable).
+7. Run the implement stage in a git worktree so bad runs never touch the working tree.
+8. Stage zero: pull a GitLab issue via MCP and convert it into the task description.
+9. Eval harness: ~10 real tasks in `evals/`, re-run on any prompt/model change, compare cost and verdicts.
+10. Per-stage token/cost persistence (append to a run-log JSONL) for longitudinal tracking.
+
+## Owner preferences
+
+- TypeScript/Node expert; long descriptive identifier names; no inline comments; minimal dependencies.
+- Terse, decision-dense docs (see spec-authoring skill — it applies to project docs too).
+- Token efficiency is a first-class requirement, not an optimization.
