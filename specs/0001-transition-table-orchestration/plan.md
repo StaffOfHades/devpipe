@@ -13,3 +13,4 @@ Running decision log, implementation 2026-07-11.
 - DECIDED: merge-request gains Write and its prompt writes merge-request.md before pushing, and still writes it when no remote exists — the declared artifact must always be producible
 - DECIDED: checkpoint and audit paths are relativized against the target repo root only when absolute — hook input paths arrive absolute from the SDK
 - DECIDED: index.ts prints "Run finished" not "Pipeline complete" — a halt also ends a run
+- DECIDED: an OPEN: line counts as unresolved only when the next non-blank line is not a DECIDED: line — spec-authoring resolves questions by appending DECIDED:, never by deletion, so the gate must honor that format (src/pipeline.ts:34, found 2026-07-12 when a plan-stage spec with inline resolutions still tripped the halt)
