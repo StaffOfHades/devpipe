@@ -31,6 +31,23 @@ export function extractMarkerLines(documentText: string, marker: string): string
   return documentText.split("\n").filter((line) => line.trimStart().startsWith(marker));
 }
 
+export function extractUnresolvedOpenQuestions(documentText: string): string[] {
+  const documentLines = documentText.split("\n");
+  const unresolvedQuestions: string[] = [];
+  for (let lineIndex = 0; lineIndex < documentLines.length; lineIndex += 1) {
+    if (!documentLines[lineIndex].trimStart().startsWith("OPEN:")) continue;
+    let nextContentIndex = lineIndex + 1;
+    while (nextContentIndex < documentLines.length && documentLines[nextContentIndex].trim() === "") {
+      nextContentIndex += 1;
+    }
+    const resolvedByDecidedLine =
+      nextContentIndex < documentLines.length &&
+      documentLines[nextContentIndex].trimStart().startsWith("DECIDED:");
+    if (!resolvedByDecidedLine) unresolvedQuestions.push(documentLines[lineIndex].trim());
+  }
+  return unresolvedQuestions;
+}
+
 export function reviewVerdict(reviewDocument: string): "APPROVE" | "REQUEST_CHANGES" | "MISSING" {
   if (reviewDocument.includes("VERDICT: REQUEST_CHANGES")) return "REQUEST_CHANGES";
   if (reviewDocument.includes("VERDICT: APPROVE")) return "APPROVE";
@@ -240,7 +257,7 @@ export async function runPipeline(
     await runAgentNode(currentNode, stagePrompt, specDirectory, workingDirectory, stageResults);
 
     if (currentNode === "plan") {
-      const openQuestionLines = extractMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
+      const openQuestionLines = extractUnresolvedOpenQuestions(readSpecArtifact(specDirectory, "requirements.md"));
       if (openQuestionLines.length > 0) {
         haltPipeline(
           "open questions in requirements.md",
@@ -302,7 +319,7 @@ async function runManualStageSequence(
     );
 
     if (stageDefinition.stageName === "plan") {
-      const openQuestionLines = extractMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
+      const openQuestionLines = extractUnresolvedOpenQuestions(readSpecArtifact(specDirectory, "requirements.md"));
       if (openQuestionLines.length > 0) {
         haltPipeline("open questions in requirements.md", openQuestionLines, taskDescription, specDirectory, "research");
         break;
