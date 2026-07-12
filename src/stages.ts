@@ -2,7 +2,6 @@ import type { Options } from "@anthropic-ai/claude-agent-sdk";
 
 export interface PipelineStageDefinition {
   stageName: string;
-  modelIdentifier: string;
   allowedTools: string[];
   disallowedTools?: string[];
   mcpServers?: Options["mcpServers"];
@@ -33,7 +32,6 @@ const gitlabMcpServer = {
 export const pipelineStages: PipelineStageDefinition[] = [
   {
     stageName: "plan",
-    modelIdentifier: "claude-sonnet-4-6",
     allowedTools: ["Read", "Glob", "Grep", "Write"],
     disallowedTools: ["Edit", "Bash", "WebSearch"],
     systemPrompt:
@@ -50,7 +48,6 @@ export const pipelineStages: PipelineStageDefinition[] = [
   },
   {
     stageName: "research",
-    modelIdentifier: "claude-sonnet-4-6",
     allowedTools: ["Read", "Glob", "Grep", "Bash", "Write"],
     disallowedTools: ["Edit"],
     mcpServers: semanticSearchMcpServer,
@@ -68,7 +65,6 @@ export const pipelineStages: PipelineStageDefinition[] = [
   },
   {
     stageName: "implement",
-    modelIdentifier: "claude-opus-4-8",
     allowedTools: ["Read", "Glob", "Grep", "Edit", "Write", "Bash"],
     systemPrompt:
       "You are a senior implementation engineer. You work strictly from the requirements " +
@@ -89,7 +85,6 @@ export const pipelineStages: PipelineStageDefinition[] = [
   },
   {
     stageName: "review",
-    modelIdentifier: "claude-opus-4-8",
     allowedTools: ["Read", "Glob", "Grep", "Bash", "Write"],
     disallowedTools: ["Edit"],
     systemPrompt:
@@ -106,7 +101,6 @@ export const pipelineStages: PipelineStageDefinition[] = [
   },
   {
     stageName: "merge-request",
-    modelIdentifier: "claude-haiku-4-5-20251001",
     allowedTools: ["Read", "Bash", "Write"],
     mcpServers: gitlabMcpServer,
     systemPrompt:
