@@ -1,0 +1,17 @@
+{
+  "name": "devpipe",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": { "devpipe": "./dist/index.js" },
+  "scripts": {
+    "build": "tsc",
+    "pipeline": "node dist/index.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "latest"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0",
+    "@types/node": "^22.0.0"
+  }
+}
