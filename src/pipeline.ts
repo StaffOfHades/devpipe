@@ -4,6 +4,13 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { basename, join } from "node:path";
 import { pipelineStages, type PipelineStageDefinition } from "./stages.js";
 import { buildStageHooks } from "./hooks.js";
+import {
+  classifyTaskComplexity,
+  escalateModelIdentifier,
+  modelForStageAtTier,
+  parseComplexityTier,
+  type ComplexityTier,
+} from "./router.js";
 
 export interface StageRunResult {
   stageName: string;
@@ -119,6 +126,7 @@ function runValidationNode(workingDirectory: string): ValidationOutcome {
 
 export async function runStage(
   stageDefinition: PipelineStageDefinition,
+  modelIdentifier: string,
   stagePrompt: string,
   specDirectory: string,
   workingDirectory: string,
@@ -132,7 +140,7 @@ export async function runStage(
     prompt: stagePrompt,
     options: {
       cwd: workingDirectory,
-      model: stageDefinition.modelIdentifier,
+      model: modelIdentifier,
       systemPrompt: stageDefinition.systemPrompt,
       allowedTools: stageDefinition.allowedTools,
       disallowedTools: stageDefinition.disallowedTools,
@@ -160,14 +168,15 @@ export async function runStage(
 
 async function runAgentNode(
   nodeName: PipelineNodeName,
+  modelIdentifier: string,
   stagePrompt: string,
   specDirectory: string,
   workingDirectory: string,
   stageResults: StageRunResult[],
 ): Promise<void> {
   const stageDefinition = stageDefinitionByName(nodeName);
-  console.log(`\n=== stage: ${stageDefinition.stageName} (${stageDefinition.modelIdentifier}) ===`);
-  const stageResult = await runStage(stageDefinition, stagePrompt, specDirectory, workingDirectory);
+  console.log(`\n=== stage: ${stageDefinition.stageName} (${modelIdentifier}) ===`);
+  const stageResult = await runStage(stageDefinition, modelIdentifier, stagePrompt, specDirectory, workingDirectory);
   stageResults.push(stageResult);
   console.log(
     `=== done: ${stageResult.stageName} | $${stageResult.costUsd.toFixed(4)} | ` +
@@ -209,17 +218,42 @@ export async function runPipeline(
     execFileSync("git", ["tag", "-f", "pipeline-start"], { cwd: workingDirectory });
   }
 
+  const stageResults: StageRunResult[] = [];
+  const complexityTier = await resolveComplexityTier(
+    taskDescription,
+    workingDirectory,
+    specDirectory,
+    stageResults,
+  );
+
   if (onlyStages) {
-    return runManualStageSequence(taskDescription, workingDirectory, specDirectory, onlyStages);
+    const manualResults = await runManualStageSequence(
+      taskDescription,
+      workingDirectory,
+      specDirectory,
+      onlyStages,
+      complexityTier,
+    );
+    return [...stageResults, ...manualResults];
   }
 
-  const stageResults: StageRunResult[] = [];
   let currentNode: PipelineNodeName = startNode ?? "plan";
   let validationRetryCount = 0;
   let reviewIterationCount = 0;
   let implementRetryContextFileName: string | undefined;
+  let implementModelIdentifier = modelForStageAtTier("implement", complexityTier);
+  const escalationEvents: string[] = [];
 
-  while (true) {
+  const escalateImplementModel = (retryReason: string): void => {
+    const escalatedModelIdentifier = escalateModelIdentifier(implementModelIdentifier);
+    if (escalatedModelIdentifier !== implementModelIdentifier) {
+      escalationEvents.push(`implement ${implementModelIdentifier} → ${escalatedModelIdentifier} (${retryReason})`);
+      implementModelIdentifier = escalatedModelIdentifier;
+    }
+  };
+
+  try {
+    while (true) {
     if (currentNode === "validate") {
       console.log("\n=== stage: validate (code gate) ===");
       const validationOutcome = runValidationNode(workingDirectory);
@@ -243,6 +277,7 @@ export async function runPipeline(
         `# Validation failures (attempt ${validationRetryCount})\n\n${validationOutcome.failureReport}\n`,
       );
       implementRetryContextFileName = "validation.md";
+      escalateImplementModel(`validation retry ${validationRetryCount}`);
       currentNode = "implement";
       continue;
     }
@@ -254,7 +289,9 @@ export async function runPipeline(
         : stageDefinition.buildPrompt(specDirectory, taskDescription);
     if (currentNode === "implement") implementRetryContextFileName = undefined;
 
-    await runAgentNode(currentNode, stagePrompt, specDirectory, workingDirectory, stageResults);
+    const nodeModelIdentifier =
+      currentNode === "implement" ? implementModelIdentifier : modelForStageAtTier(currentNode, complexityTier);
+    await runAgentNode(currentNode, nodeModelIdentifier, stagePrompt, specDirectory, workingDirectory, stageResults);
 
     if (currentNode === "plan") {
       const openQuestionLines = extractUnresolvedOpenQuestions(readSpecArtifact(specDirectory, "requirements.md"));
@@ -290,6 +327,7 @@ export async function runPipeline(
         }
         reviewIterationCount += 1;
         implementRetryContextFileName = "review.md";
+        escalateImplementModel(`review iteration ${reviewIterationCount}`);
         currentNode = "implement";
       } else {
         haltPipeline("review.md has no VERDICT line", [], taskDescription, specDirectory, "review");
@@ -298,7 +336,41 @@ export async function runPipeline(
     } else if (currentNode === "merge-request") {
       return stageResults;
     }
+    }
+  } finally {
+    console.log(
+      `\nroute: tier ${complexityTier}; escalations: ` +
+        `${escalationEvents.length > 0 ? escalationEvents.join(", ") : "none"}`,
+    );
   }
+}
+
+async function resolveComplexityTier(
+  taskDescription: string,
+  workingDirectory: string,
+  specDirectory: string,
+  stageResults: StageRunResult[],
+): Promise<ComplexityTier> {
+  const complexityFilePath = join(specDirectory, "complexity.md");
+  if (existsSync(complexityFilePath)) {
+    const recordedTier = parseComplexityTier(readFileSync(complexityFilePath, "utf8"));
+    console.log(`route: ${recordedTier} (from complexity.md)`);
+    return recordedTier;
+  }
+  const classification = await classifyTaskComplexity(taskDescription, workingDirectory);
+  writeFileSync(complexityFilePath, `COMPLEXITY: ${classification.complexityTier}\n`);
+  stageResults.push({
+    stageName: "route",
+    costUsd: classification.costUsd,
+    durationMs: classification.durationMs,
+    numTurns: 1,
+    resultText: classification.complexityTier,
+  });
+  console.log(
+    `route: ${classification.complexityTier} (router $${classification.costUsd.toFixed(4)}, ` +
+      `${(classification.durationMs / 1000).toFixed(0)}s)`,
+  );
+  return classification.complexityTier;
 }
 
 async function runManualStageSequence(
@@ -306,12 +378,14 @@ async function runManualStageSequence(
   workingDirectory: string,
   specDirectory: string,
   onlyStages: string[],
+  complexityTier: ComplexityTier,
 ): Promise<StageRunResult[]> {
   const stageResults: StageRunResult[] = [];
   for (const stageDefinition of pipelineStages) {
     if (!onlyStages.includes(stageDefinition.stageName)) continue;
     await runAgentNode(
       stageDefinition.stageName as PipelineNodeName,
+      modelForStageAtTier(stageDefinition.stageName, complexityTier),
       stageDefinition.buildPrompt(specDirectory, taskDescription),
       specDirectory,
       workingDirectory,

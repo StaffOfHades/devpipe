@@ -25,7 +25,8 @@ The owner previously built this workflow as a hand-rolled multi-agent system in 
 
 ## File map
 
-- `src/stages.ts` — stage definitions: model, tools, MCP config, system prompt, prompt builder, output artifact per stage
+- `src/stages.ts` — stage definitions: tools, MCP config, system prompt, prompt builders, output artifact per stage
+- `src/router.ts` — Haiku complexity router, (stage, tier) → model table, escalation ladder
 - `src/pipeline.ts` — `runPipeline` / `runStage`; spec directory creation, `pipeline-start` git tag, review verdict gate, per-stage cost/turns/duration reporting
 - `src/hooks.ts` — audit-log and git-checkpoint PostToolUse hooks
 - `src/index.ts` — CLI: `devpipe "<task>" [--stages plan,research,...]`; the `--stages` flag is the human checkpoint (run plan+research, hand-edit the spec, resume with implement,review)
@@ -35,13 +36,15 @@ The owner previously built this workflow as a hand-rolled multi-agent system in 
 
 ## Stage/model/tool matrix
 
-| Stage | Model | Tools | MCP |
-|---|---|---|---|
-| plan | claude-sonnet-4-6 | Read, Glob, Grep, Write | — |
-| research | claude-sonnet-4-6 | Read, Glob, Grep, Bash, Write | claude-context |
-| implement | claude-opus-4-8 | Read, Glob, Grep, Edit, Write, Bash | — |
-| review | claude-opus-4-8 | Read, Glob, Grep, Bash, Write | — |
-| merge-request | claude-haiku-4-5-20251001 | Read, Bash, Write | GitLab (https://gitlab.com/api/v4/mcp) |
+Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: trivial | standard | deep`, upward-biased, recorded as `complexity.md` in the spec directory — edit that file to override before resume). Failed gates escalate the implement model one ladder rung (haiku → sonnet → opus), monotonic within a run. Table lives in `src/router.ts`.
+
+| Stage | trivial | standard | deep | Tools | MCP |
+|---|---|---|---|---|---|
+| plan | sonnet-4-6 | sonnet-4-6 | opus-4-8 | Read, Glob, Grep, Write | — |
+| research | sonnet-4-6 | sonnet-4-6 | sonnet-4-6 | Read, Glob, Grep, Bash, Write | claude-context |
+| implement | sonnet-4-6 | opus-4-8 | opus-4-8 | Read, Glob, Grep, Edit, Write, Bash | — |
+| review | sonnet-4-6 | opus-4-8 | opus-4-8 | Read, Glob, Grep, Bash, Write | — |
+| merge-request | haiku-4-5 | haiku-4-5 | haiku-4-5 | Read, Bash, Write | GitLab (https://gitlab.com/api/v4/mcp) |
 
 The validate node between implement and review is plain code, not a stage: it runs `validationCommands` from the target repo's `.devpipe.json`.
 
@@ -57,7 +60,7 @@ The validate node between implement and review is plain code, not a stage: it ru
 
 1. DONE 2026-07-11 — Fix compile errors; get one full pipeline run working end-to-end on a toy repo.
 2. DONE 2026-07-12 — specs/0001 transition-table orchestration: gates (OPEN:, validation, verdict), capped feedback edges, --spec/--from resume. Verified live on the toy repo.
-3. specs/0002 — model routing (Haiku complexity tier) + deterministic escalation on retry edges.
+3. DONE 2026-07-12 (code + router smoke test) — specs/0002 model routing + escalation. Escalation edges and route report not yet exercised in a live pipeline run.
 4. specs/0003 — interactive analyst stage (streaming-input session; needs the owner at the terminal to build/test).
 5. specs/0004 — web researcher bench stage (NEEDS-WEB: gate marker).
 6. Move stage system prompts from `stages.ts` string literals to `prompts/<stage>.md` files (diffable, portable, refinable).
