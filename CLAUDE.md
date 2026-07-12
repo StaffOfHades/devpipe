@@ -41,21 +41,22 @@ The owner previously built this workflow as a hand-rolled multi-agent system in 
 | research | claude-sonnet-4-6 | Read, Glob, Grep, Bash, Write | claude-context |
 | implement | claude-opus-4-8 | Read, Glob, Grep, Edit, Write, Bash | — |
 | review | claude-opus-4-8 | Read, Glob, Grep, Bash, Write | — |
-| merge-request | claude-haiku-4-5-20251001 | Read, Bash | GitLab (https://gitlab.com/api/v4/mcp) |
+| merge-request | claude-haiku-4-5-20251001 | Read, Bash, Write | GitLab (https://gitlab.com/api/v4/mcp) |
+
+The validate node between implement and review is plain code, not a stage: it runs `validationCommands` from the target repo's `.devpipe.json`.
 
 ## Known issues / unverified
 
 - VERIFIED 2026-07-11 (SDK 0.3.207, full five-stage run on a toy repo, $1.08): compiles clean, verdict gate reads APPROVE correctly, checkpoint hook and audit.log work, all three model IDs valid. Only code fix needed was the `require()`-in-ESM bug in `nextSpecDirectoryName` (now a proper `readdirSync` import); `HookCallbackMatcher` and the result-message field access were already correct.
 - Target repo must provide a project `.claude/settings.json` allowlisting Bash/Read/Edit/Write/Glob/Grep — `permissionMode: "acceptEdits"` covers edits only, and headless Bash denials would degrade the implement stage. Skills must also exist in the target repo (`settingSources: ["project"]` loads only from there).
-- merge-request stage declares `outputArtifact: merge-request.md` but has no Write tool, so it can never produce it — give it Write or drop the artifact.
-- Checkpoint commit messages embed absolute file paths — make them repo-relative.
+- VERIFIED 2026-07-12 (spec 0001 transition table, resumed run on the toy repo, $2.19): `--spec`/`--from` resume, validate node, both feedback edges (validation failure → implement with validation.md; REQUEST_CHANGES → implement with review.md), OPEN:-with-DECIDED: gate resolution, repo-relative checkpoint paths, and merge-request.md production all work. The adversarial reviewer independently caught and had reverted a deliberately injected fake validation command. Retry caps (halt at 2) exist in code but cap exhaustion has not been exercised in a live run.
 - claude-context MCP env var names for the Ollama embedding provider still unverified — Milvus was down during the verification run; research fell back to ripgrep without stalling.
 - GitLab MCP auth from a headless SDK run still untested — toy repo had no GitLab remote; the stage exited cleanly without an MR.
 
 ## Roadmap (in priority order)
 
 1. DONE 2026-07-11 — Fix compile errors; get one full pipeline run working end-to-end on a toy repo.
-2. specs/0001 — transition-table orchestration: gates (OPEN:, validation, verdict), capped feedback edges, --spec resume. Subsumes the old review-loop item.
+2. DONE 2026-07-12 — specs/0001 transition-table orchestration: gates (OPEN:, validation, verdict), capped feedback edges, --spec/--from resume. Verified live on the toy repo.
 3. specs/0002 — model routing (Haiku complexity tier) + deterministic escalation on retry edges.
 4. specs/0003 — interactive analyst stage (streaming-input session; needs the owner at the terminal to build/test).
 5. specs/0004 — web researcher bench stage (NEEDS-WEB: gate marker).
