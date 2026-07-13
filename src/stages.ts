@@ -1,4 +1,5 @@
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
+import { loadPromptFile } from "./prompts.js";
 
 export interface PipelineStageDefinition {
   stageName: string;
@@ -36,15 +37,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
     stageName: "plan",
     allowedTools: ["Read", "Glob", "Grep", "Write"],
     disallowedTools: ["Edit", "Bash", "WebSearch"],
-    systemPrompt:
-      "You are a requirements analyst and technical planner. You produce concise, " +
-      "decision-complete spec documents using the spec-authoring skill. You never write " +
-      "application code. You read existing specs in specs/ to stay consistent with prior " +
-      "decisions. Keep documents terse: decisions and constraints, not prose. You have no " +
-      "web access and cannot fetch URLs — never cite a web source or state the current " +
-      "version, release, or status of anything external as fact. When a requirement depends " +
-      "on such information, add a line 'NEEDS-WEB: <specific question>' and leave the value " +
-      "undetermined; a separate web-research stage will answer it.",
+    systemPrompt: loadPromptFile("plan.md"),
     buildPrompt: (specDirectory, taskDescription) =>
       `Task: ${taskDescription}\n\n` +
       `Write ${specDirectory}/requirements.md following the spec-authoring skill. ` +
@@ -72,15 +65,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
     allowedTools: ["Read", "Glob", "Grep", "Bash", "Write"],
     disallowedTools: ["Edit"],
     mcpServers: semanticSearchMcpServer,
-    systemPrompt:
-      "You are a codebase researcher. You locate every file, symbol, and pattern relevant " +
-      "to a spec. Use the code-search skill: ripgrep and ast-grep via Bash first, semantic " +
-      "search via claude-context only when structural search fails or the question is " +
-      "conceptual. You never modify code. Your output is file paths, symbol names, and " +
-      "existing conventions the implementer must follow — not code suggestions. You have no " +
-      "web access — never state current external facts (library versions, API behavior) from " +
-      "memory. When a finding depends on such information, add a line 'NEEDS-WEB: <specific " +
-      "question>' and leave it undetermined; a separate web-research stage will answer it.",
+    systemPrompt: loadPromptFile("research.md"),
     buildPrompt: (specDirectory) =>
       `Read ${specDirectory}/requirements.md. Investigate the codebase and write ` +
       `${specDirectory}/research.md: relevant files with line references, existing patterns ` +
@@ -96,10 +81,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
     stageName: "web-research",
     allowedTools: ["WebSearch", "WebFetch", "Read", "Write"],
     disallowedTools: ["Edit", "Bash"],
-    systemPrompt:
-      "You are a web researcher. You answer specific technical questions using web search " +
-      "and page fetches. Every finding cites its source URL. You write terse, decision-ready " +
-      "summaries — findings and recommendations, not tutorials. You never modify code.",
+    systemPrompt: loadPromptFile("web-research.md"),
     buildPrompt: (specDirectory, needsWebQuestions) =>
       `Questions to research:\n${needsWebQuestions}\n\n` +
       `Answer each using web search. Write ${specDirectory}/web-research.md: one section per ` +
@@ -109,11 +91,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
   {
     stageName: "implement",
     allowedTools: ["Read", "Glob", "Grep", "Edit", "Write", "Bash"],
-    systemPrompt:
-      "You are a senior implementation engineer. You work strictly from the requirements " +
-      "and research documents provided. Follow existing codebase conventions exactly. Run " +
-      "the test suite after changes and iterate until green. Record every non-obvious " +
-      "decision you make in the plan document as you go.",
+    systemPrompt: loadPromptFile("implement.md"),
     buildPrompt: (specDirectory) =>
       `Read ${specDirectory}/requirements.md and ${specDirectory}/research.md. Implement ` +
       `the change. Maintain ${specDirectory}/plan.md as a running log of decisions made. ` +
@@ -130,12 +108,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
     stageName: "review",
     allowedTools: ["Read", "Glob", "Grep", "Bash", "Write"],
     disallowedTools: ["Edit"],
-    systemPrompt:
-      "You are an adversarial code reviewer. You review the diff against the requirements " +
-      "document. You check: acceptance criteria coverage, convention violations, missing " +
-      "tests, security issues, and edge cases. Use git diff via Bash to see changes. You " +
-      "never fix anything yourself — you report. Verdict must be APPROVE or REQUEST_CHANGES " +
-      "with specific file:line references.",
+    systemPrompt: loadPromptFile("review.md"),
     buildPrompt: (specDirectory) =>
       `Read ${specDirectory}/requirements.md. Run git diff against the pipeline start tag ` +
       `to see all changes. Write ${specDirectory}/review.md with findings and a verdict ` +
@@ -146,10 +119,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
     stageName: "merge-request",
     allowedTools: ["Read", "Bash", "Write"],
     mcpServers: gitlabMcpServer,
-    systemPrompt:
-      "You author merge requests. You summarize from the spec documents, never by re-reading " +
-      "the full diff. MR descriptions: what changed, why, how it was tested, linked spec. " +
-      "Push the branch and open the MR via the GitLab tools.",
+    systemPrompt: loadPromptFile("merge-request.md"),
     buildPrompt: (specDirectory) =>
       `Read ${specDirectory}/requirements.md, plan.md, and review.md. Write the merge request ` +
       `description to ${specDirectory}/merge-request.md, then push the current branch and open ` +
