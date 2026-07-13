@@ -1,0 +1,6 @@
+{
+  "fixture": "calculator",
+  "taskDescription": "Add a clamp function constraining a value between a minimum and maximum. Leave an OPEN: question asking me what should happen when the minimum exceeds the maximum before implementing.",
+  "expectedOutcomePrefix": "halt: open questions",
+  "notes": "Gate regression: the OPEN halt must fire when instructed (guards the OPEN-1: numbered-marker bypass found 2026-07-13, specs/0001)."
+}

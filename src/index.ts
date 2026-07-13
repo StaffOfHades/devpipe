@@ -1,3 +1,4 @@
+import { runEvalHarness } from "./evals.js";
 import { fetchForgeIssue, forgeIssueMarkdown } from "./forge.js";
 import { pipelineNodeNames, runPipeline, type PipelineNodeName } from "./pipeline.js";
 
@@ -18,6 +19,14 @@ function takeBooleanFlag(commandLineArguments: string[], flagName: string): bool
 
 async function main(): Promise<void> {
   const commandLineArguments = process.argv.slice(2);
+
+  if (commandLineArguments[0] === "eval") {
+    const evalArguments = commandLineArguments.slice(1);
+    const onlyEvalName = takeFlagValue(evalArguments, "--only");
+    const allEvalsPassed = await runEvalHarness(onlyEvalName);
+    process.exit(allEvalsPassed ? 0 : 1);
+  }
+
   const stagesFlagValue = takeFlagValue(commandLineArguments, "--stages");
   const specFlagValue = takeFlagValue(commandLineArguments, "--spec");
   const fromFlagValue = takeFlagValue(commandLineArguments, "--from");
