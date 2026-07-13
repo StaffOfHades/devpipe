@@ -46,6 +46,9 @@ Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: t
 | implement | sonnet-4-6 | opus-4-8 | opus-4-8 | Read, Glob, Grep, Edit, Write, Bash | — |
 | review | sonnet-4-6 | opus-4-8 | opus-4-8 | Read, Glob, Grep, Bash, Write | — |
 | merge-request | haiku-4-5 | haiku-4-5 | haiku-4-5 | Read, Bash, Write | GitLab (https://gitlab.com/api/v4/mcp) |
+| web-research (bench) | sonnet-4-6 | sonnet-4-6 | sonnet-4-6 | WebSearch, WebFetch, Read, Write | — |
+
+web-research is off the default path: it runs only when plan or research emits a `NEEDS-WEB: <question>` line (re-entry capped at 1 per emitting stage per run) or via `--stages web-research`.
 
 The validate node between implement and review is plain code, not a stage: it runs `validationCommands` from the target repo's `.devpipe.json`.
 
@@ -63,7 +66,7 @@ The validate node between implement and review is plain code, not a stage: it ru
 2. DONE 2026-07-12 — specs/0001 transition-table orchestration: gates (OPEN:, validation, verdict), capped feedback edges, --spec/--from resume. Verified live on the toy repo.
 3. DONE 2026-07-12 (code + router smoke test) — specs/0002 model routing + escalation. Escalation edges and route report not yet exercised in a live pipeline run.
 4. DONE 2026-07-13 (code + scripted pty test) — specs/0003 interactive analyst stage; plan is conversational by default, `--no-interactive` or a non-TTY stdin keeps headless behavior. Owner has not yet run a real-terminal session.
-5. specs/0004 — web researcher bench stage (NEEDS-WEB: gate marker).
+5. DONE 2026-07-13 (verified live) — specs/0004 web researcher bench stage; NEEDS-WEB: edge fires from plan/research, capped at 1 re-entry per stage.
 6. Move stage system prompts from `stages.ts` string literals to `prompts/<stage>.md` files (diffable, portable, refinable).
 7. Run the implement stage in a git worktree so bad runs never touch the working tree.
 8. Stage zero: pull a GitLab issue via MCP and convert it into the task description.
