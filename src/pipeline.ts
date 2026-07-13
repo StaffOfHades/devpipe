@@ -15,6 +15,12 @@ import {
 } from "./router.js";
 import { runInteractiveStage } from "./interactive.js";
 import { appendRunLogEntry } from "./runLog.js";
+import {
+  ensureRunWorktree,
+  existingRunBranchNumbers,
+  runBranchName,
+  runWorktreeSetupCommands,
+} from "./worktree.js";
 
 export interface StageRunResult {
   stageName: string;
@@ -94,11 +100,16 @@ function readSpecArtifact(specDirectory: string, artifactFileName: string): stri
   return existsSync(artifactPath) ? readFileSync(artifactPath, "utf8") : "";
 }
 
-function nextSpecDirectoryName(specsRoot: string, taskDescription: string): string {
-  const existingSpecCount = existsSync(specsRoot)
-    ? readdirSync(specsRoot).filter((entry) => /^\d{4}-/.test(entry)).length
-    : 0;
-  const sequenceNumber = String(existingSpecCount + 1).padStart(4, "0");
+function nextSpecDirectoryName(workingDirectory: string, taskDescription: string): string {
+  const specsRoot = join(workingDirectory, "specs");
+  const checkoutSpecNumbers = existsSync(specsRoot)
+    ? readdirSync(specsRoot)
+        .map((entry) => /^(\d{4})-/.exec(entry)?.[1])
+        .filter((sequenceDigits): sequenceDigits is string => sequenceDigits !== undefined)
+        .map(Number)
+    : [];
+  const highestExistingNumber = Math.max(0, ...checkoutSpecNumbers, ...existingRunBranchNumbers(workingDirectory));
+  const sequenceNumber = String(highestExistingNumber + 1).padStart(4, "0");
   const slug = taskDescription
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
@@ -238,17 +249,27 @@ export async function runPipeline(
   resumeSpecDirectoryName?: string,
   startNode?: PipelineNodeName,
   interactiveEnabled = true,
+  worktreeEnabled = true,
 ): Promise<StageRunResult[]> {
-  const specsRoot = join(workingDirectory, "specs");
-  const specDirectory = resumeSpecDirectoryName
-    ? join(specsRoot, resumeSpecDirectoryName)
-    : join(specsRoot, nextSpecDirectoryName(specsRoot, taskDescription));
+  const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, taskDescription);
 
+  let executionDirectory = workingDirectory;
+  if (worktreeEnabled) {
+    const runWorktree = ensureRunWorktree(workingDirectory, specDirectoryName);
+    executionDirectory = runWorktree.worktreePath;
+    console.log(
+      `worktree: ${runWorktree.worktreePath} (branch ${runBranchName(specDirectoryName)}` +
+        `${runWorktree.worktreeAdded ? "" : ", reused"})`,
+    );
+    if (runWorktree.worktreeAdded) runWorktreeSetupCommands(runWorktree.worktreePath);
+  }
+
+  const specDirectory = join(executionDirectory, "specs", specDirectoryName);
   if (resumeSpecDirectoryName) {
     if (!existsSync(specDirectory)) throw new Error(`spec directory not found: ${specDirectory}`);
   } else {
     mkdirSync(specDirectory, { recursive: true });
-    execFileSync("git", ["tag", "-f", "pipeline-start"], { cwd: workingDirectory });
+    execFileSync("git", ["tag", "-f", "pipeline-start"], { cwd: executionDirectory });
   }
 
   const runStartedAt = new Date();
@@ -260,7 +281,7 @@ export async function runPipeline(
   try {
     complexityTier = await resolveComplexityTier(
       taskDescription,
-      workingDirectory,
+      executionDirectory,
       specDirectory,
       stageResults,
     );
@@ -268,7 +289,7 @@ export async function runPipeline(
     if (onlyStages) {
       pipelineOutcome = await runManualStageSequence(
         taskDescription,
-        workingDirectory,
+        executionDirectory,
         specDirectory,
         onlyStages,
         complexityTier,
@@ -296,7 +317,7 @@ export async function runPipeline(
     while (true) {
     if (currentNode === "validate") {
       console.log("\n=== stage: validate (code gate) ===");
-      const validationOutcome = runValidationNode(workingDirectory);
+      const validationOutcome = runValidationNode(executionDirectory);
       if (validationOutcome.passed) {
         currentNode = "review";
         continue;
@@ -339,7 +360,7 @@ export async function runPipeline(
       nodeModelIdentifier,
       stagePrompt,
       specDirectory,
-      workingDirectory,
+      executionDirectory,
       stageResults,
       runInteractively,
     );
@@ -363,7 +384,7 @@ export async function runPipeline(
             modelForStageAtTier("web-research", complexityTier),
             webResearchStage.buildPrompt(specDirectory, needsWebQuestions.join("\n")),
             specDirectory,
-            workingDirectory,
+            executionDirectory,
             stageResults,
           );
           retryContextFileName = "web-research.md";
