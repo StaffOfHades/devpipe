@@ -25,7 +25,8 @@ The owner previously built this workflow as a hand-rolled multi-agent system in 
 
 ## File map
 
-- `src/stages.ts` — stage definitions: tools, MCP config, system prompt, prompt builders, output artifact per stage
+- `src/stages.ts` — stage definitions: tools, MCP config, prompt builders, output artifact per stage; system prompts load from `prompts/`
+- `prompts/<stage>.md` — the system prompts (six stages + router.md), loaded relative to the devpipe install via `src/prompts.ts`; refine prompts by editing these, not code
 - `src/router.ts` — Haiku complexity router, (stage, tier) → model table, escalation ladder
 - `src/interactive.ts` — streaming-input stage session: readline conversation loop, "approve" ends the stage; requires a TTY, falls back to headless otherwise
 - `src/pipeline.ts` — `runPipeline` / `runStage`; spec directory creation, `pipeline-start` git tag, review verdict gate, per-stage cost/turns/duration reporting
@@ -69,7 +70,7 @@ The validate node between implement and review is plain code, not a stage: it ru
 3. DONE 2026-07-12 (code + router smoke test) — specs/0002 model routing + escalation. Escalation edges and route report not yet exercised in a live pipeline run.
 4. DONE 2026-07-13 (code + scripted pty test) — specs/0003 interactive analyst stage; plan is conversational by default, `--no-interactive` or a non-TTY stdin keeps headless behavior. Owner has not yet run a real-terminal session.
 5. DONE 2026-07-13 (verified live) — specs/0004 web researcher bench stage; NEEDS-WEB: edge fires from plan/research, capped at 1 re-entry per stage.
-6. Move stage system prompts from `stages.ts` string literals to `prompts/<stage>.md` files (diffable, portable, refinable).
+6. DONE 2026-07-13 (token-free verification) — specs/0007: system prompts (six stages + router) live in `prompts/<stage>.md`, loaded via `import.meta.url`; content moved verbatim. Prompt builders stay in TypeScript by design.
 7. DONE 2026-07-13 (verified live) — specs/0006 worktree isolation: the whole run (not just implement) executes in a per-run worktree on branch `devpipe/NNNN-slug`; checkout never touched; the MR is the merge-back. Cleanup stays manual until usage patterns emerge.
 8. Stage zero: pull a GitLab issue via MCP and convert it into the task description.
 9. Eval harness: ~10 real tasks in `evals/`, re-run on any prompt/model change, compare cost and verdicts.
