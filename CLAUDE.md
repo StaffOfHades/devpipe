@@ -48,7 +48,7 @@ Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: t
 | research | sonnet-4-6 | sonnet-4-6 | sonnet-4-6 | Read, Glob, Grep, Bash, Write | claude-context |
 | implement | sonnet-4-6 | opus-4-8 | opus-4-8 | Read, Glob, Grep, Edit, Write, Bash | — |
 | review | sonnet-4-6 | opus-4-8 | opus-4-8 | Read, Glob, Grep, Bash, Write | — |
-| merge-request | haiku-4-5 | haiku-4-5 | haiku-4-5 | Read, Bash, Write | GitLab (https://gitlab.com/api/v4/mcp) |
+| merge-request | haiku-4-5 | haiku-4-5 | haiku-4-5 | Read, Bash, Write | — (forge CLI via Bash: gh / glab / Bitbucket curl) |
 | web-research (bench) | sonnet-4-6 | sonnet-4-6 | sonnet-4-6 | WebSearch, WebFetch, Read, Write | — |
 
 web-research is off the default path: it runs only when plan or research emits a `NEEDS-WEB: <question>` line (re-entry capped at 1 per emitting stage per run) or via `--stages web-research`.
@@ -61,7 +61,7 @@ The validate node between implement and review is plain code, not a stage: it ru
 - Target repo must provide a project `.claude/settings.json` allowlisting Bash/Read/Edit/Write/Glob/Grep — `permissionMode: "acceptEdits"` covers edits only, and headless Bash denials would degrade the implement stage. Skills must also exist in the target repo (`settingSources: ["project"]` loads only from there).
 - VERIFIED 2026-07-12 (spec 0001 transition table, resumed run on the toy repo, $2.19): `--spec`/`--from` resume, validate node, both feedback edges (validation failure → implement with validation.md; REQUEST_CHANGES → implement with review.md), OPEN:-with-DECIDED: gate resolution, repo-relative checkpoint paths, and merge-request.md production all work. The adversarial reviewer independently caught and had reverted a deliberately injected fake validation command. Retry caps (halt at 2) exist in code but cap exhaustion has not been exercised in a live run.
 - claude-context MCP env var names for the Ollama embedding provider still unverified — Milvus was down during the verification run; research fell back to ripgrep without stalling.
-- GitLab MCP auth from a headless SDK run still untested — toy repo had no GitLab remote; the stage exited cleanly without an MR.
+- Forge CLI paths verified only for GitHub (gh authed on this machine): detection matrix and live issue fetch pass; `glab issue view --output json` and the Bitbucket REST fetch are code-complete but untested (no glab install / Bitbucket credentials). The GitLab MCP was removed in specs/0008 before ever being live-tested.
 
 ## Roadmap (in priority order)
 
@@ -72,7 +72,7 @@ The validate node between implement and review is plain code, not a stage: it ru
 5. DONE 2026-07-13 (verified live) — specs/0004 web researcher bench stage; NEEDS-WEB: edge fires from plan/research, capped at 1 re-entry per stage.
 6. DONE 2026-07-13 (token-free verification) — specs/0007: system prompts (six stages + router) live in `prompts/<stage>.md`, loaded via `import.meta.url`; content moved verbatim. Prompt builders stay in TypeScript by design.
 7. DONE 2026-07-13 (verified live) — specs/0006 worktree isolation: the whole run (not just implement) executes in a per-run worktree on branch `devpipe/NNNN-slug`; checkout never touched; the MR is the merge-back. Cleanup stays manual until usage patterns emerge.
-8. Stage zero: pull a GitLab issue via MCP and convert it into the task description.
+8. DONE 2026-07-13 (gh verified live; glab/Bitbucket code-complete) — specs/0008 forge-agnostic integration: `--issue <ref>` pulls a GitHub/GitLab/Bitbucket issue via deterministic code (no agent, no tokens) into issue.md + the task description; merge-request stage dropped the GitLab MCP for the forge CLI ladder.
 9. Eval harness: ~10 real tasks in `evals/`, re-run on any prompt/model change, compare cost and verdicts.
 10. DONE 2026-07-13 (verified live, both exit paths) — specs/0005 run log: one JSONL line per run to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides); per-stage model/cost/turns/duration, tier, escalations, outcome. Pulled forward as the prerequisite for tier calibration, the Haiku trivial-implement experiment, and the eval harness.
 

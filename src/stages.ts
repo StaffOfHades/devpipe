@@ -25,13 +25,6 @@ const semanticSearchMcpServer = {
   },
 };
 
-const gitlabMcpServer = {
-  gitlab: {
-    type: "http" as const,
-    url: "https://gitlab.com/api/v4/mcp",
-  },
-};
-
 export const pipelineStages: PipelineStageDefinition[] = [
   {
     stageName: "plan",
@@ -118,13 +111,13 @@ export const pipelineStages: PipelineStageDefinition[] = [
   {
     stageName: "merge-request",
     allowedTools: ["Read", "Bash", "Write"],
-    mcpServers: gitlabMcpServer,
     systemPrompt: loadPromptFile("merge-request.md"),
     buildPrompt: (specDirectory) =>
-      `Read ${specDirectory}/requirements.md, plan.md, and review.md. Write the merge request ` +
-      `description to ${specDirectory}/merge-request.md, then push the current branch and open ` +
-      `a GitLab merge request with that description. If no GitLab remote is configured, still ` +
-      `write merge-request.md and report that the push was skipped.`,
+      `Read ${specDirectory}/requirements.md, plan.md, and review.md — and issue.md if it ` +
+      `exists. Write the merge request description to ${specDirectory}/merge-request.md, then ` +
+      `push the current branch and open the merge/pull request with that description using ` +
+      `the forge CLI. If there is no usable remote or forge CLI, still write merge-request.md ` +
+      `and report that the push was skipped.`,
     outputArtifact: "merge-request.md",
   },
 ];

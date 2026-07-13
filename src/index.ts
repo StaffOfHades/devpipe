@@ -1,3 +1,4 @@
+import { fetchForgeIssue, forgeIssueMarkdown } from "./forge.js";
 import { pipelineNodeNames, runPipeline, type PipelineNodeName } from "./pipeline.js";
 
 function takeFlagValue(commandLineArguments: string[], flagName: string): string | undefined {
@@ -22,6 +23,7 @@ async function main(): Promise<void> {
   const fromFlagValue = takeFlagValue(commandLineArguments, "--from");
   const noInteractiveFlag = takeBooleanFlag(commandLineArguments, "--no-interactive");
   const noWorktreeFlag = takeBooleanFlag(commandLineArguments, "--no-worktree");
+  const issueFlagValue = takeFlagValue(commandLineArguments, "--issue");
 
   const onlyStages = stagesFlagValue?.split(",");
   if (fromFlagValue && !pipelineNodeNames.includes(fromFlagValue as PipelineNodeName)) {
@@ -33,24 +35,33 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const taskDescription = commandLineArguments.join(" ").trim();
+  let taskDescription = commandLineArguments.join(" ").trim();
+  let issueMarkdown: string | undefined;
+  if (issueFlagValue && !specFlagValue) {
+    const forgeIssue = fetchForgeIssue(process.cwd(), issueFlagValue);
+    issueMarkdown = forgeIssueMarkdown(forgeIssue);
+    console.log(`issue: ${forgeIssue.forgeName} ${forgeIssue.issueReference} — ${forgeIssue.title}`);
+    taskDescription =
+      `Implement ${forgeIssue.forgeName} issue ${forgeIssue.issueReference}: ${forgeIssue.title}. ` +
+      `The full issue text is in the spec directory's issue.md.` +
+      (taskDescription ? ` Additional instructions: ${taskDescription}` : "");
+  }
   if (!taskDescription) {
     console.error(
-      'usage: devpipe "<task description>" [--stages plan,research,...] [--spec NNNN-slug] ' +
-        "[--from <node>] [--no-interactive] [--no-worktree]",
+      'usage: devpipe "<task description>" [--issue <ref>] [--stages plan,research,...] ' +
+        "[--spec NNNN-slug] [--from <node>] [--no-interactive] [--no-worktree]",
     );
     process.exit(1);
   }
 
-  const stageResults = await runPipeline(
-    taskDescription,
-    process.cwd(),
+  const stageResults = await runPipeline(taskDescription, process.cwd(), {
     onlyStages,
-    specFlagValue,
-    fromFlagValue as PipelineNodeName | undefined,
-    !noInteractiveFlag,
-    !noWorktreeFlag,
-  );
+    resumeSpecDirectoryName: specFlagValue,
+    startNode: fromFlagValue as PipelineNodeName | undefined,
+    interactiveEnabled: !noInteractiveFlag,
+    worktreeEnabled: !noWorktreeFlag,
+    issueMarkdown,
+  });
   const totalCostUsd = stageResults.reduce((sum, result) => sum + result.costUsd, 0);
   console.log(`\nRun finished (${stageResults.length} agent stages). Total cost: $${totalCostUsd.toFixed(4)}`);
 }
