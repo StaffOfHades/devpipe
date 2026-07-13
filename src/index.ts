@@ -8,11 +8,19 @@ function takeFlagValue(commandLineArguments: string[], flagName: string): string
   return flagValue;
 }
 
+function takeBooleanFlag(commandLineArguments: string[], flagName: string): boolean {
+  const flagIndex = commandLineArguments.indexOf(flagName);
+  if (flagIndex === -1) return false;
+  commandLineArguments.splice(flagIndex, 1);
+  return true;
+}
+
 async function main(): Promise<void> {
   const commandLineArguments = process.argv.slice(2);
   const stagesFlagValue = takeFlagValue(commandLineArguments, "--stages");
   const specFlagValue = takeFlagValue(commandLineArguments, "--spec");
   const fromFlagValue = takeFlagValue(commandLineArguments, "--from");
+  const noInteractiveFlag = takeBooleanFlag(commandLineArguments, "--no-interactive");
 
   const onlyStages = stagesFlagValue?.split(",");
   if (fromFlagValue && !pipelineNodeNames.includes(fromFlagValue as PipelineNodeName)) {
@@ -27,7 +35,8 @@ async function main(): Promise<void> {
   const taskDescription = commandLineArguments.join(" ").trim();
   if (!taskDescription) {
     console.error(
-      'usage: devpipe "<task description>" [--stages plan,research,...] [--spec NNNN-slug] [--from <node>]',
+      'usage: devpipe "<task description>" [--stages plan,research,...] [--spec NNNN-slug] ' +
+        "[--from <node>] [--no-interactive]",
     );
     process.exit(1);
   }
@@ -38,6 +47,7 @@ async function main(): Promise<void> {
     onlyStages,
     specFlagValue,
     fromFlagValue as PipelineNodeName | undefined,
+    !noInteractiveFlag,
   );
   const totalCostUsd = stageResults.reduce((sum, result) => sum + result.costUsd, 0);
   console.log(`\nRun finished (${stageResults.length} agent stages). Total cost: $${totalCostUsd.toFixed(4)}`);

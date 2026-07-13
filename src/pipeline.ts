@@ -11,6 +11,7 @@ import {
   parseComplexityTier,
   type ComplexityTier,
 } from "./router.js";
+import { runInteractiveStage } from "./interactive.js";
 
 export interface StageRunResult {
   stageName: string;
@@ -166,6 +167,10 @@ export async function runStage(
   };
 }
 
+function stageRunsInteractively(stageDefinition: PipelineStageDefinition, interactiveEnabled: boolean): boolean {
+  return interactiveEnabled && stageDefinition.interactive === true && process.stdin.isTTY === true;
+}
+
 async function runAgentNode(
   nodeName: PipelineNodeName,
   modelIdentifier: string,
@@ -173,10 +178,13 @@ async function runAgentNode(
   specDirectory: string,
   workingDirectory: string,
   stageResults: StageRunResult[],
+  interactive = false,
 ): Promise<void> {
   const stageDefinition = stageDefinitionByName(nodeName);
-  console.log(`\n=== stage: ${stageDefinition.stageName} (${modelIdentifier}) ===`);
-  const stageResult = await runStage(stageDefinition, modelIdentifier, stagePrompt, specDirectory, workingDirectory);
+  console.log(`\n=== stage: ${stageDefinition.stageName} (${modelIdentifier}${interactive ? ", interactive" : ""}) ===`);
+  const stageResult = interactive
+    ? await runInteractiveStage(stageDefinition, modelIdentifier, stagePrompt, specDirectory, workingDirectory)
+    : await runStage(stageDefinition, modelIdentifier, stagePrompt, specDirectory, workingDirectory);
   stageResults.push(stageResult);
   console.log(
     `=== done: ${stageResult.stageName} | $${stageResult.costUsd.toFixed(4)} | ` +
@@ -205,6 +213,7 @@ export async function runPipeline(
   onlyStages?: string[],
   resumeSpecDirectoryName?: string,
   startNode?: PipelineNodeName,
+  interactiveEnabled = true,
 ): Promise<StageRunResult[]> {
   const specsRoot = join(workingDirectory, "specs");
   const specDirectory = resumeSpecDirectoryName
@@ -233,6 +242,7 @@ export async function runPipeline(
       specDirectory,
       onlyStages,
       complexityTier,
+      interactiveEnabled,
     );
     return [...stageResults, ...manualResults];
   }
@@ -283,15 +293,26 @@ export async function runPipeline(
     }
 
     const stageDefinition = stageDefinitionByName(currentNode);
+    const runInteractively = stageRunsInteractively(stageDefinition, interactiveEnabled);
     const stagePrompt =
       currentNode === "implement" && implementRetryContextFileName && stageDefinition.buildRetryPrompt
         ? stageDefinition.buildRetryPrompt(specDirectory, implementRetryContextFileName)
-        : stageDefinition.buildPrompt(specDirectory, taskDescription);
+        : runInteractively && stageDefinition.buildInteractivePrompt
+          ? stageDefinition.buildInteractivePrompt(specDirectory, taskDescription)
+          : stageDefinition.buildPrompt(specDirectory, taskDescription);
     if (currentNode === "implement") implementRetryContextFileName = undefined;
 
     const nodeModelIdentifier =
       currentNode === "implement" ? implementModelIdentifier : modelForStageAtTier(currentNode, complexityTier);
-    await runAgentNode(currentNode, nodeModelIdentifier, stagePrompt, specDirectory, workingDirectory, stageResults);
+    await runAgentNode(
+      currentNode,
+      nodeModelIdentifier,
+      stagePrompt,
+      specDirectory,
+      workingDirectory,
+      stageResults,
+      runInteractively,
+    );
 
     if (currentNode === "plan") {
       const openQuestionLines = extractUnresolvedOpenQuestions(readSpecArtifact(specDirectory, "requirements.md"));
@@ -379,17 +400,22 @@ async function runManualStageSequence(
   specDirectory: string,
   onlyStages: string[],
   complexityTier: ComplexityTier,
+  interactiveEnabled: boolean,
 ): Promise<StageRunResult[]> {
   const stageResults: StageRunResult[] = [];
   for (const stageDefinition of pipelineStages) {
     if (!onlyStages.includes(stageDefinition.stageName)) continue;
+    const runInteractively = stageRunsInteractively(stageDefinition, interactiveEnabled);
     await runAgentNode(
       stageDefinition.stageName as PipelineNodeName,
       modelForStageAtTier(stageDefinition.stageName, complexityTier),
-      stageDefinition.buildPrompt(specDirectory, taskDescription),
+      runInteractively && stageDefinition.buildInteractivePrompt
+        ? stageDefinition.buildInteractivePrompt(specDirectory, taskDescription)
+        : stageDefinition.buildPrompt(specDirectory, taskDescription),
       specDirectory,
       workingDirectory,
       stageResults,
+      runInteractively,
     );
 
     if (stageDefinition.stageName === "plan") {
