@@ -21,6 +21,7 @@ async function main(): Promise<void> {
   const specFlagValue = takeFlagValue(commandLineArguments, "--spec");
   const fromFlagValue = takeFlagValue(commandLineArguments, "--from");
   const noInteractiveFlag = takeBooleanFlag(commandLineArguments, "--no-interactive");
+  const noWorktreeFlag = takeBooleanFlag(commandLineArguments, "--no-worktree");
 
   const onlyStages = stagesFlagValue?.split(",");
   if (fromFlagValue && !pipelineNodeNames.includes(fromFlagValue as PipelineNodeName)) {
@@ -36,7 +37,7 @@ async function main(): Promise<void> {
   if (!taskDescription) {
     console.error(
       'usage: devpipe "<task description>" [--stages plan,research,...] [--spec NNNN-slug] ' +
-        "[--from <node>] [--no-interactive]",
+        "[--from <node>] [--no-interactive] [--no-worktree]",
     );
     process.exit(1);
   }
@@ -48,6 +49,7 @@ async function main(): Promise<void> {
     specFlagValue,
     fromFlagValue as PipelineNodeName | undefined,
     !noInteractiveFlag,
+    !noWorktreeFlag,
   );
   const totalCostUsd = stageResults.reduce((sum, result) => sum + result.costUsd, 0);
   console.log(`\nRun finished (${stageResults.length} agent stages). Total cost: $${totalCostUsd.toFixed(4)}`);
