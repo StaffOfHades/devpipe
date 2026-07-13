@@ -1,5 +1,6 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { execFileSync, execSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pipelineStages, type PipelineStageDefinition } from "./stages.js";
@@ -9,12 +10,16 @@ import {
   escalateModelIdentifier,
   modelForStageAtTier,
   parseComplexityTier,
+  routerModelIdentifier,
   type ComplexityTier,
 } from "./router.js";
 import { runInteractiveStage } from "./interactive.js";
+import { appendRunLogEntry } from "./runLog.js";
 
 export interface StageRunResult {
   stageName: string;
+  modelIdentifier: string;
+  interactive: boolean;
   costUsd: number;
   durationMs: number;
   numTurns: number;
@@ -42,22 +47,31 @@ export const pipelineNodeNames: PipelineNodeName[] = [
 const maximumValidationRetries = 2;
 const maximumReviewIterations = 2;
 
+function markerLinePattern(marker: string): RegExp {
+  const markerWord = marker.endsWith(":") ? marker.slice(0, -1) : marker;
+  return new RegExp(`^${markerWord}(?:-\\d+)?:`);
+}
+
+const decidedLinePattern = markerLinePattern("DECIDED:");
+
 export function extractMarkerLines(documentText: string, marker: string): string[] {
-  return documentText.split("\n").filter((line) => line.trimStart().startsWith(marker));
+  const linePattern = markerLinePattern(marker);
+  return documentText.split("\n").filter((line) => linePattern.test(line.trimStart()));
 }
 
 export function extractUnresolvedMarkerLines(documentText: string, marker: string): string[] {
+  const linePattern = markerLinePattern(marker);
   const documentLines = documentText.split("\n");
   const unresolvedQuestions: string[] = [];
   for (let lineIndex = 0; lineIndex < documentLines.length; lineIndex += 1) {
-    if (!documentLines[lineIndex].trimStart().startsWith(marker)) continue;
+    if (!linePattern.test(documentLines[lineIndex].trimStart())) continue;
     let nextContentIndex = lineIndex + 1;
     while (nextContentIndex < documentLines.length && documentLines[nextContentIndex].trim() === "") {
       nextContentIndex += 1;
     }
     const resolvedByDecidedLine =
       nextContentIndex < documentLines.length &&
-      documentLines[nextContentIndex].trimStart().startsWith("DECIDED:");
+      decidedLinePattern.test(documentLines[nextContentIndex].trimStart());
     if (!resolvedByDecidedLine) unresolvedQuestions.push(documentLines[lineIndex].trim());
   }
   return unresolvedQuestions;
@@ -167,6 +181,8 @@ export async function runStage(
 
   return {
     stageName: stageDefinition.stageName,
+    modelIdentifier,
+    interactive: false,
     costUsd,
     durationMs: Date.now() - stageStartTime,
     numTurns,
@@ -205,13 +221,14 @@ function haltPipeline(
   taskDescription: string,
   specDirectory: string,
   resumeNode: PipelineNodeName,
-): void {
+): string {
   console.log(`\n=== HALT: ${haltReason} ===`);
   for (const detailLine of detailLines) console.log(detailLine);
   console.log(
     `\nResolve in ${specDirectory}, then resume with:\n` +
       `  devpipe "${taskDescription}" --spec ${basename(specDirectory)} --from ${resumeNode}`,
   );
+  return `halt: ${haltReason}`;
 }
 
 export async function runPipeline(
@@ -234,43 +251,48 @@ export async function runPipeline(
     execFileSync("git", ["tag", "-f", "pipeline-start"], { cwd: workingDirectory });
   }
 
+  const runStartedAt = new Date();
   const stageResults: StageRunResult[] = [];
-  const complexityTier = await resolveComplexityTier(
-    taskDescription,
-    workingDirectory,
-    specDirectory,
-    stageResults,
-  );
+  const escalationEvents: string[] = [];
+  let complexityTier: ComplexityTier | undefined;
+  let pipelineOutcome = "error: unknown";
 
-  if (onlyStages) {
-    const manualResults = await runManualStageSequence(
+  try {
+    complexityTier = await resolveComplexityTier(
       taskDescription,
       workingDirectory,
       specDirectory,
-      onlyStages,
-      complexityTier,
-      interactiveEnabled,
+      stageResults,
     );
-    return [...stageResults, ...manualResults];
-  }
 
-  let currentNode: PipelineNodeName = startNode ?? "plan";
-  let validationRetryCount = 0;
-  let reviewIterationCount = 0;
-  let retryContextFileName: string | undefined;
-  const webResearchCompletedStages = new Set<PipelineNodeName>();
-  let implementModelIdentifier = modelForStageAtTier("implement", complexityTier);
-  const escalationEvents: string[] = [];
-
-  const escalateImplementModel = (retryReason: string): void => {
-    const escalatedModelIdentifier = escalateModelIdentifier(implementModelIdentifier);
-    if (escalatedModelIdentifier !== implementModelIdentifier) {
-      escalationEvents.push(`implement ${implementModelIdentifier} → ${escalatedModelIdentifier} (${retryReason})`);
-      implementModelIdentifier = escalatedModelIdentifier;
+    if (onlyStages) {
+      pipelineOutcome = await runManualStageSequence(
+        taskDescription,
+        workingDirectory,
+        specDirectory,
+        onlyStages,
+        complexityTier,
+        interactiveEnabled,
+        stageResults,
+      );
+      return stageResults;
     }
-  };
 
-  try {
+    let currentNode: PipelineNodeName = startNode ?? "plan";
+    let validationRetryCount = 0;
+    let reviewIterationCount = 0;
+    let retryContextFileName: string | undefined;
+    const webResearchCompletedStages = new Set<PipelineNodeName>();
+    let implementModelIdentifier = modelForStageAtTier("implement", complexityTier);
+
+    const escalateImplementModel = (retryReason: string): void => {
+      const escalatedModelIdentifier = escalateModelIdentifier(implementModelIdentifier);
+      if (escalatedModelIdentifier !== implementModelIdentifier) {
+        escalationEvents.push(`implement ${implementModelIdentifier} → ${escalatedModelIdentifier} (${retryReason})`);
+        implementModelIdentifier = escalatedModelIdentifier;
+      }
+    };
+
     while (true) {
     if (currentNode === "validate") {
       console.log("\n=== stage: validate (code gate) ===");
@@ -280,7 +302,7 @@ export async function runPipeline(
         continue;
       }
       if (validationRetryCount >= maximumValidationRetries) {
-        haltPipeline(
+        pipelineOutcome = haltPipeline(
           `validation still failing after ${maximumValidationRetries} retries`,
           [validationOutcome.failureReport],
           taskDescription,
@@ -353,7 +375,7 @@ export async function runPipeline(
     if (currentNode === "plan") {
       const openQuestionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
       if (openQuestionLines.length > 0) {
-        haltPipeline(
+        pipelineOutcome = haltPipeline(
           "open questions in requirements.md",
           openQuestionLines,
           taskDescription,
@@ -373,7 +395,7 @@ export async function runPipeline(
         currentNode = "merge-request";
       } else if (verdict === "REQUEST_CHANGES") {
         if (reviewIterationCount >= maximumReviewIterations) {
-          haltPipeline(
+          pipelineOutcome = haltPipeline(
             `review still requesting changes after ${maximumReviewIterations} implement iterations`,
             extractMarkerLines(readSpecArtifact(specDirectory, "review.md"), "VERDICT:"),
             taskDescription,
@@ -387,18 +409,47 @@ export async function runPipeline(
         escalateImplementModel(`review iteration ${reviewIterationCount}`);
         currentNode = "implement";
       } else {
-        haltPipeline("review.md has no VERDICT line", [], taskDescription, specDirectory, "review");
+        pipelineOutcome = haltPipeline("review.md has no VERDICT line", [], taskDescription, specDirectory, "review");
         return stageResults;
       }
     } else if (currentNode === "merge-request") {
+      pipelineOutcome = "completed";
       return stageResults;
     }
     }
+  } catch (pipelineError) {
+    pipelineOutcome = `error: ${pipelineError instanceof Error ? pipelineError.message : String(pipelineError)}`;
+    throw pipelineError;
   } finally {
-    console.log(
-      `\nroute: tier ${complexityTier}; escalations: ` +
-        `${escalationEvents.length > 0 ? escalationEvents.join(", ") : "none"}`,
-    );
+    if (complexityTier !== undefined) {
+      console.log(
+        `\nroute: tier ${complexityTier}; escalations: ` +
+          `${escalationEvents.length > 0 ? escalationEvents.join(", ") : "none"}`,
+      );
+    }
+    appendRunLogEntry({
+      schemaVersion: 1,
+      runId: randomUUID(),
+      startedAt: runStartedAt.toISOString(),
+      finishedAt: new Date().toISOString(),
+      repositoryPath: workingDirectory,
+      specDirectoryName: basename(specDirectory),
+      taskDescription,
+      complexityTier: complexityTier ?? null,
+      resumedFromNode: startNode ?? null,
+      manualStages: onlyStages ?? null,
+      outcome: pipelineOutcome,
+      escalations: escalationEvents,
+      totalCostUsd: stageResults.reduce((runningTotal, stageResult) => runningTotal + stageResult.costUsd, 0),
+      stages: stageResults.map(({ stageName, modelIdentifier, interactive, costUsd, durationMs, numTurns }) => ({
+        stageName,
+        modelIdentifier,
+        interactive,
+        costUsd,
+        durationMs,
+        numTurns,
+      })),
+    });
   }
 }
 
@@ -418,6 +469,8 @@ async function resolveComplexityTier(
   writeFileSync(complexityFilePath, `COMPLEXITY: ${classification.complexityTier}\n`);
   stageResults.push({
     stageName: "route",
+    modelIdentifier: routerModelIdentifier,
+    interactive: false,
     costUsd: classification.costUsd,
     durationMs: classification.durationMs,
     numTurns: 1,
@@ -437,8 +490,8 @@ async function runManualStageSequence(
   onlyStages: string[],
   complexityTier: ComplexityTier,
   interactiveEnabled: boolean,
-): Promise<StageRunResult[]> {
-  const stageResults: StageRunResult[] = [];
+  stageResults: StageRunResult[],
+): Promise<string> {
   for (const stageDefinition of pipelineStages) {
     if (!onlyStages.includes(stageDefinition.stageName)) continue;
     const runInteractively = stageRunsInteractively(stageDefinition, interactiveEnabled);
@@ -457,16 +510,14 @@ async function runManualStageSequence(
     if (stageDefinition.stageName === "plan") {
       const openQuestionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
       if (openQuestionLines.length > 0) {
-        haltPipeline("open questions in requirements.md", openQuestionLines, taskDescription, specDirectory, "research");
-        break;
+        return haltPipeline("open questions in requirements.md", openQuestionLines, taskDescription, specDirectory, "research");
       }
     }
     if (stageDefinition.stageName === "review") {
       if (reviewVerdict(readSpecArtifact(specDirectory, "review.md")) === "REQUEST_CHANGES") {
-        haltPipeline("review requested changes", [], taskDescription, specDirectory, "implement");
-        break;
+        return haltPipeline("review requested changes", [], taskDescription, specDirectory, "implement");
       }
     }
   }
-  return stageResults;
+  return "completed (manual stages)";
 }

@@ -112,6 +112,8 @@ export async function runInteractiveStage(
 
   return {
     stageName: stageDefinition.stageName,
+    modelIdentifier,
+    interactive: true,
     costUsd,
     durationMs: Date.now() - stageStartTime,
     numTurns,
