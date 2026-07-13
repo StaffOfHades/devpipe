@@ -17,6 +17,11 @@ const stageModelTable: Record<string, Record<ComplexityTier, string>> = {
     standard: "claude-sonnet-4-6",
     deep: "claude-sonnet-4-6",
   },
+  "web-research": {
+    trivial: "claude-sonnet-4-6",
+    standard: "claude-sonnet-4-6",
+    deep: "claude-sonnet-4-6",
+  },
   implement: {
     trivial: "claude-sonnet-4-6",
     standard: "claude-opus-4-8",

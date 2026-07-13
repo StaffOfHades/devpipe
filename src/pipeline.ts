@@ -21,7 +21,14 @@ export interface StageRunResult {
   resultText: string;
 }
 
-export type PipelineNodeName = "plan" | "research" | "implement" | "validate" | "review" | "merge-request";
+export type PipelineNodeName =
+  | "plan"
+  | "research"
+  | "web-research"
+  | "implement"
+  | "validate"
+  | "review"
+  | "merge-request";
 
 export const pipelineNodeNames: PipelineNodeName[] = [
   "plan",
@@ -39,11 +46,11 @@ export function extractMarkerLines(documentText: string, marker: string): string
   return documentText.split("\n").filter((line) => line.trimStart().startsWith(marker));
 }
 
-export function extractUnresolvedOpenQuestions(documentText: string): string[] {
+export function extractUnresolvedMarkerLines(documentText: string, marker: string): string[] {
   const documentLines = documentText.split("\n");
   const unresolvedQuestions: string[] = [];
   for (let lineIndex = 0; lineIndex < documentLines.length; lineIndex += 1) {
-    if (!documentLines[lineIndex].trimStart().startsWith("OPEN:")) continue;
+    if (!documentLines[lineIndex].trimStart().startsWith(marker)) continue;
     let nextContentIndex = lineIndex + 1;
     while (nextContentIndex < documentLines.length && documentLines[nextContentIndex].trim() === "") {
       nextContentIndex += 1;
@@ -250,7 +257,8 @@ export async function runPipeline(
   let currentNode: PipelineNodeName = startNode ?? "plan";
   let validationRetryCount = 0;
   let reviewIterationCount = 0;
-  let implementRetryContextFileName: string | undefined;
+  let retryContextFileName: string | undefined;
+  const webResearchCompletedStages = new Set<PipelineNodeName>();
   let implementModelIdentifier = modelForStageAtTier("implement", complexityTier);
   const escalationEvents: string[] = [];
 
@@ -286,21 +294,21 @@ export async function runPipeline(
         join(specDirectory, "validation.md"),
         `# Validation failures (attempt ${validationRetryCount})\n\n${validationOutcome.failureReport}\n`,
       );
-      implementRetryContextFileName = "validation.md";
+      retryContextFileName = "validation.md";
       escalateImplementModel(`validation retry ${validationRetryCount}`);
       currentNode = "implement";
       continue;
     }
 
     const stageDefinition = stageDefinitionByName(currentNode);
-    const runInteractively = stageRunsInteractively(stageDefinition, interactiveEnabled);
+    const runInteractively = retryContextFileName === undefined && stageRunsInteractively(stageDefinition, interactiveEnabled);
     const stagePrompt =
-      currentNode === "implement" && implementRetryContextFileName && stageDefinition.buildRetryPrompt
-        ? stageDefinition.buildRetryPrompt(specDirectory, implementRetryContextFileName)
+      retryContextFileName && stageDefinition.buildRetryPrompt
+        ? stageDefinition.buildRetryPrompt(specDirectory, retryContextFileName)
         : runInteractively && stageDefinition.buildInteractivePrompt
           ? stageDefinition.buildInteractivePrompt(specDirectory, taskDescription)
           : stageDefinition.buildPrompt(specDirectory, taskDescription);
-    if (currentNode === "implement") implementRetryContextFileName = undefined;
+    retryContextFileName = undefined;
 
     const nodeModelIdentifier =
       currentNode === "implement" ? implementModelIdentifier : modelForStageAtTier(currentNode, complexityTier);
@@ -314,8 +322,36 @@ export async function runPipeline(
       runInteractively,
     );
 
+    if (currentNode === "plan" || currentNode === "research") {
+      const emittedArtifactFileName = currentNode === "plan" ? "requirements.md" : "research.md";
+      const needsWebQuestions = extractUnresolvedMarkerLines(
+        readSpecArtifact(specDirectory, emittedArtifactFileName),
+        "NEEDS-WEB:",
+      );
+      if (needsWebQuestions.length > 0) {
+        if (webResearchCompletedStages.has(currentNode)) {
+          console.log(
+            `web-research: NEEDS-WEB lines remain in ${emittedArtifactFileName} after one round — continuing (cap 1 per stage)`,
+          );
+        } else {
+          webResearchCompletedStages.add(currentNode);
+          const webResearchStage = stageDefinitionByName("web-research");
+          await runAgentNode(
+            "web-research",
+            modelForStageAtTier("web-research", complexityTier),
+            webResearchStage.buildPrompt(specDirectory, needsWebQuestions.join("\n")),
+            specDirectory,
+            workingDirectory,
+            stageResults,
+          );
+          retryContextFileName = "web-research.md";
+          continue;
+        }
+      }
+    }
+
     if (currentNode === "plan") {
-      const openQuestionLines = extractUnresolvedOpenQuestions(readSpecArtifact(specDirectory, "requirements.md"));
+      const openQuestionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
       if (openQuestionLines.length > 0) {
         haltPipeline(
           "open questions in requirements.md",
@@ -347,7 +383,7 @@ export async function runPipeline(
           return stageResults;
         }
         reviewIterationCount += 1;
-        implementRetryContextFileName = "review.md";
+        retryContextFileName = "review.md";
         escalateImplementModel(`review iteration ${reviewIterationCount}`);
         currentNode = "implement";
       } else {
@@ -419,7 +455,7 @@ async function runManualStageSequence(
     );
 
     if (stageDefinition.stageName === "plan") {
-      const openQuestionLines = extractUnresolvedOpenQuestions(readSpecArtifact(specDirectory, "requirements.md"));
+      const openQuestionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
       if (openQuestionLines.length > 0) {
         haltPipeline("open questions in requirements.md", openQuestionLines, taskDescription, specDirectory, "research");
         break;

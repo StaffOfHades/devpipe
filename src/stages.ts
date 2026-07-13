@@ -40,12 +40,21 @@ export const pipelineStages: PipelineStageDefinition[] = [
       "You are a requirements analyst and technical planner. You produce concise, " +
       "decision-complete spec documents using the spec-authoring skill. You never write " +
       "application code. You read existing specs in specs/ to stay consistent with prior " +
-      "decisions. Keep documents terse: decisions and constraints, not prose.",
+      "decisions. Keep documents terse: decisions and constraints, not prose. You have no " +
+      "web access and cannot fetch URLs — never cite a web source or state the current " +
+      "version, release, or status of anything external as fact. When a requirement depends " +
+      "on such information, add a line 'NEEDS-WEB: <specific question>' and leave the value " +
+      "undetermined; a separate web-research stage will answer it.",
     buildPrompt: (specDirectory, taskDescription) =>
       `Task: ${taskDescription}\n\n` +
       `Write ${specDirectory}/requirements.md following the spec-authoring skill. ` +
       `Include: goal, acceptance criteria, constraints, out-of-scope, open questions. ` +
       `Under 120 lines.`,
+    buildRetryPrompt: (specDirectory, retryContextFileName) =>
+      `Read ${specDirectory}/requirements.md and ${specDirectory}/${retryContextFileName}. ` +
+      `The web research in ${retryContextFileName} answers your NEEDS-WEB: questions. Resolve ` +
+      `each NEEDS-WEB: line with a DECIDED: line grounded in those findings and update the ` +
+      `rest of the document accordingly. Under 120 lines.`,
     buildInteractivePrompt: (specDirectory, taskDescription) =>
       `Task: ${taskDescription}\n\n` +
       `Draft ${specDirectory}/requirements.md following the spec-authoring skill (goal, ` +
@@ -68,12 +77,34 @@ export const pipelineStages: PipelineStageDefinition[] = [
       "to a spec. Use the code-search skill: ripgrep and ast-grep via Bash first, semantic " +
       "search via claude-context only when structural search fails or the question is " +
       "conceptual. You never modify code. Your output is file paths, symbol names, and " +
-      "existing conventions the implementer must follow — not code suggestions.",
+      "existing conventions the implementer must follow — not code suggestions. You have no " +
+      "web access — never state current external facts (library versions, API behavior) from " +
+      "memory. When a finding depends on such information, add a line 'NEEDS-WEB: <specific " +
+      "question>' and leave it undetermined; a separate web-research stage will answer it.",
     buildPrompt: (specDirectory) =>
       `Read ${specDirectory}/requirements.md. Investigate the codebase and write ` +
       `${specDirectory}/research.md: relevant files with line references, existing patterns ` +
       `to follow, integration points, and risks. Under 100 lines.`,
+    buildRetryPrompt: (specDirectory, retryContextFileName) =>
+      `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md, and ` +
+      `${specDirectory}/${retryContextFileName}. The web research in ${retryContextFileName} ` +
+      `answers your NEEDS-WEB: questions. Resolve each NEEDS-WEB: line in research.md with a ` +
+      `DECIDED: line grounded in those findings. Under 100 lines.`,
     outputArtifact: "research.md",
+  },
+  {
+    stageName: "web-research",
+    allowedTools: ["WebSearch", "WebFetch", "Read", "Write"],
+    disallowedTools: ["Edit", "Bash"],
+    systemPrompt:
+      "You are a web researcher. You answer specific technical questions using web search " +
+      "and page fetches. Every finding cites its source URL. You write terse, decision-ready " +
+      "summaries — findings and recommendations, not tutorials. You never modify code.",
+    buildPrompt: (specDirectory, needsWebQuestions) =>
+      `Questions to research:\n${needsWebQuestions}\n\n` +
+      `Answer each using web search. Write ${specDirectory}/web-research.md: one section per ` +
+      `question with findings and source URLs. Under 100 lines.`,
+    outputArtifact: "web-research.md",
   },
   {
     stageName: "implement",
