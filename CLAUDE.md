@@ -33,6 +33,8 @@ The owner previously built this workflow as a hand-rolled multi-agent system in 
 - `src/hooks.ts` — audit-log and git-checkpoint PostToolUse hooks
 - `src/runLog.ts` — per-run JSONL log: one line per `runPipeline` invocation to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides); per-stage model/cost/turns/duration, tier, escalations, outcome
 - `src/worktree.ts` — run isolation: each run gets branch `devpipe/NNNN-slug` + a worktree under `~/.devpipe/worktrees/<repo>-<hash>/`; all stages, validate, hooks, and specs operate there (`--no-worktree` opts out); optional `setupCommands` in `.devpipe.json` run on worktree creation
+- `src/forge.ts` — forge detection (`.devpipe.json` `"forge"` key, else origin remote host) and deterministic issue fetch (gh / glab / Bitbucket REST) for `--issue`
+- `src/evals.ts` + `evals/` — eval harness: `devpipe eval [--only <name>]` runs each `evals/tasks/*.json` against a disposable copy of its `evals/fixtures/<name>/` repo, scores outcome/verdict/checkCommands, appends to committed `evals/results.jsonl` tagged with the devpipe commit, and diffs against the previous run
 - `src/index.ts` — CLI: `devpipe "<task>" [--stages plan,research,...]`; the `--stages` flag is the human checkpoint (run plan+research, hand-edit the spec, resume with implement,review)
 - `.claude/skills/spec-authoring/SKILL.md` — spec format rules (DECIDED:/OPEN: lines, 120-line cap, path:line refs, no code blocks in specs)
 - `.claude/skills/code-search/SKILL.md` — the four-tier search strategy
@@ -73,7 +75,7 @@ The validate node between implement and review is plain code, not a stage: it ru
 6. DONE 2026-07-13 (token-free verification) — specs/0007: system prompts (six stages + router) live in `prompts/<stage>.md`, loaded via `import.meta.url`; content moved verbatim. Prompt builders stay in TypeScript by design.
 7. DONE 2026-07-13 (verified live) — specs/0006 worktree isolation: the whole run (not just implement) executes in a per-run worktree on branch `devpipe/NNNN-slug`; checkout never touched; the MR is the merge-back. Cleanup stays manual until usage patterns emerge.
 8. DONE 2026-07-13 (gh verified live; glab/Bitbucket code-complete) — specs/0008 forge-agnostic integration: `--issue <ref>` pulls a GitHub/GitLab/Bitbucket issue via deterministic code (no agent, no tokens) into issue.md + the task description; merge-request stage dropped the GitLab MCP for the forge CLI ladder.
-9. Eval harness: ~10 real tasks in `evals/`, re-run on any prompt/model change, compare cost and verdicts.
+9. DONE 2026-07-13 (verified live, seed baseline in evals/results.jsonl) — specs/0009 eval harness: `devpipe eval` scores fixture-repo runs on outcome/verdict/checks, results tagged with the devpipe commit, console diff vs the previous run. Seeded with 3 synthetic evals; grow toward ~10 by adding a regression eval for every correction that lands in a prompt.
 10. DONE 2026-07-13 (verified live, both exit paths) — specs/0005 run log: one JSONL line per run to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides); per-stage model/cost/turns/duration, tier, escalations, outcome. Pulled forward as the prerequisite for tier calibration, the Haiku trivial-implement experiment, and the eval harness.
 
 ## Owner preferences
