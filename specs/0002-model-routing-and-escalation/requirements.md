@@ -22,4 +22,5 @@ Choose per-stage models per run by task complexity instead of a fixed matrix, wi
 
 ## Open questions
 - OPEN: tier calibration — revisit the (stage, tier) table once run-log JSONL (roadmap) accumulates enough runs to compare tiers against verdicts
+- DECIDED: the table is a living document, tested and refined over time against the run log — first experiment is Haiku on trivial-tier implement, judged by escalation rate (breaks even if ≥~25% of trivial runs complete without escalating). Haiku is a candidate only for gate-guarded stages; plan and review stay sonnet-or-better — plan must know what it doesn't know, review is the gate with no gate behind it
 - Depends on 0001 (transition table provides the retry edges).
