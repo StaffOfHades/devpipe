@@ -242,15 +242,28 @@ function haltPipeline(
   return `halt: ${haltReason}`;
 }
 
+export interface RunPipelineOptions {
+  onlyStages?: string[];
+  resumeSpecDirectoryName?: string;
+  startNode?: PipelineNodeName;
+  interactiveEnabled?: boolean;
+  worktreeEnabled?: boolean;
+  issueMarkdown?: string;
+}
+
 export async function runPipeline(
   taskDescription: string,
   workingDirectory: string,
-  onlyStages?: string[],
-  resumeSpecDirectoryName?: string,
-  startNode?: PipelineNodeName,
-  interactiveEnabled = true,
-  worktreeEnabled = true,
+  runOptions: RunPipelineOptions = {},
 ): Promise<StageRunResult[]> {
+  const {
+    onlyStages,
+    resumeSpecDirectoryName,
+    startNode,
+    interactiveEnabled = true,
+    worktreeEnabled = true,
+    issueMarkdown,
+  } = runOptions;
   const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, taskDescription);
 
   let executionDirectory = workingDirectory;
@@ -269,6 +282,7 @@ export async function runPipeline(
     if (!existsSync(specDirectory)) throw new Error(`spec directory not found: ${specDirectory}`);
   } else {
     mkdirSync(specDirectory, { recursive: true });
+    if (issueMarkdown) writeFileSync(join(specDirectory, "issue.md"), issueMarkdown);
     execFileSync("git", ["tag", "-f", "pipeline-start"], { cwd: executionDirectory });
   }
 
