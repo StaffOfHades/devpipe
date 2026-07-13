@@ -6,6 +6,8 @@ export const complexityTiers: ComplexityTier[] = ["trivial", "standard", "deep"]
 
 const modelEscalationLadder = ["claude-haiku-4-5-20251001", "claude-sonnet-4-6", "claude-opus-4-8"];
 
+export const routerModelIdentifier = "claude-haiku-4-5-20251001";
+
 const stageModelTable: Record<string, Record<ComplexityTier, string>> = {
   plan: {
     trivial: "claude-sonnet-4-6",
@@ -88,7 +90,7 @@ export async function classifyTaskComplexity(
     prompt: `Task: ${taskDescription}`,
     options: {
       cwd: workingDirectory,
-      model: "claude-haiku-4-5-20251001",
+      model: routerModelIdentifier,
       systemPrompt: routerSystemPrompt,
       allowedTools: [],
       disallowedTools: ["*"],

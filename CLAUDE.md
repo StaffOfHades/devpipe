@@ -30,6 +30,7 @@ The owner previously built this workflow as a hand-rolled multi-agent system in 
 - `src/interactive.ts` — streaming-input stage session: readline conversation loop, "approve" ends the stage; requires a TTY, falls back to headless otherwise
 - `src/pipeline.ts` — `runPipeline` / `runStage`; spec directory creation, `pipeline-start` git tag, review verdict gate, per-stage cost/turns/duration reporting
 - `src/hooks.ts` — audit-log and git-checkpoint PostToolUse hooks
+- `src/runLog.ts` — per-run JSONL log: one line per `runPipeline` invocation to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides); per-stage model/cost/turns/duration, tier, escalations, outcome
 - `src/index.ts` — CLI: `devpipe "<task>" [--stages plan,research,...]`; the `--stages` flag is the human checkpoint (run plan+research, hand-edit the spec, resume with implement,review)
 - `.claude/skills/spec-authoring/SKILL.md` — spec format rules (DECIDED:/OPEN: lines, 120-line cap, path:line refs, no code blocks in specs)
 - `.claude/skills/code-search/SKILL.md` — the four-tier search strategy
@@ -71,7 +72,7 @@ The validate node between implement and review is plain code, not a stage: it ru
 7. Run the implement stage in a git worktree so bad runs never touch the working tree.
 8. Stage zero: pull a GitLab issue via MCP and convert it into the task description.
 9. Eval harness: ~10 real tasks in `evals/`, re-run on any prompt/model change, compare cost and verdicts.
-10. Per-stage token/cost persistence (append to a run-log JSONL) for longitudinal tracking.
+10. DONE 2026-07-13 (verified live, both exit paths) — specs/0005 run log: one JSONL line per run to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides); per-stage model/cost/turns/duration, tier, escalations, outcome. Pulled forward as the prerequisite for tier calibration, the Haiku trivial-implement experiment, and the eval harness.
 
 ## Owner preferences
 
