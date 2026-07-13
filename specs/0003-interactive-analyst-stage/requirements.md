@@ -21,4 +21,5 @@ Two interaction tiers. The plan/analyst stage becomes conversational — the hum
 
 ## Open questions
 - OPEN: exact SDK mechanism — streaming-input query() vs a permission/question callback; verify against current @anthropic-ai/claude-agent-sdk docs at implementation time
+  DECIDED: streaming-input query() — an async-generator prompt yields human turns, and per-turn result messages gate the readline prompt (verified against SDK 0.3.207, 2026-07-13)
 - Depends on 0001 (halt/resume must exist for the headless fallback).

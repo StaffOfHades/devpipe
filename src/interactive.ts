@@ -1,0 +1,120 @@
+import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { createInterface } from "node:readline/promises";
+import { join } from "node:path";
+import type { PipelineStageDefinition } from "./stages.js";
+import type { StageRunResult } from "./pipeline.js";
+import { buildStageHooks } from "./hooks.js";
+
+const approvalKeyword = "approve";
+
+let sdkTeardownNoiseFilterInstalled = false;
+
+function installSdkTeardownNoiseFilter(): void {
+  if (sdkTeardownNoiseFilterInstalled) return;
+  sdkTeardownNoiseFilterInstalled = true;
+  process.on("unhandledRejection", (rejectionReason) => {
+    const isSdkTeardownNoise =
+      rejectionReason instanceof Error && rejectionReason.message === "Operation aborted";
+    if (!isSdkTeardownNoise) throw rejectionReason;
+  });
+}
+
+function humanTurnMessage(messageText: string): SDKUserMessage {
+  return {
+    type: "user",
+    message: { role: "user", content: messageText },
+    parent_tool_use_id: null,
+  };
+}
+
+export async function runInteractiveStage(
+  stageDefinition: PipelineStageDefinition,
+  modelIdentifier: string,
+  initialPrompt: string,
+  specDirectory: string,
+  workingDirectory: string,
+): Promise<StageRunResult> {
+  const stageStartTime = Date.now();
+  let costUsd = 0;
+  let numTurns = 0;
+  let resultText = "";
+
+  let completedTurnCount = 0;
+  let consumedTurnCount = 0;
+  let notifyTurnCompletion: (() => void) | undefined;
+
+  async function waitForTurnCompletion(): Promise<void> {
+    while (completedTurnCount <= consumedTurnCount) {
+      await new Promise<void>((resolve) => {
+        notifyTurnCompletion = resolve;
+      });
+    }
+    consumedTurnCount += 1;
+  }
+
+  installSdkTeardownNoiseFilter();
+  const readlineInterface = createInterface({ input: process.stdin, output: process.stdout });
+  let sessionApproved = false;
+
+  async function* humanConversation(): AsyncGenerator<SDKUserMessage> {
+    yield humanTurnMessage(initialPrompt);
+    while (true) {
+      await waitForTurnCompletion();
+      let humanReply = "";
+      while (humanReply === "") {
+        humanReply = (
+          await readlineInterface.question(
+            `\n[${stageDefinition.stageName}] reply to adjust, or type "${approvalKeyword}" to accept > `,
+          )
+        ).trim();
+      }
+      if (humanReply.toLowerCase() === approvalKeyword) {
+        sessionApproved = true;
+        return;
+      }
+      yield humanTurnMessage(humanReply);
+    }
+  }
+
+  try {
+    for await (const message of query({
+      prompt: humanConversation(),
+      options: {
+        cwd: workingDirectory,
+        model: modelIdentifier,
+        systemPrompt: stageDefinition.systemPrompt,
+        allowedTools: stageDefinition.allowedTools,
+        disallowedTools: stageDefinition.disallowedTools,
+        mcpServers: stageDefinition.mcpServers,
+        permissionMode: "acceptEdits",
+        settingSources: ["project"],
+        hooks: buildStageHooks(stageDefinition.stageName, workingDirectory, join(specDirectory, "audit.log")),
+      },
+    })) {
+      if (message.type === "assistant") {
+        for (const contentBlock of message.message.content) {
+          if (contentBlock.type === "text") console.log(`\n${contentBlock.text}`);
+        }
+      }
+      if (message.type === "result") {
+        resultText = "result" in message ? String(message.result ?? "") : "";
+        costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
+        numTurns = "num_turns" in message ? Number(message.num_turns ?? 0) : 0;
+        completedTurnCount += 1;
+        notifyTurnCompletion?.();
+      }
+    }
+  } catch (sessionError) {
+    if (!sessionApproved) throw sessionError;
+  } finally {
+    readlineInterface.close();
+  }
+
+  return {
+    stageName: stageDefinition.stageName,
+    costUsd,
+    durationMs: Date.now() - stageStartTime,
+    numTurns,
+    resultText,
+  };
+}

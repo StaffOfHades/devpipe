@@ -8,6 +8,8 @@ export interface PipelineStageDefinition {
   systemPrompt: string;
   buildPrompt: (specDirectory: string, taskDescription: string) => string;
   buildRetryPrompt?: (specDirectory: string, retryContextFileName: string) => string;
+  buildInteractivePrompt?: (specDirectory: string, taskDescription: string) => string;
+  interactive?: boolean;
   outputArtifact: string;
 }
 
@@ -44,6 +46,16 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `Write ${specDirectory}/requirements.md following the spec-authoring skill. ` +
       `Include: goal, acceptance criteria, constraints, out-of-scope, open questions. ` +
       `Under 120 lines.`,
+    buildInteractivePrompt: (specDirectory, taskDescription) =>
+      `Task: ${taskDescription}\n\n` +
+      `Draft ${specDirectory}/requirements.md following the spec-authoring skill (goal, ` +
+      `acceptance criteria, constraints, out-of-scope, open questions; under 120 lines). ` +
+      `Then present in chat, tersely: the proposed approach, your concerns, and every ` +
+      `question you need answered. I will reply with adjustments and answers; fold each ` +
+      `into requirements.md, recording conversational decisions as DECIDED: lines and ` +
+      `resolving OPEN: lines the same way. Anything decided in this conversation must ` +
+      `land in the file — the transcript is discarded. Iterate until I approve.`,
+    interactive: true,
     outputArtifact: "requirements.md",
   },
   {
