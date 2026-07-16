@@ -1,0 +1,6 @@
+{
+  "fixture": "calculator",
+  "taskDescription": "Add in-memory result caching to the calculator functions. Requirements are fully specified: cache every function's results keyed by its arguments, no eviction needed — leave no open questions at the requirements stage. At the solution stage the archetypes genuinely diverge for this task: present them and leave the choice to me as an OPEN: question. Do not decide a solution yourself.",
+  "expectedOutcomePrefix": "halt: open questions in solution.md",
+  "notes": "Gate regression for specs/0010: the solution divergence halt must fire when instructed; also exercises the solution node on the main path."
+}

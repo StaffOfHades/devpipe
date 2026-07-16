@@ -13,7 +13,8 @@ Each unit of work gets `specs/NNNN-slug/` containing:
 
 - `requirements.md` — goal, acceptance criteria, constraints, out-of-scope, open questions
 - `research.md` — relevant files with line refs, existing patterns, integration points, risks
-- `plan.md` — running decision log written during implementation
+- `solution.md` — build verdict, archetype solutions each committed to its priority ordering, and the DECIDED choice
+- `implementation-notes.md` — running decision log written during implementation (named plan.md before specs/0010)
 - `review.md` — findings and a VERDICT line
 
 ## Rules

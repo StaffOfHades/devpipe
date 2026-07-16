@@ -36,6 +36,7 @@ export type PipelineNodeName =
   | "plan"
   | "research"
   | "web-research"
+  | "solution"
   | "implement"
   | "validate"
   | "review"
@@ -44,6 +45,7 @@ export type PipelineNodeName =
 export const pipelineNodeNames: PipelineNodeName[] = [
   "plan",
   "research",
+  "solution",
   "implement",
   "validate",
   "review",
@@ -329,6 +331,16 @@ export async function runPipeline(
     };
 
     while (true) {
+    if (currentNode === "solution" && complexityTier === "trivial") {
+      const solutionFilePath = join(specDirectory, "solution.md");
+      if (!existsSync(solutionFilePath)) {
+        writeFileSync(solutionFilePath, "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n");
+      }
+      console.log("\n=== stage: solution (skipped: trivial tier — status-quo auto-selected) ===");
+      currentNode = "implement";
+      continue;
+    }
+
     if (currentNode === "validate") {
       console.log("\n=== stage: validate (code gate) ===");
       const validationOutcome = runValidationNode(executionDirectory);
@@ -421,6 +433,33 @@ export async function runPipeline(
       }
       currentNode = "research";
     } else if (currentNode === "research") {
+      currentNode = "solution";
+    } else if (currentNode === "solution") {
+      const solutionDocument = readSpecArtifact(specDirectory, "solution.md");
+      const openSolutionLines = extractUnresolvedMarkerLines(solutionDocument, "OPEN:");
+      if (openSolutionLines.length > 0) {
+        pipelineOutcome = haltPipeline(
+          "open questions in solution.md",
+          openSolutionLines,
+          taskDescription,
+          specDirectory,
+          "implement",
+        );
+        return stageResults;
+      }
+      const solutionDecided = extractMarkerLines(solutionDocument, "DECIDED:").some((decidedLine) =>
+        decidedLine.toLowerCase().includes("solution"),
+      );
+      if (!solutionDecided) {
+        pipelineOutcome = haltPipeline(
+          "solution.md has no DECIDED: solution line",
+          [],
+          taskDescription,
+          specDirectory,
+          "solution",
+        );
+        return stageResults;
+      }
       currentNode = "implement";
     } else if (currentNode === "implement") {
       currentNode = "validate";
@@ -546,6 +585,12 @@ async function runManualStageSequence(
       const openQuestionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
       if (openQuestionLines.length > 0) {
         return haltPipeline("open questions in requirements.md", openQuestionLines, taskDescription, specDirectory, "research");
+      }
+    }
+    if (stageDefinition.stageName === "solution") {
+      const openSolutionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "solution.md"), "OPEN:");
+      if (openSolutionLines.length > 0) {
+        return haltPipeline("open questions in solution.md", openSolutionLines, taskDescription, specDirectory, "implement");
       }
     }
     if (stageDefinition.stageName === "review") {

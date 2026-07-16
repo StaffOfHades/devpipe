@@ -45,7 +45,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `Task: ${taskDescription}\n\n` +
       `Draft ${specDirectory}/requirements.md following the spec-authoring skill (goal, ` +
       `acceptance criteria, constraints, out-of-scope, open questions; under 120 lines). ` +
-      `Then present in chat, tersely: the proposed approach, your concerns, and every ` +
+      `Then present in chat, tersely: the requirements as drafted, your concerns, and every ` +
       `question you need answered. I will reply with adjustments and answers; fold each ` +
       `into requirements.md, recording conversational decisions as DECIDED: lines and ` +
       `resolving OPEN: lines the same way. Anything decided in this conversation must ` +
@@ -82,20 +82,47 @@ export const pipelineStages: PipelineStageDefinition[] = [
     outputArtifact: "web-research.md",
   },
   {
+    stageName: "solution",
+    allowedTools: ["Read", "Glob", "Grep", "Write"],
+    disallowedTools: ["Edit", "Bash", "WebSearch"],
+    systemPrompt: loadPromptFile("solution.md"),
+    buildPrompt: (specDirectory, taskDescription) =>
+      `Task: ${taskDescription}\n\n` +
+      `Read ${specDirectory}/requirements.md and ${specDirectory}/research.md. Write ` +
+      `${specDirectory}/solution.md following the spec-authoring skill: the build verdict ` +
+      `first, then up to four archetype sections (quick-and-dirty, robust, ` +
+      `cheap-and-efficient, status-quo), noting convergences instead of padding and listing ` +
+      `any acceptance criteria an archetype cannot satisfy. Close with ` +
+      `'DECIDED: solution <slug-or-hybrid> — <why>' when one dominates or they converge, or ` +
+      `an 'OPEN:' question presenting the choice when they genuinely diverge. Under 120 lines.`,
+    buildInteractivePrompt: (specDirectory, taskDescription) =>
+      `Task: ${taskDescription}\n\n` +
+      `Draft ${specDirectory}/solution.md following the spec-authoring skill: the build ` +
+      `verdict first, then up to four archetype sections (quick-and-dirty, robust, ` +
+      `cheap-and-efficient, status-quo) with convergence notes and unsatisfiable acceptance ` +
+      `criteria; under 120 lines. Then present the archetypes in chat, tersely, with your ` +
+      `recommendation if one dominates. I will choose, adjust, or mix; record the outcome as ` +
+      `'DECIDED: solution <slug-or-hybrid> — <why>' in the file. Anything decided in this ` +
+      `conversation must land in the file — the transcript is discarded. Iterate until I approve.`,
+    interactive: true,
+    outputArtifact: "solution.md",
+  },
+  {
     stageName: "implement",
     allowedTools: ["Read", "Glob", "Grep", "Edit", "Write", "Bash"],
     systemPrompt: loadPromptFile("implement.md"),
     buildPrompt: (specDirectory) =>
-      `Read ${specDirectory}/requirements.md and ${specDirectory}/research.md. Implement ` +
-      `the change. Maintain ${specDirectory}/plan.md as a running log of decisions made. ` +
-      `Run tests before declaring completion.`,
-    buildRetryPrompt: (specDirectory, retryContextFileName) =>
       `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md, and ` +
-      `${specDirectory}/${retryContextFileName}. Your previous implementation attempt did not ` +
-      `pass; ${retryContextFileName} records exactly what failed or was found wanting. Address ` +
-      `every item in it. Append the decisions you make to ${specDirectory}/plan.md. Run tests ` +
-      `before declaring completion.`,
-    outputArtifact: "plan.md",
+      `${specDirectory}/solution.md. Implement the DECIDED solution. Maintain ` +
+      `${specDirectory}/implementation-notes.md as a running log of decisions made and any ` +
+      `departures from the solution, with reasoning. Run tests before declaring completion.`,
+    buildRetryPrompt: (specDirectory, retryContextFileName) =>
+      `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md, ` +
+      `${specDirectory}/solution.md, and ${specDirectory}/${retryContextFileName}. Your ` +
+      `previous implementation attempt did not pass; ${retryContextFileName} records exactly ` +
+      `what failed or was found wanting. Address every item in it. Append the decisions you ` +
+      `make to ${specDirectory}/implementation-notes.md. Run tests before declaring completion.`,
+    outputArtifact: "implementation-notes.md",
   },
   {
     stageName: "review",
@@ -103,9 +130,11 @@ export const pipelineStages: PipelineStageDefinition[] = [
     disallowedTools: ["Edit"],
     systemPrompt: loadPromptFile("review.md"),
     buildPrompt: (specDirectory) =>
-      `Read ${specDirectory}/requirements.md. Run git diff against the pipeline start tag ` +
-      `to see all changes. Write ${specDirectory}/review.md with findings and a verdict ` +
-      `line: VERDICT: APPROVE or VERDICT: REQUEST_CHANGES.`,
+      `Read ${specDirectory}/requirements.md and ${specDirectory}/solution.md; consult ` +
+      `${specDirectory}/implementation-notes.md for recorded reasoning behind departures. ` +
+      `Run git diff against the pipeline start tag to see all changes. Write ` +
+      `${specDirectory}/review.md with findings and a verdict line: VERDICT: APPROVE or ` +
+      `VERDICT: REQUEST_CHANGES.`,
     outputArtifact: "review.md",
   },
   {
@@ -113,8 +142,9 @@ export const pipelineStages: PipelineStageDefinition[] = [
     allowedTools: ["Read", "Bash", "Write"],
     systemPrompt: loadPromptFile("merge-request.md"),
     buildPrompt: (specDirectory) =>
-      `Read ${specDirectory}/requirements.md, plan.md, and review.md — and issue.md if it ` +
-      `exists. Write the merge request description to ${specDirectory}/merge-request.md, then ` +
+      `Read ${specDirectory}/requirements.md, solution.md, implementation-notes.md, and ` +
+      `review.md — and issue.md if it exists. Write the merge request description to ` +
+      `${specDirectory}/merge-request.md, then ` +
       `push the current branch and open the merge/pull request with that description using ` +
       `the forge CLI. If there is no usable remote or forge CLI, still write merge-request.md ` +
       `and report that the push was skipped.`,
