@@ -2,11 +2,11 @@
 
 ## What this is
 
-A personal AI-assisted development platform built on the Claude Agent SDK (TypeScript). It runs a deterministic five-stage pipeline — plan → research → implement → review → merge-request — where each stage is an independent `query()` call with its own model, system prompt, tool allowlist, and at most one MCP server. Orchestration is plain TypeScript, not agentic delegation: the pipeline shape is fixed code, and agentic freedom exists only inside each stage.
+A personal AI-assisted development platform built on the Claude Agent SDK (TypeScript). It runs a deterministic six-stage pipeline — plan → research → solution → implement → review → merge-request — where each stage is an independent `query()` call with its own model, system prompt, tool allowlist, and at most one MCP server. Orchestration is plain TypeScript, not agentic delegation: the pipeline shape is fixed code, and agentic freedom exists only inside each stage.
 
 ## Core design principles (do not violate)
 
-1. **Specs are the memory.** Stages never share transcripts. They communicate only through markdown files in `specs/NNNN-slug/` (requirements.md, research.md, plan.md, review.md). Anything decided gets written down; anything written down is never re-derived in context.
+1. **Specs are the memory.** Stages never share transcripts. They communicate only through markdown files in `specs/NNNN-slug/` (requirements.md, research.md, solution.md, implementation-notes.md, review.md). The artifact contract: anything read by more than one stage, anything cheaper to keep outside context, and anything a later stage must not forget or twist lives in a file. Anything decided gets written down; anything written down is never re-derived in context.
 2. **Minimal tool surface per stage.** Every tool schema costs tokens on every turn. A stage gets a tool or MCP server only if its job requires it. The reviewer has no Edit tool by design — it reports, never fixes. The MR author reads spec docs, never the diff.
 3. **Search escalation ladder, not search MCPs.** ripgrep → ast-grep → ctags via Bash (documented in `.claude/skills/code-search/SKILL.md`), with the claude-context semantic-search MCP as tier 4, scoped to the research stage only.
 4. **Deterministic orchestration.** Pipeline flow, stage gating (the reviewer's `VERDICT:` line), and sequencing live in TypeScript. Never move orchestration decisions into prompts.
@@ -26,7 +26,7 @@ The owner previously built this workflow as a hand-rolled multi-agent system in 
 ## File map
 
 - `src/stages.ts` — stage definitions: tools, MCP config, prompt builders, output artifact per stage; system prompts load from `prompts/`
-- `prompts/<stage>.md` — the system prompts (six stages + router.md), loaded relative to the devpipe install via `src/prompts.ts`; refine prompts by editing these, not code
+- `prompts/<stage>.md` — the system prompts (seven stages + router.md), loaded relative to the devpipe install via `src/prompts.ts`; refine prompts by editing these, not code
 - `src/router.ts` — Haiku complexity router, (stage, tier) → model table, escalation ladder
 - `src/interactive.ts` — streaming-input stage session: readline conversation loop, "approve" ends the stage; requires a TTY, falls back to headless otherwise
 - `src/pipeline.ts` — `runPipeline` / `runStage`; spec directory creation, `pipeline-start` git tag, review verdict gate, per-stage cost/turns/duration reporting
@@ -48,12 +48,15 @@ Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: t
 |---|---|---|---|---|---|
 | plan | sonnet-4-6 | sonnet-4-6 | opus-4-8 | Read, Glob, Grep, Write | — |
 | research | sonnet-4-6 | sonnet-4-6 | sonnet-4-6 | Read, Glob, Grep, Bash, Write | claude-context |
+| solution | skipped (status-quo stub) | sonnet-4-6 | opus-4-8 | Read, Glob, Grep, Write | — |
 | implement | sonnet-4-6 | opus-4-8 | opus-4-8 | Read, Glob, Grep, Edit, Write, Bash | — |
 | review | sonnet-4-6 | opus-4-8 | opus-4-8 | Read, Glob, Grep, Bash, Write | — |
 | merge-request | haiku-4-5 | haiku-4-5 | haiku-4-5 | Read, Bash, Write | — (forge CLI via Bash: gh / glab / Bitbucket curl) |
 | web-research (bench) | sonnet-4-6 | sonnet-4-6 | sonnet-4-6 | WebSearch, WebFetch, Read, Write | — |
 
 web-research is off the default path: it runs only when plan or research emits a `NEEDS-WEB: <question>` line (re-entry capped at 1 per emitting stage per run) or via `--stages web-research`.
+
+The solution stage (specs/0010) generates up to four archetype solutions — quick-and-dirty / robust / cheap-and-efficient / status-quo, each a strict priority ordering defined in prompts/solution.md — behind a mandatory build verdict ("should this be built at all"). It ends with `DECIDED: solution <slug-or-hybrid>` when one dominates or they converge, or halts on a divergence `OPEN:` for the human to choose (interactive sessions resolve the choice in-session). Trivial-tier runs skip it: deterministic code writes a status-quo stub, zero tokens. Solution has no NEEDS-WEB edge in v1 — web needs belong upstream in research.
 
 The validate node between implement and review is plain code, not a stage: it runs `validationCommands` from the target repo's `.devpipe.json`.
 
@@ -77,6 +80,15 @@ The validate node between implement and review is plain code, not a stage: it ru
 8. DONE 2026-07-13 (gh verified live; glab/Bitbucket code-complete) — specs/0008 forge-agnostic integration: `--issue <ref>` pulls a GitHub/GitLab/Bitbucket issue via deterministic code (no agent, no tokens) into issue.md + the task description; merge-request stage dropped the GitLab MCP for the forge CLI ladder.
 9. DONE 2026-07-13 (verified live, seed baseline in evals/results.jsonl) — specs/0009 eval harness: `devpipe eval` scores fixture-repo runs on outcome/verdict/checks, results tagged with the devpipe commit, console diff vs the previous run. Seeded with 3 synthetic evals; grow toward ~10 by adding a regression eval for every correction that lands in a prompt.
 10. DONE 2026-07-13 (verified live, both exit paths) — specs/0005 run log: one JSONL line per run to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides); per-stage model/cost/turns/duration, tier, escalations, outcome. Pulled forward as the prerequisite for tier calibration, the Haiku trivial-implement experiment, and the eval harness.
+
+Second arc (agreed 2026-07-15): grow devpipe from one coding pipeline into the owner's full staff-engineer workbench — docs, tickets, spikes, fulfillment, reviews — as paths over a shared stage pool. Workflow selection stays a human word on the CLI (never an agent router); within a workflow, halts happen only at genuine decision gates.
+
+11. DONE 2026-07-15 (verified live, four-eval harness pass, $2.89; interactive solution session still untested in a real terminal) — specs/0010 solution stage: up to four archetype solutions (quick-and-dirty / robust / cheap-and-efficient / status-quo as priority orderings), build verdict, convergence notes, DECIDED-or-halt decision rule; plan narrowed to pure requirements; implement's running log renamed implementation-notes.md (plan.md reserved for the 0011 outline).
+12. specs/0011 TDD stage: failing tests + implementation outline (plan.md) between solution and implement; implement's job becomes "make these tests pass"; validate confirms it.
+13. specs/0012 standalone review entry: `devpipe review <MR-ref>` — deterministic fetch of MR diff + linked ticket/docs, existing review stage with no other context, findings posted back to the MR.
+14. specs/0013 tracker write paths: ticket breakdown stage (docs → created/linked tickets) + merge-request gains ticket notes and state transitions; tracker abstraction (GitHub Issues / GitLab / Jira) split from forge detection.
+15. specs/0014 doc authoring breadth: ADR + engineering-brief skills, doc-type selector for the interactive stage, Confluence publish step, durable per-repo architecture doc that research reads.
+16. specs/0015 workflows as named transition tables: `devpipe doc|tickets|spike|run|review` over the shared stage pool; spike ≈ research + solution with no implement.
 
 ## Owner preferences
 

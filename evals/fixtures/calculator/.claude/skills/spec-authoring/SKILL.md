@@ -13,7 +13,8 @@ Each unit of work gets `specs/NNNN-slug/` containing:
 
 - `requirements.md` — goal, acceptance criteria, constraints, out-of-scope, open questions
 - `research.md` — relevant files with line refs, existing patterns, integration points, risks
-- `plan.md` — running decision log written during implementation
+- `solution.md` — build verdict, archetype solutions each committed to its priority ordering, and the DECIDED choice
+- `implementation-notes.md` — running decision log written during implementation (named plan.md before specs/0010)
 - `review.md` — findings and a VERDICT line
 
 ## Rules
@@ -22,6 +23,8 @@ Each unit of work gets `specs/NNNN-slug/` containing:
 2. Every requirement gets a testable acceptance criterion.
 3. Decisions are appended with a one-line rationale: `DECIDED: <what> — <why>`. Never silently revise a prior decision; supersede it with a new DECIDED line.
 4. Open questions are explicit: `OPEN: <question>`. Resolve them with DECIDED lines, never by deletion.
+   Marker lines (`OPEN:`, `DECIDED:`, `NEEDS-WEB:`, `VERDICT:`) are machine-parsed gates: the bare marker
+   starts the line. A numbered suffix (`OPEN-1:`) is tolerated but not preferred.
 5. Reference code as `path/to/file.ts:123`, never by pasting code blocks into specs.
 6. Check earlier specs in `specs/` for conflicting or related decisions before writing new ones.
 7. Hard cap 120 lines per document. If you exceed it, you are narrating instead of specifying.
