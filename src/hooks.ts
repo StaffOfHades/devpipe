@@ -46,15 +46,15 @@ export function buildStageHooks(
   stageName: string,
   workingDirectory: string,
   auditLogPath: string,
+  gitCheckpointEnabled = true,
 ): Record<string, HookCallbackMatcher[]> {
+  const postToolUseHooks = [createAuditLogHook(auditLogPath, workingDirectory)];
+  if (gitCheckpointEnabled) postToolUseHooks.push(createGitCheckpointHook(stageName, workingDirectory));
   return {
     PostToolUse: [
       {
         matcher: "Edit|Write",
-        hooks: [
-          createAuditLogHook(auditLogPath, workingDirectory),
-          createGitCheckpointHook(stageName, workingDirectory),
-        ],
+        hooks: postToolUseHooks,
       },
     ],
   };
