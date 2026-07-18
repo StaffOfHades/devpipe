@@ -17,6 +17,9 @@ interface EvalDefinition {
   expectedOutcomePrefix: string;
   expectedVerdict?: string;
   checkCommands?: string[];
+  setupCommands?: string[];
+  manualStages?: string[];
+  specDirectoryName?: string;
 }
 
 interface EvalResult {
@@ -84,6 +87,9 @@ async function runSingleEval(
   harnessDevpipeVersion: string,
 ): Promise<EvalResult> {
   const repositoryCopyPath = prepareFixtureCopy(evalDefinition.fixture);
+  for (const setupCommand of evalDefinition.setupCommands ?? []) {
+    execSync(setupCommand, { cwd: repositoryCopyPath, stdio: "pipe" });
+  }
   const runLogCapturePath = join(repositoryCopyPath, "eval-run-log.jsonl");
   process.env.DEVPIPE_RUN_LOG = runLogCapturePath;
 
@@ -92,6 +98,8 @@ async function runSingleEval(
     await runPipeline(evalDefinition.taskDescription, repositoryCopyPath, {
       interactiveEnabled: false,
       worktreeEnabled: false,
+      onlyStages: evalDefinition.manualStages,
+      resumeSpecDirectoryName: evalDefinition.specDirectoryName,
     });
   } catch (pipelineError) {
     errorMessage = pipelineError instanceof Error ? pipelineError.message : String(pipelineError);
