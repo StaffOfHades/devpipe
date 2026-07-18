@@ -1,6 +1,7 @@
 import { runEvalHarness } from "./evals.js";
 import { fetchForgeIssue, forgeIssueMarkdown } from "./forge.js";
 import { pipelineNodeNames, runPipeline, type PipelineNodeName } from "./pipeline.js";
+import { postStandaloneReview, runStandaloneReview } from "./review.js";
 
 function takeFlagValue(commandLineArguments: string[], flagName: string): string | undefined {
   const flagIndex = commandLineArguments.indexOf(flagName);
@@ -25,6 +26,24 @@ async function main(): Promise<void> {
     const onlyEvalName = takeFlagValue(evalArguments, "--only");
     const allEvalsPassed = await runEvalHarness(onlyEvalName);
     process.exit(allEvalsPassed ? 0 : 1);
+  }
+
+  if (commandLineArguments[0] === "review") {
+    const reviewArguments = commandLineArguments.slice(1);
+    const postFlag = takeBooleanFlag(reviewArguments, "--post");
+    const formalFlag = takeBooleanFlag(reviewArguments, "--formal");
+    const mergeRequestReference = reviewArguments.join(" ").trim();
+    if (!mergeRequestReference) {
+      console.error("usage: devpipe review <MR number or URL> [--post [--formal]]");
+      process.exit(1);
+    }
+    if (formalFlag && !postFlag) {
+      console.error("--formal requires --post");
+      process.exit(1);
+    }
+    if (postFlag) postStandaloneReview(process.cwd(), mergeRequestReference, formalFlag);
+    else await runStandaloneReview(process.cwd(), mergeRequestReference);
+    return;
   }
 
   const stagesFlagValue = takeFlagValue(commandLineArguments, "--stages");

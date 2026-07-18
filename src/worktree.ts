@@ -21,6 +21,11 @@ export function worktreesRootForRepository(repositoryRoot: string): string {
   return join(homedir(), ".devpipe", "worktrees", `${basename(repositoryRoot)}-${repositoryPathHash}`);
 }
 
+export function reviewsRootForRepository(repositoryRoot: string): string {
+  const repositoryPathHash = createHash("sha256").update(repositoryRoot).digest("hex").slice(0, 8);
+  return join(homedir(), ".devpipe", "reviews", `${basename(repositoryRoot)}-${repositoryPathHash}`);
+}
+
 export function existingRunBranchNumbers(repositoryRoot: string): number[] {
   const branchListOutput = gitInRepository(repositoryRoot, [
     "branch",
