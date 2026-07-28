@@ -37,6 +37,9 @@ export function detectForge(repositoryDirectory: string): ForgeName | undefined 
   }
   const remoteUrl = originRemoteUrl(repositoryDirectory);
   if (!remoteUrl) return undefined;
+  // Extract the bare host from any remote URL shape — https://host/…,
+  // ssh://git@host/…, or scp-style git@host:… — by stripping the scheme,
+  // then the user@ prefix, then cutting at the first / or : separator.
   const remoteHost = remoteUrl.replace(/^[a-z+]+:\/\//, "").replace(/^[^@]+@/, "").split(/[/:]/)[0];
   return forgeNames.find((forgeName) => remoteHost.includes(forgeName));
 }

@@ -69,6 +69,11 @@ export function publishTicketBreakdown(repositoryDirectory: string, documentPath
   const sections = parseTicketsDocument(ticketsDocument);
   if (sections.length === 0) throw new Error(`no '## TICKET:' sections found in ${ticketsFilePath}`);
 
+  // PARENT:/RELATES: lines reference other tickets by section title, since
+  // real refs don't exist until creation. The map is pre-seeded from CREATED:
+  // lines so a re-post resolves links against tickets published in an
+  // earlier invocation, then grows as this pass creates more — which is why
+  // sections must be ordered parents before children.
   const createdReferenceByTitle = new Map<string, string>();
   for (const section of sections) {
     if (section.createdReference) {
@@ -114,6 +119,8 @@ export function publishTicketBreakdown(repositoryDirectory: string, documentPath
     });
   }
 
+  // Insert bottom-up so earlier insertions don't shift the line indices of
+  // the ones still pending.
   for (const insertion of [...createdLineInsertions].sort((a, b) => b.afterLineIndex - a.afterLineIndex)) {
     documentLines.splice(insertion.afterLineIndex + 1, 0, insertion.createdLine);
   }
