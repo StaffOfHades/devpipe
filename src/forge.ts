@@ -48,7 +48,14 @@ export function fetchForgeIssue(repositoryDirectory: string, issueReference: str
       'cannot detect forge: origin remote host matches no known forge and .devpipe.json has no "forge" key',
     );
   }
+  return fetchIssueFromForge(forgeName, repositoryDirectory, issueReference);
+}
 
+export function fetchIssueFromForge(
+  forgeName: ForgeName,
+  repositoryDirectory: string,
+  issueReference: string,
+): ForgeIssue {
   if (forgeName === "github") {
     const issueJson = JSON.parse(
       execFileSync("gh", ["issue", "view", issueReference, "--json", "number,title,body,url"], {

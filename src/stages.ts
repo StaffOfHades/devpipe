@@ -147,7 +147,30 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `${specDirectory}/merge-request.md, then ` +
       `push the current branch and open the merge/pull request with that description using ` +
       `the forge CLI. If there is no usable remote or forge CLI, still write merge-request.md ` +
-      `and report that the push was skipped.`,
+      `and report that the push was skipped. If ${specDirectory}/issue.md exists, also write ` +
+      `${specDirectory}/ticket-note.md: a 3-6 sentence update for the ticket's watchers — ` +
+      `what was built and any issues surfaced in review.md; no pipeline internals. Do not ` +
+      `post it anywhere.`,
     outputArtifact: "merge-request.md",
+  },
+  {
+    stageName: "tickets",
+    allowedTools: ["Read", "Glob", "Grep", "Write"],
+    disallowedTools: ["Edit", "Bash", "WebSearch"],
+    systemPrompt: loadPromptFile("tickets.md"),
+    buildPrompt: (documentDirectory, documentPath) =>
+      `Read ${documentPath}. Break it down into the smallest set of independently ` +
+      `deliverable tickets and write ${documentDirectory}/tickets.md: one '## TICKET: <title>' ` +
+      `section per ticket with a self-contained body, optional 'PARENT:' and 'RELATES:' lines, ` +
+      `parents before children. Investigate the repository where it sharpens a ticket's scope.`,
+    buildInteractivePrompt: (documentDirectory, documentPath) =>
+      `Read ${documentPath}. Draft ${documentDirectory}/tickets.md: one '## TICKET: <title>' ` +
+      `section per ticket with a self-contained body, optional 'PARENT:' and 'RELATES:' lines, ` +
+      `parents before children. Then present the breakdown in chat, tersely: each ticket in a ` +
+      `line, your scoping concerns, and any question you need answered. I will merge, split, ` +
+      `re-scope, or drop tickets; fold every adjustment into the file — the transcript is ` +
+      `discarded. Iterate until I approve.`,
+    interactive: true,
+    outputArtifact: "tickets.md",
   },
 ];

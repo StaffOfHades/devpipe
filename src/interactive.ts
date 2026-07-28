@@ -33,6 +33,7 @@ export async function runInteractiveStage(
   initialPrompt: string,
   specDirectory: string,
   workingDirectory: string,
+  gitCheckpointEnabled = true,
 ): Promise<StageRunResult> {
   const stageStartTime = Date.now();
   let costUsd = 0;
@@ -88,7 +89,12 @@ export async function runInteractiveStage(
         mcpServers: stageDefinition.mcpServers,
         permissionMode: "acceptEdits",
         settingSources: ["project"],
-        hooks: buildStageHooks(stageDefinition.stageName, workingDirectory, join(specDirectory, "audit.log")),
+        hooks: buildStageHooks(
+          stageDefinition.stageName,
+          workingDirectory,
+          join(specDirectory, "audit.log"),
+          gitCheckpointEnabled,
+        ),
       },
     })) {
       if (message.type === "assistant") {

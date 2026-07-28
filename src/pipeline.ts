@@ -15,6 +15,7 @@ import {
 } from "./router.js";
 import { runInteractiveStage } from "./interactive.js";
 import { appendRunLogEntry } from "./runLog.js";
+import { publishMergeRequestTicketNote, readTrackerConfig } from "./tracker.js";
 import {
   ensureRunWorktree,
   existingRunBranchNumbers,
@@ -240,12 +241,13 @@ function haltPipeline(
   taskDescription: string,
   specDirectory: string,
   resumeNode: PipelineNodeName,
+  resumeFlags = "",
 ): string {
   console.log(`\n=== HALT: ${haltReason} ===`);
   for (const detailLine of detailLines) console.log(detailLine);
   console.log(
     `\nResolve in ${specDirectory}, then resume with:\n` +
-      `  devpipe "${taskDescription}" --spec ${basename(specDirectory)} --from ${resumeNode}`,
+      `  devpipe "${taskDescription}"${resumeFlags} --spec ${basename(specDirectory)} --from ${resumeNode}`,
   );
   return `halt: ${haltReason}`;
 }
@@ -257,6 +259,8 @@ export interface RunPipelineOptions {
   interactiveEnabled?: boolean;
   worktreeEnabled?: boolean;
   issueMarkdown?: string;
+  issueReference?: string;
+  publishTicketOverride?: boolean;
 }
 
 export async function runPipeline(
@@ -271,6 +275,8 @@ export async function runPipeline(
     interactiveEnabled = true,
     worktreeEnabled = true,
     issueMarkdown,
+    issueReference,
+    publishTicketOverride,
   } = runOptions;
   const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, taskDescription);
 
@@ -295,6 +301,7 @@ export async function runPipeline(
   }
 
   const runStartedAt = new Date();
+  const issueResumeFlags = issueReference ? ` --issue ${issueReference}` : "";
   const stageResults: StageRunResult[] = [];
   const escalationEvents: string[] = [];
   let complexityTier: ComplexityTier | undefined;
@@ -317,6 +324,7 @@ export async function runPipeline(
         complexityTier,
         interactiveEnabled,
         stageResults,
+        issueResumeFlags,
       );
       return stageResults;
     }
@@ -361,6 +369,7 @@ export async function runPipeline(
           taskDescription,
           specDirectory,
           "implement",
+          issueResumeFlags,
         );
         return stageResults;
       }
@@ -434,6 +443,7 @@ export async function runPipeline(
           taskDescription,
           specDirectory,
           "research",
+          issueResumeFlags,
         );
         return stageResults;
       }
@@ -450,6 +460,7 @@ export async function runPipeline(
           taskDescription,
           specDirectory,
           "implement",
+          issueResumeFlags,
         );
         return stageResults;
       }
@@ -463,6 +474,7 @@ export async function runPipeline(
           taskDescription,
           specDirectory,
           "solution",
+          issueResumeFlags,
         );
         return stageResults;
       }
@@ -481,6 +493,7 @@ export async function runPipeline(
             taskDescription,
             specDirectory,
             "implement",
+            issueResumeFlags,
           );
           return stageResults;
         }
@@ -489,10 +502,26 @@ export async function runPipeline(
         escalateImplementModel(`review iteration ${reviewIterationCount}`);
         currentNode = "implement";
       } else {
-        pipelineOutcome = haltPipeline("review.md has no VERDICT line", [], taskDescription, specDirectory, "review");
+        pipelineOutcome = haltPipeline(
+          "review.md has no VERDICT line",
+          [],
+          taskDescription,
+          specDirectory,
+          "review",
+          issueResumeFlags,
+        );
         return stageResults;
       }
     } else if (currentNode === "merge-request") {
+      if (issueReference) {
+        publishOrDeferTicketNote(
+          issueReference,
+          publishTicketOverride,
+          executionDirectory,
+          specDirectory,
+          specDirectoryName,
+        );
+      }
       pipelineOutcome = "completed";
       return stageResults;
     }
@@ -530,6 +559,36 @@ export async function runPipeline(
         numTurns,
       })),
     });
+  }
+}
+
+export function publishOrDeferTicketNote(
+  issueReference: string,
+  publishTicketOverride: boolean | undefined,
+  executionDirectory: string,
+  specDirectory: string,
+  specDirectoryName: string,
+): void {
+  let publishTicketDecision = false;
+  try {
+    publishTicketDecision =
+      publishTicketOverride ?? readTrackerConfig(executionDirectory).publishOnMergeRequest ?? false;
+  } catch {}
+  const manualPublishCommand = `devpipe ticket-note ${issueReference} --spec ${specDirectoryName}`;
+  if (!publishTicketDecision) {
+    console.log(`ticket: note not published (manual default). Publish with:\n  ${manualPublishCommand}`);
+    return;
+  }
+  try {
+    publishMergeRequestTicketNote(
+      executionDirectory,
+      issueReference,
+      specDirectory,
+      runBranchName(specDirectoryName),
+    );
+  } catch (ticketError) {
+    const failureMessage = ticketError instanceof Error ? ticketError.message : String(ticketError);
+    console.log(`ticket: publish failed — ${failureMessage}\nPublish manually with:\n  ${manualPublishCommand}`);
   }
 }
 
@@ -571,6 +630,7 @@ async function runManualStageSequence(
   complexityTier: ComplexityTier,
   interactiveEnabled: boolean,
   stageResults: StageRunResult[],
+  issueResumeFlags: string,
 ): Promise<string> {
   for (const stageDefinition of pipelineStages) {
     if (!onlyStages.includes(stageDefinition.stageName)) continue;
@@ -590,18 +650,18 @@ async function runManualStageSequence(
     if (stageDefinition.stageName === "plan") {
       const openQuestionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
       if (openQuestionLines.length > 0) {
-        return haltPipeline("open questions in requirements.md", openQuestionLines, taskDescription, specDirectory, "research");
+        return haltPipeline("open questions in requirements.md", openQuestionLines, taskDescription, specDirectory, "research", issueResumeFlags);
       }
     }
     if (stageDefinition.stageName === "solution") {
       const openSolutionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "solution.md"), "OPEN:");
       if (openSolutionLines.length > 0) {
-        return haltPipeline("open questions in solution.md", openSolutionLines, taskDescription, specDirectory, "implement");
+        return haltPipeline("open questions in solution.md", openSolutionLines, taskDescription, specDirectory, "implement", issueResumeFlags);
       }
     }
     if (stageDefinition.stageName === "review") {
       if (reviewVerdict(readSpecArtifact(specDirectory, "review.md")) === "REQUEST_CHANGES") {
-        return haltPipeline("review requested changes", [], taskDescription, specDirectory, "implement");
+        return haltPipeline("review requested changes", [], taskDescription, specDirectory, "implement", issueResumeFlags);
       }
     }
   }

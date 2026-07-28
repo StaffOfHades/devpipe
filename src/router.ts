@@ -45,6 +45,11 @@ const stageModelTable: Record<string, Record<ComplexityTier, string>> = {
     standard: "claude-haiku-4-5-20251001",
     deep: "claude-haiku-4-5-20251001",
   },
+  tickets: {
+    trivial: "claude-sonnet-4-6",
+    standard: "claude-sonnet-4-6",
+    deep: "claude-opus-4-8",
+  },
 };
 
 export function modelForStageAtTier(stageName: string, complexityTier: ComplexityTier): string {
