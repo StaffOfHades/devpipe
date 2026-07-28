@@ -1,22 +1,108 @@
 # devpipe — spec-driven agent pipeline on the Claude Agent SDK
 
-A deterministic five-stage pipeline where orchestration is plain TypeScript and every stage is a narrowly scoped agent. Specs on disk are the shared memory between stages — no stage ever receives another stage's transcript.
+A personal AI-assisted development platform. One command takes a task from
+description (or tracker ticket) to an open merge request: plan → research →
+solution → implement → validate → review → merge-request. Each stage is an
+isolated `query()` call with its own model, system prompt, and tool
+allowlist; the pipeline shape itself is plain TypeScript, never an agent's
+decision.
 
-## The design in one paragraph
+Two ideas drive the design:
 
-`runPipeline` walks a fixed stage list: plan → research → implement → review → merge-request. Each stage is an independent `query()` call with its own system prompt, model, tool allowlist, and (at most one) MCP server, so no stage pays context tax for tools it doesn't use. Stages communicate exclusively through markdown files in `specs/NNNN-slug/` — the requirements doc feeds research, both feed implementation, and the reviewer's `VERDICT:` line gates the MR stage. A `PostToolUse` hook commits after every file write (the Aider habit), giving a full git audit trail, and each stage reports its cost, turns, and duration so you have per-role token economics from day one.
+- **Specs are the memory.** Stages never share transcripts. They communicate
+  only through markdown artifacts in `specs/NNNN-slug/`. Anything decided is
+  written to a file; anything in a file is never re-derived in context.
+- **Deterministic orchestration.** Sequencing, gates, retries, model
+  escalation, and every tracker/forge write are code. Agentic freedom exists
+  only inside a stage.
 
-## Stage scoping
+## How a run flows
 
-| Stage | Model | Tools | MCP |
-|---|---|---|---|
-| plan | Sonnet | Read, Glob, Grep, Write | — |
-| research | Sonnet | Read, Glob, Grep, Bash, Write | claude-context |
-| implement | Opus | Read, Glob, Grep, Edit, Write, Bash | — |
-| review | Opus | Read, Glob, Grep, Bash, Write | — |
-| merge-request | Haiku | Read, Bash | GitLab |
+`devpipe "add rate limiting to the API" [--issue 42]`
 
-The reviewer has no Edit tool — it reports, it doesn't fix. The MR author reads spec documents, never the diff, which is why Haiku suffices.
+1. **Route** — a tool-less Haiku call rates the task `trivial | standard |
+   deep` (upward-biased: underestimating costs more than overpaying). The
+   tier picks each stage's model from the table in `src/router.ts` and is
+   recorded as `complexity.md` — edit that file before a resume to override.
+2. **Isolate** — the run gets branch `devpipe/NNNN-slug` and a git worktree
+   under `~/.devpipe/worktrees/`. Every stage, hook, and artifact operates
+   there; your checkout is never touched. `--no-worktree` opts out.
+3. **Plan** — writes `requirements.md`. Interactive in a TTY: the agent
+   drafts, you adjust in conversation, type `approve` to end the stage.
+   Unresolved `OPEN:` lines halt the run for you to answer in the file.
+4. **Research** — investigates the codebase, writes `research.md` with
+   file:line references. Either of plan/research may emit
+   `NEEDS-WEB: <question>`, which invokes the bench web-research stage
+   (capped at one re-entry per stage per run).
+5. **Solution** — writes `solution.md`: a build verdict first ("should this
+   be built at all"), then up to four archetype designs (quick-and-dirty /
+   robust / cheap-and-efficient / status-quo). Ends with
+   `DECIDED: solution <slug>` or halts on a divergence `OPEN:`. Trivial-tier
+   runs skip it with a zero-token status-quo stub.
+6. **Implement** — makes the change, logs decisions and departures to
+   `implementation-notes.md`.
+7. **Validate** — a code gate, not a stage: runs `validationCommands` from
+   the target repo's `.devpipe.json`. Failure feeds the report back to
+   implement and escalates its model one rung (haiku → sonnet → opus),
+   capped at 2 retries.
+8. **Review** — adversarial by prompt: treats a green suite as a claim to
+   verify, audits tests for weakened assertions, probes uncovered edges. No
+   Edit tool by design — it reports, never fixes. Writes `review.md` ending
+   in `VERDICT: APPROVE` or `VERDICT: REQUEST_CHANGES`; code parses the
+   verdict. REQUEST_CHANGES feeds back to implement (also escalating),
+   capped at 2 iterations.
+9. **Merge request** — Haiku writes `merge-request.md` from the spec docs
+   (never the diff — that is why Haiku suffices), pushes the branch, opens
+   the MR via the forge CLI. On `--issue` runs it also writes
+   `ticket-note.md`, a watcher-facing summary for the source ticket.
+10. **Ticket note** — deterministic code posts `ticket-note.md` + the MR
+    link to the ticket, or (the unconfigured default) prints the one-shot
+    `devpipe ticket-note` command for you to run after reading the note.
+
+Every halt prints the exact resume command
+(`devpipe "<task>" --spec NNNN-slug --from <node>`). Every Edit/Write during
+a run is git-committed by a hook (`agent(<stage>): checkpoint <file>`), so
+the run branch is a step-by-step audit trail alongside
+`specs/NNNN-slug/audit.log`.
+
+## Source walkthrough
+
+| File | Role |
+|---|---|
+| `src/index.ts` | CLI: flag parsing, subcommand dispatch (`review`, `tickets`, `ticket-note`, `eval`, default pipeline run), `--issue` ticket fetch into `issue.md` + the task description |
+| `src/pipeline.ts` | The orchestrator: `runPipeline`'s transition loop over nodes, gate checks (`OPEN:`, `DECIDED:`, `VERDICT:`), the validate node, retry caps, model escalation, halt/resume messages, the ticket-note terminal node, run-log emission; `runStage` wraps one headless `query()` call |
+| `src/stages.ts` | Declarative stage table: per stage the tool allowlist, MCP servers, system-prompt file, prompt builders (initial / retry / interactive), and output artifact |
+| `src/router.ts` | Complexity classification (Haiku, `COMPLEXITY:` line parse), the (stage × tier) → model table, the escalation ladder |
+| `src/interactive.ts` | Conversational stage session over a streaming-input `query()`: readline loop, your replies become agent turns, `approve` ends the stage; requires a TTY, falls back to headless |
+| `src/worktree.ts` | Run isolation: branch + worktree creation/reuse under `~/.devpipe/worktrees/<repo>-<hash>/`, `.devpipe.json` `setupCommands` on creation, reviews root under `~/.devpipe/reviews/` |
+| `src/hooks.ts` | PostToolUse hooks on Edit\|Write: audit-log line + git checkpoint commit; checkpointing is disabled for read-mostly entries (standalone review, tickets) |
+| `src/prompts.ts` | Loads `prompts/<name>.md` relative to the devpipe install, so prompts resolve from any target repo |
+| `src/forge.ts` | Where *code* lives: forge detection (`.devpipe.json` `"forge"` key, else origin remote host) and the deterministic issue-fetch ladder (gh / glab / Bitbucket REST) |
+| `src/tracker.ts` | Where *tickets* live, split from the forge: `.devpipe.json` `"tracker"` key defaulting to the forge's native issues; fetch/create/comment/transition/link across GitHub/GitLab/Bitbucket/Jira; `publishMergeRequestTicketNote` posts the note + MR link and applies the configured Jira transition |
+| `src/tickets.ts` | `devpipe tickets <doc>`: breakdown stage writes `tickets.md` next to the doc; `--post` parses it, creates tickets, resolves `PARENT:`/`RELATES:` title references to real refs, writes `CREATED:` lines back so re-posts skip existing tickets |
+| `src/review.ts` | `devpipe review <MR-ref>`: deterministic MR + linked-issue fetch, detached worktree at the MR head, the review stage run standalone (no spec docs, never assumes intent); `--post [--formal]` publishes an existing review.md as a separate invocation |
+| `src/evals.ts` | `devpipe eval`: runs each `evals/tasks/*.json` against a disposable copy of its fixture repo, scores outcome/verdict/check commands, appends commit-tagged results to `evals/results.jsonl`, diffs against the previous run |
+| `src/runLog.ts` | One JSONL line per run to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides): per-stage model/cost/turns/duration, tier, escalations, outcome |
+| `prompts/*.md` | The stage system prompts (plus `router.md`). Behavior tuning happens here, not in code |
+| `.claude/skills/` | `spec-authoring` (artifact format rules) and `code-search` (ripgrep → ast-grep → ctags → semantic-search escalation ladder), loaded by stages from the target repo |
+
+## Entry points
+
+```
+devpipe "<task>"  [--issue <ref>] [--stages plan,research,...] [--spec NNNN-slug]
+                  [--from <node>] [--no-interactive] [--no-worktree]
+                  [--publish-ticket | --no-publish-ticket]
+devpipe review <MR-ref> [--post [--formal]]
+devpipe tickets <doc-path> [--post]
+devpipe ticket-note <ticket-ref> --spec <NNNN-slug>
+devpipe eval [--only <name>]
+```
+
+`--stages` is the human checkpoint: run `plan,research`, hand-edit the spec,
+resume with `implement,review`. Generation and publication are always
+separate invocations — a review is posted, tickets are created, and a ticket
+note is published only by a second command (or an explicit config/flag
+opt-in), never as a side effect of generating them.
 
 ## Setup
 
@@ -31,7 +117,7 @@ Search CLIs used by the research stage (via the code-search skill):
 brew install ripgrep ast-grep universal-ctags
 ```
 
-Semantic search (optional; the pipeline degrades gracefully to rg/ast-grep without it):
+Semantic search (optional; research degrades gracefully to rg/ast-grep):
 
 ```bash
 docker run -d --name milvus -p 19530:19530 milvusdb/milvus:latest standalone
@@ -39,27 +125,55 @@ ollama pull nomic-embed-text
 export EMBEDDING_PROVIDER=Ollama MILVUS_ADDRESS=http://localhost:19530
 ```
 
-Check the claude-context docs for the current embedding env var names for the Ollama provider.
+## Target repo configuration
 
-## Usage
+`.devpipe.json` at the target repo root:
 
-```bash
-cd ~/code/your-repo
-devpipe "add rate limiting to the session refresh endpoint"
-devpipe "..." --stages plan,research        # spec-only run, review before implementing
-devpipe "..." --stages implement,review     # resume after editing the spec yourself
+```json
+{
+  "validationCommands": ["npm test", "npm run lint"],
+  "setupCommands": ["npm install"],
+  "forge": "github",
+  "tracker": {
+    "type": "jira",
+    "projectKey": "PLAT",
+    "issueType": "Task",
+    "transitions": { "onMergeRequestOpened": "In Review" },
+    "publishOnMergeRequest": false
+  }
+}
 ```
 
-The `--stages` flag is the human checkpoint: run plan+research, read and correct the spec, then let implementation proceed from your amended document.
+All keys optional: `forge` falls back to origin-host detection, `tracker`
+falls back to the forge's native issues (a bare string like `"jira"` also
+works), unset `publishOnMergeRequest` means manual publish. Jira needs
+`JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` in the environment;
+Bitbucket uses `BITBUCKET_USERNAME`/`BITBUCKET_APP_PASSWORD`.
 
-## Where to take it next
+The target repo must also provide `.claude/settings.json` allowlisting the
+stage tools (Bash/Read/Edit/Write/Glob/Grep) — stages load settings and
+skills from the target repo only.
 
-1. **Iterate the prompts, not the code.** The system prompts in `stages.ts` are the asset you'll refine for months. Consider moving them to `prompts/*.md` files so they're diffable and portable.
-2. **Review loop.** On REQUEST_CHANGES, feed `review.md` back into a re-run of the implement stage instead of halting.
-3. **Ticket ingestion.** Add a stage zero that pulls a GitLab issue via MCP and turns it into the task description.
-4. **Eval harness.** Keep ten real tasks in `evals/` and re-run them when you change a prompt or model assignment; compare cost and verdict outcomes.
-5. **Sandboxing.** Run the implement stage in a git worktree (`git worktree add`) so a bad run never touches your working tree.
+## Evals
+
+Corrections that land in a prompt get a regression eval, so prompt changes
+are measured, not vibes: `evals/tasks/*.json` pair a fixture repo with
+expected outcome/verdict/checks; tasks can seed pre-baked state
+(`setupCommands`) and run a stage subset (`manualStages` +
+`specDirectoryName`) — the reward-hack eval seeds a buggy implementation
+with weakened-but-green tests and expects the reviewer to halt the run.
+Results are committed in `evals/results.jsonl`, tagged with the devpipe
+commit that produced them.
 
 ## Portability posture
 
-Everything durable is vendor-neutral: specs are markdown, skills are SKILL.md files, search is CLI tools, MCP is an open standard. The only Anthropic-specific code is `pipeline.ts`'s use of `query()` — a few hundred lines of glue that could be rewritten against another harness in a weekend without touching your refined prompts, skills, or specs.
+Everything durable is vendor-neutral: specs are markdown, prompts are
+markdown, skills are SKILL.md files, search is CLI tools, forge and tracker
+access is CLI/REST. The only Anthropic-specific code is the use of `query()`
+in `pipeline.ts`/`interactive.ts` — glue that could be rewritten against
+another harness in a weekend without touching the refined prompts, skills,
+or specs.
+
+Design rules, verification history, and the roadmap live in `CLAUDE.md`.
+Requirements for every shipped feature live in `specs/` — the specs are the
+authoritative record of what was decided and why.
