@@ -5,7 +5,8 @@
   "bin": { "devpipe": "./dist/index.js" },
   "scripts": {
     "build": "tsc",
-    "pipeline": "node dist/index.js"
+    "pipeline": "node dist/index.js",
+    "test": "npm run build && node --test"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "latest"
