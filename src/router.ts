@@ -69,6 +69,9 @@ export function parseComplexityTier(routerOutput: string): ComplexityTier {
     .split("\n")
     .find((line) => line.trimStart().startsWith("COMPLEXITY:"));
   const tierCandidate = complexityLine?.split(":")[1]?.trim().toLowerCase();
+  // Unparseable router output falls back to standard, not trivial: routing
+  // is deliberately biased upward because an under-provisioned model that
+  // fails a gate costs more than an over-provisioned one.
   return complexityTiers.includes(tierCandidate as ComplexityTier)
     ? (tierCandidate as ComplexityTier)
     : "standard";

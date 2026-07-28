@@ -28,6 +28,9 @@ export function createGitCheckpointHook(stageName: string, workingDirectory: str
     const modifiedFilePath = toolInput?.file_path
       ? repoRelativePath(toolInput.file_path, workingDirectory)
       : "files";
+    // --no-verify keeps target-repo commit hooks from failing a checkpoint
+    // mid-run; the swallowed catch covers git exiting non-zero when the
+    // write left nothing staged (e.g. rewriting identical content).
     try {
       execFileSync("git", ["add", "-A"], { cwd: workingDirectory });
       execFileSync(

@@ -131,6 +131,10 @@ function fetchMergeRequest(repositoryDirectory: string, mergeRequestNumber: stri
   };
 }
 
+// GitHub and GitLab expose every MR head as a hidden ref on origin, which
+// makes cross-fork MRs fetchable without adding the fork as a remote.
+// Bitbucket has no equivalent, so it falls back to the source branch name —
+// which only resolves for same-repo MRs.
 function mergeRequestHeadFetchRef(mergeRequest: ForgeMergeRequest): string {
   if (mergeRequest.forgeName === "github") return `pull/${mergeRequest.mergeRequestNumber}/head`;
   if (mergeRequest.forgeName === "gitlab") return `refs/merge-requests/${mergeRequest.mergeRequestNumber}/head`;

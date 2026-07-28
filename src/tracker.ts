@@ -51,6 +51,9 @@ export function readTrackerConfig(repositoryDirectory: string): TrackerConfig {
   return { trackerType: forgeName };
 }
 
+// Jira REST v2 rather than v3: v2 accepts plain-text description and
+// comment bodies, while v3 requires them wrapped in Atlassian Document
+// Format JSON. Plain text keeps the artifact → ticket path a straight copy.
 function jiraRequest(apiPath: string, method: string, requestBody?: unknown): string {
   const jiraBaseUrl = process.env.JIRA_BASE_URL;
   const jiraEmail = process.env.JIRA_EMAIL;

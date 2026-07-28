@@ -68,6 +68,11 @@ export function extractMarkerLines(documentText: string, marker: string): string
   return documentText.split("\n").filter((line) => linePattern.test(line.trimStart()));
 }
 
+// An OPEN: (or NEEDS-WEB:) marker counts as resolved only when the next
+// non-blank line is a DECIDED: line — answering directly under the question
+// is the resolution convention taught by the spec-authoring skill. A DECIDED:
+// elsewhere in the document does not clear the gate, and a multi-line
+// question keeps its marker on the first line only.
 export function extractUnresolvedMarkerLines(documentText: string, marker: string): string[] {
   const linePattern = markerLinePattern(marker);
   const documentLines = documentText.split("\n");

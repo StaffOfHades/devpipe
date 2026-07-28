@@ -40,6 +40,12 @@ export async function runInteractiveStage(
   let numTurns = 0;
   let resultText = "";
 
+  // Handshake between the SDK message stream and the readline generator: the
+  // stream increments completedTurnCount when an agent turn's result message
+  // arrives, and the generator awaits that signal before prompting the human,
+  // so the prompt never interleaves with streaming agent output. Two counters
+  // (not a boolean) so a turn completing while the human is still typing is
+  // consumed on the next iteration instead of lost.
   let completedTurnCount = 0;
   let consumedTurnCount = 0;
   let notifyTurnCompletion: (() => void) | undefined;
@@ -111,6 +117,9 @@ export async function runInteractiveStage(
       }
     }
   } catch (sessionError) {
+    // Approval ends the input generator mid-stream; the SDK may surface that
+    // as an error on the closed connection. Only rethrow when the session
+    // died before the human approved.
     if (!sessionApproved) throw sessionError;
   } finally {
     readlineInterface.close();

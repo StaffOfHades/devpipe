@@ -99,6 +99,7 @@ Second arc (agreed 2026-07-15): grow devpipe from one coding pipeline into the o
 
 ## Owner preferences
 
-- TypeScript/Node expert; long descriptive identifier names; no inline comments; minimal dependencies.
+- TypeScript/Node expert; long descriptive identifier names; minimal dependencies.
+- Comments: naming and types do the explaining — never comment what code already says. Depth comments that explain a complex check, a subtle algorithm, or a non-obvious why are wanted; restating comments are lazy noise.
 - Terse, decision-dense docs (see spec-authoring skill — it applies to project docs too).
 - Token efficiency is a first-class requirement, not an optimization.
