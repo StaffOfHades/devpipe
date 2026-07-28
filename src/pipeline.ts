@@ -68,24 +68,34 @@ export function extractMarkerLines(documentText: string, marker: string): string
   return documentText.split("\n").filter((line) => linePattern.test(line.trimStart()));
 }
 
-// An OPEN: (or NEEDS-WEB:) marker counts as resolved only when the next
-// non-blank line is a DECIDED: line — answering directly under the question
-// is the resolution convention taught by the spec-authoring skill. A DECIDED:
-// elsewhere in the document does not clear the gate, and a multi-line
-// question keeps its marker on the first line only.
+// An OPEN: (or NEEDS-WEB:) marker counts as resolved when its question block
+// is answered by a DECIDED: line — answering directly under the question is
+// the resolution convention taught by the spec-authoring skill. Questions may
+// wrap across lines: the block extends through continuation lines until a
+// blank line, heading, or another marker, and the DECIDED: must be the block's
+// terminator or the first content after its trailing blank gap. A DECIDED:
+// anywhere else in the document does not clear the gate.
 export function extractUnresolvedMarkerLines(documentText: string, marker: string): string[] {
   const linePattern = markerLinePattern(marker);
   const documentLines = documentText.split("\n");
   const unresolvedQuestions: string[] = [];
   for (let lineIndex = 0; lineIndex < documentLines.length; lineIndex += 1) {
     if (!linePattern.test(documentLines[lineIndex].trimStart())) continue;
-    let nextContentIndex = lineIndex + 1;
-    while (nextContentIndex < documentLines.length && documentLines[nextContentIndex].trim() === "") {
-      nextContentIndex += 1;
+    let scanIndex = lineIndex + 1;
+    while (
+      scanIndex < documentLines.length &&
+      documentLines[scanIndex].trim() !== "" &&
+      !documentLines[scanIndex].trimStart().startsWith("#") &&
+      !linePattern.test(documentLines[scanIndex].trimStart()) &&
+      !decidedLinePattern.test(documentLines[scanIndex].trimStart())
+    ) {
+      scanIndex += 1;
+    }
+    while (scanIndex < documentLines.length && documentLines[scanIndex].trim() === "") {
+      scanIndex += 1;
     }
     const resolvedByDecidedLine =
-      nextContentIndex < documentLines.length &&
-      decidedLinePattern.test(documentLines[nextContentIndex].trimStart());
+      scanIndex < documentLines.length && decidedLinePattern.test(documentLines[scanIndex].trimStart());
     if (!resolvedByDecidedLine) unresolvedQuestions.push(documentLines[lineIndex].trim());
   }
   return unresolvedQuestions;

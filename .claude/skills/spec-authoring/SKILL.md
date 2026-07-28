@@ -24,7 +24,9 @@ Each unit of work gets `specs/NNNN-slug/` containing:
 3. Decisions are appended with a one-line rationale: `DECIDED: <what> — <why>`. Never silently revise a prior decision; supersede it with a new DECIDED line.
 4. Open questions are explicit: `OPEN: <question>`. Resolve them with DECIDED lines, never by deletion.
    Marker lines (`OPEN:`, `DECIDED:`, `NEEDS-WEB:`, `VERDICT:`) are machine-parsed gates: the bare marker
-   starts the line. A numbered suffix (`OPEN-1:`) is tolerated but not preferred.
+   starts the line. A numbered suffix (`OPEN-1:`) is tolerated but not preferred. A question or decision
+   may wrap across lines, but the resolving `DECIDED:` must directly follow its question's block (at most
+   one blank gap) — a DECIDED elsewhere in the document does not resolve it.
 5. Reference code as `path/to/file.ts:123`, never by pasting code blocks into specs.
 6. Check earlier specs in `specs/` for conflicting or related decisions before writing new ones.
 7. Hard cap 120 lines per document. If you exceed it, you are narrating instead of specifying.
