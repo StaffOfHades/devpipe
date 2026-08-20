@@ -43,7 +43,8 @@ Two ideas drive the design:
    `implementation-notes.md`.
 7. **Validate** — a code gate, not a stage: runs `validationCommands` from
    the target repo's `.devpipe.json`. Failure feeds the report back to
-   implement and escalates its model one rung (haiku → sonnet → opus),
+   implement and escalates its model one rung (haiku → sonnet → opus →
+   fable; fable is escalation-only, never a routed default),
    capped at 2 retries.
 8. **Review** — adversarial by prompt: treats a green suite as a claim to
    verify, audits tests for weakened assertions, probes uncovered edges. No

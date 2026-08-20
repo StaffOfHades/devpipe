@@ -5,7 +5,14 @@ export type ComplexityTier = "trivial" | "standard" | "deep";
 
 export const complexityTiers: ComplexityTier[] = ["trivial", "standard", "deep"];
 
-const modelEscalationLadder = ["claude-haiku-4-5-20251001", "claude-sonnet-4-6", "claude-opus-4-8"];
+// Fable is the top rung reachable only by gate-failure escalation — it must
+// never appear in stageModelTable, so no tier routes to it by default.
+const modelEscalationLadder = [
+  "claude-haiku-4-5-20251001",
+  "claude-sonnet-4-6",
+  "claude-opus-4-8",
+  "claude-fable-5",
+];
 
 export const routerModelIdentifier = "claude-haiku-4-5-20251001";
 
