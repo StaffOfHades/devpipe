@@ -7,8 +7,8 @@ import { pipelineStages, type PipelineStageDefinition } from "./stages.js";
 import { buildStageHooks } from "./hooks.js";
 import {
   classifyTaskComplexity,
-  escalateModelIdentifier,
   modelForStageAtTier,
+  resolveEscalationStep,
   parseComplexityTier,
   routerModelIdentifier,
   type ComplexityTier,
@@ -276,6 +276,7 @@ export interface RunPipelineOptions {
   issueMarkdown?: string;
   issueReference?: string;
   publishTicketOverride?: boolean;
+  implementModelOverride?: string;
 }
 
 export async function runPipeline(
@@ -292,6 +293,7 @@ export async function runPipeline(
     issueMarkdown,
     issueReference,
     publishTicketOverride,
+    implementModelOverride,
   } = runOptions;
   const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, taskDescription);
 
@@ -316,7 +318,14 @@ export async function runPipeline(
   }
 
   const runStartedAt = new Date();
+  // Threaded into every halt's printed resume command: flags that must survive
+  // a halt/resume cycle or the resumed run silently loses the issue link or
+  // reverts implement to the routed model. The escalation-approval halt uses
+  // issueResumeFlags alone so its fresh --implement-model is the only one.
   const issueResumeFlags = issueReference ? ` --issue ${issueReference}` : "";
+  const persistentResumeFlags =
+    issueResumeFlags +
+    (implementModelOverride ? ` --implement-model ${implementModelOverride}` : "");
   const stageResults: StageRunResult[] = [];
   const escalationEvents: string[] = [];
   let complexityTier: ComplexityTier | undefined;
@@ -339,7 +348,7 @@ export async function runPipeline(
         complexityTier,
         interactiveEnabled,
         stageResults,
-        issueResumeFlags,
+        persistentResumeFlags,
       );
       return stageResults;
     }
@@ -349,14 +358,37 @@ export async function runPipeline(
     let reviewIterationCount = 0;
     let retryContextFileName: string | undefined;
     const webResearchCompletedStages = new Set<PipelineNodeName>();
-    let implementModelIdentifier = modelForStageAtTier("implement", complexityTier);
+    const startingImplementModelIdentifier =
+      implementModelOverride ?? modelForStageAtTier("implement", complexityTier);
+    let implementModelIdentifier = startingImplementModelIdentifier;
+    if (implementModelOverride) console.log(`route: implement model override — ${implementModelOverride}`);
 
-    const escalateImplementModel = (retryReason: string): void => {
-      const escalatedModelIdentifier = escalateModelIdentifier(implementModelIdentifier);
-      if (escalatedModelIdentifier !== implementModelIdentifier) {
-        escalationEvents.push(`implement ${implementModelIdentifier} → ${escalatedModelIdentifier} (${retryReason})`);
-        implementModelIdentifier = escalatedModelIdentifier;
+    // Returns true when the run halted for escalation approval; the caller
+    // must stop the transition loop. An "at-top" decision retries on the same
+    // model — the retry caps still bound the number of attempts.
+    const escalateImplementModel = (retryReason: string): boolean => {
+      const escalationStep = resolveEscalationStep(implementModelIdentifier, startingImplementModelIdentifier);
+      if (escalationStep.decision === "approval-required") {
+        pipelineOutcome = haltPipeline(
+          `escalating implement to ${escalationStep.nextModelIdentifier} requires permission (${retryReason})`,
+          [
+            `Auto-escalation is capped at one rung above the starting model (${startingImplementModelIdentifier}) and never enters fable on its own.`,
+            `The resume command below approves the escalation; drop its --implement-model flag to retry on ${implementModelIdentifier} instead.`,
+          ],
+          taskDescription,
+          specDirectory,
+          "implement",
+          `${issueResumeFlags} --implement-model ${escalationStep.nextModelIdentifier}`,
+        );
+        return true;
       }
+      if (escalationStep.decision === "escalate") {
+        escalationEvents.push(
+          `implement ${implementModelIdentifier} → ${escalationStep.nextModelIdentifier} (${retryReason})`,
+        );
+        implementModelIdentifier = escalationStep.nextModelIdentifier;
+      }
+      return false;
     };
 
     while (true) {
@@ -384,7 +416,7 @@ export async function runPipeline(
           taskDescription,
           specDirectory,
           "implement",
-          issueResumeFlags,
+          persistentResumeFlags,
         );
         return stageResults;
       }
@@ -394,7 +426,7 @@ export async function runPipeline(
         `# Validation failures (attempt ${validationRetryCount})\n\n${validationOutcome.failureReport}\n`,
       );
       retryContextFileName = "validation.md";
-      escalateImplementModel(`validation retry ${validationRetryCount}`);
+      if (escalateImplementModel(`validation retry ${validationRetryCount}`)) return stageResults;
       currentNode = "implement";
       continue;
     }
@@ -458,7 +490,7 @@ export async function runPipeline(
           taskDescription,
           specDirectory,
           "research",
-          issueResumeFlags,
+          persistentResumeFlags,
         );
         return stageResults;
       }
@@ -475,7 +507,7 @@ export async function runPipeline(
           taskDescription,
           specDirectory,
           "implement",
-          issueResumeFlags,
+          persistentResumeFlags,
         );
         return stageResults;
       }
@@ -489,7 +521,7 @@ export async function runPipeline(
           taskDescription,
           specDirectory,
           "solution",
-          issueResumeFlags,
+          persistentResumeFlags,
         );
         return stageResults;
       }
@@ -508,13 +540,13 @@ export async function runPipeline(
             taskDescription,
             specDirectory,
             "implement",
-            issueResumeFlags,
+            persistentResumeFlags,
           );
           return stageResults;
         }
         reviewIterationCount += 1;
         retryContextFileName = "review.md";
-        escalateImplementModel(`review iteration ${reviewIterationCount}`);
+        if (escalateImplementModel(`review iteration ${reviewIterationCount}`)) return stageResults;
         currentNode = "implement";
       } else {
         pipelineOutcome = haltPipeline(
@@ -523,7 +555,7 @@ export async function runPipeline(
           taskDescription,
           specDirectory,
           "review",
-          issueResumeFlags,
+          persistentResumeFlags,
         );
         return stageResults;
       }
@@ -645,7 +677,7 @@ async function runManualStageSequence(
   complexityTier: ComplexityTier,
   interactiveEnabled: boolean,
   stageResults: StageRunResult[],
-  issueResumeFlags: string,
+  persistentResumeFlags: string,
 ): Promise<string> {
   for (const stageDefinition of pipelineStages) {
     if (!onlyStages.includes(stageDefinition.stageName)) continue;
@@ -665,18 +697,18 @@ async function runManualStageSequence(
     if (stageDefinition.stageName === "plan") {
       const openQuestionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
       if (openQuestionLines.length > 0) {
-        return haltPipeline("open questions in requirements.md", openQuestionLines, taskDescription, specDirectory, "research", issueResumeFlags);
+        return haltPipeline("open questions in requirements.md", openQuestionLines, taskDescription, specDirectory, "research", persistentResumeFlags);
       }
     }
     if (stageDefinition.stageName === "solution") {
       const openSolutionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "solution.md"), "OPEN:");
       if (openSolutionLines.length > 0) {
-        return haltPipeline("open questions in solution.md", openSolutionLines, taskDescription, specDirectory, "implement", issueResumeFlags);
+        return haltPipeline("open questions in solution.md", openSolutionLines, taskDescription, specDirectory, "implement", persistentResumeFlags);
       }
     }
     if (stageDefinition.stageName === "review") {
       if (reviewVerdict(readSpecArtifact(specDirectory, "review.md")) === "REQUEST_CHANGES") {
-        return haltPipeline("review requested changes", [], taskDescription, specDirectory, "implement", issueResumeFlags);
+        return haltPipeline("review requested changes", [], taskDescription, specDirectory, "implement", persistentResumeFlags);
       }
     }
   }

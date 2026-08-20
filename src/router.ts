@@ -5,7 +5,7 @@ export type ComplexityTier = "trivial" | "standard" | "deep";
 
 export const complexityTiers: ComplexityTier[] = ["trivial", "standard", "deep"];
 
-// Fable is the top rung reachable only by gate-failure escalation — it must
+// Fable is the top rung reachable only by human-approved escalation — it must
 // never appear in stageModelTable, so no tier routes to it by default.
 const modelEscalationLadder = [
   "claude-haiku-4-5-20251001",
@@ -13,6 +13,8 @@ const modelEscalationLadder = [
   "claude-opus-4-8",
   "claude-fable-5",
 ];
+
+const fableModelIdentifier = "claude-fable-5";
 
 export const routerModelIdentifier = "claude-haiku-4-5-20251001";
 
@@ -65,10 +67,31 @@ export function modelForStageAtTier(stageName: string, complexityTier: Complexit
   return tierRow[complexityTier];
 }
 
-export function escalateModelIdentifier(modelIdentifier: string): string {
-  const ladderIndex = modelEscalationLadder.indexOf(modelIdentifier);
-  if (ladderIndex === -1 || ladderIndex === modelEscalationLadder.length - 1) return modelIdentifier;
-  return modelEscalationLadder[ladderIndex + 1];
+export type EscalationDecision =
+  | { decision: "escalate"; nextModelIdentifier: string }
+  | { decision: "approval-required"; nextModelIdentifier: string }
+  | { decision: "at-top" };
+
+// Escalation policy: at most one rung above the run's starting model happens
+// automatically, and no automatic step ever enters fable — anything further
+// halts the run for the human to approve via --implement-model. A starting
+// model off the ladder (a custom override) gets no automatic rungs at all.
+export function resolveEscalationStep(
+  currentModelIdentifier: string,
+  startingModelIdentifier: string,
+): EscalationDecision {
+  const currentLadderIndex = modelEscalationLadder.indexOf(currentModelIdentifier);
+  if (currentLadderIndex === -1 || currentLadderIndex === modelEscalationLadder.length - 1) {
+    return { decision: "at-top" };
+  }
+  const nextModelIdentifier = modelEscalationLadder[currentLadderIndex + 1];
+  const startingLadderIndex = modelEscalationLadder.indexOf(startingModelIdentifier);
+  const nextStepStaysWithinOneRungOfStart =
+    startingLadderIndex !== -1 && currentLadderIndex + 1 - startingLadderIndex <= 1;
+  if (!nextStepStaysWithinOneRungOfStart || nextModelIdentifier === fableModelIdentifier) {
+    return { decision: "approval-required", nextModelIdentifier };
+  }
+  return { decision: "escalate", nextModelIdentifier };
 }
 
 export function parseComplexityTier(routerOutput: string): ComplexityTier {
