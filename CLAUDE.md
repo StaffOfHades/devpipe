@@ -46,7 +46,7 @@ The owner previously built this workflow as a hand-rolled multi-agent system in 
 
 ## Stage/model/tool matrix
 
-Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: trivial | standard | deep`, upward-biased, recorded as `complexity.md` in the spec directory — edit that file to override before resume). Failed gates escalate the implement model one ladder rung (haiku → sonnet → opus), monotonic within a run. Table lives in `src/router.ts`.
+Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: trivial | standard | deep`, upward-biased, recorded as `complexity.md` in the spec directory — edit that file to override before resume). Failed gates escalate the implement model one ladder rung (haiku → sonnet → opus → fable; fable is escalation-only — it never appears in the routing table), monotonic within a run. Table lives in `src/router.ts`.
 
 | Stage | trivial | standard | deep | Tools | MCP |
 |---|---|---|---|---|---|
