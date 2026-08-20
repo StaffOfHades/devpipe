@@ -92,6 +92,7 @@ async function main(): Promise<void> {
   const publishTicketFlag = takeBooleanFlag(commandLineArguments, "--publish-ticket");
   const noPublishTicketFlag = takeBooleanFlag(commandLineArguments, "--no-publish-ticket");
   const implementModelFlagValue = takeFlagValue(commandLineArguments, "--implement-model");
+  const retryContextFlagValue = takeFlagValue(commandLineArguments, "--retry-context");
 
   const onlyStages = stagesFlagValue?.split(",");
   if (fromFlagValue && !pipelineNodeNames.includes(fromFlagValue as PipelineNodeName)) {
@@ -100,6 +101,10 @@ async function main(): Promise<void> {
   }
   if (fromFlagValue && !specFlagValue) {
     console.error("--from requires --spec to identify the run being resumed");
+    process.exit(1);
+  }
+  if (retryContextFlagValue && fromFlagValue !== "implement") {
+    console.error("--retry-context only applies when resuming with --from implement");
     process.exit(1);
   }
 
@@ -122,7 +127,8 @@ async function main(): Promise<void> {
     console.error(
       'usage: devpipe "<task description>" [--issue <ref>] [--stages plan,research,...] ' +
         "[--spec NNNN-slug] [--from <node>] [--no-interactive] [--no-worktree] " +
-        "[--publish-ticket | --no-publish-ticket] [--implement-model <model>]\n" +
+        "[--publish-ticket | --no-publish-ticket] [--implement-model <model>] " +
+        "[--retry-context <spec-file>]\n" +
         "       devpipe review <MR-ref> [--post [--formal]]\n" +
         "       devpipe tickets <doc-path> [--post]\n" +
         "       devpipe ticket-note <ticket-ref> --spec <NNNN-slug>\n" +
@@ -141,6 +147,7 @@ async function main(): Promise<void> {
     issueReference,
     publishTicketOverride: publishTicketFlag ? true : noPublishTicketFlag ? false : undefined,
     implementModelOverride: implementModelFlagValue,
+    retryContextFileName: retryContextFlagValue,
   });
   const totalCostUsd = stageResults.reduce((sum, result) => sum + result.costUsd, 0);
   console.log(`\nRun finished (${stageResults.length} agent stages). Total cost: $${totalCostUsd.toFixed(4)}`);

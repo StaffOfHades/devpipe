@@ -277,6 +277,7 @@ export interface RunPipelineOptions {
   issueReference?: string;
   publishTicketOverride?: boolean;
   implementModelOverride?: string;
+  retryContextFileName?: string;
 }
 
 export async function runPipeline(
@@ -294,6 +295,7 @@ export async function runPipeline(
     issueReference,
     publishTicketOverride,
     implementModelOverride,
+    retryContextFileName: resumeRetryContextFileName,
   } = runOptions;
   const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, taskDescription);
 
@@ -311,6 +313,9 @@ export async function runPipeline(
   const specDirectory = join(executionDirectory, "specs", specDirectoryName);
   if (resumeSpecDirectoryName) {
     if (!existsSync(specDirectory)) throw new Error(`spec directory not found: ${specDirectory}`);
+    if (resumeRetryContextFileName && !existsSync(join(specDirectory, resumeRetryContextFileName))) {
+      throw new Error(`--retry-context file not found in the spec directory: ${resumeRetryContextFileName}`);
+    }
   } else {
     mkdirSync(specDirectory, { recursive: true });
     if (issueMarkdown) writeFileSync(join(specDirectory, "issue.md"), issueMarkdown);
@@ -356,7 +361,7 @@ export async function runPipeline(
     let currentNode: PipelineNodeName = startNode ?? "plan";
     let validationRetryCount = 0;
     let reviewIterationCount = 0;
-    let retryContextFileName: string | undefined;
+    let retryContextFileName: string | undefined = resumeRetryContextFileName;
     const webResearchCompletedStages = new Set<PipelineNodeName>();
     const startingImplementModelIdentifier =
       implementModelOverride ?? modelForStageAtTier("implement", complexityTier);
@@ -369,16 +374,17 @@ export async function runPipeline(
     const escalateImplementModel = (retryReason: string): boolean => {
       const escalationStep = resolveEscalationStep(implementModelIdentifier, startingImplementModelIdentifier);
       if (escalationStep.decision === "approval-required") {
+        const retryContextResumeFlag = retryContextFileName ? ` --retry-context ${retryContextFileName}` : "";
         pipelineOutcome = haltPipeline(
           `escalating implement to ${escalationStep.nextModelIdentifier} requires permission (${retryReason})`,
           [
             `Auto-escalation is capped at one rung above the starting model (${startingImplementModelIdentifier}) and never enters fable on its own.`,
-            `The resume command below approves the escalation; drop its --implement-model flag to retry on ${implementModelIdentifier} instead.`,
+            `The resume command below approves the escalation. To decline it: set --implement-model ${implementModelIdentifier} to retry the current model, drop the flag to fall back to the routed model, or fix the failure by hand in the worktree and resume --from validate.`,
           ],
           taskDescription,
           specDirectory,
           "implement",
-          `${issueResumeFlags} --implement-model ${escalationStep.nextModelIdentifier}`,
+          `${issueResumeFlags}${retryContextResumeFlag} --implement-model ${escalationStep.nextModelIdentifier}`,
         );
         return true;
       }
@@ -410,13 +416,21 @@ export async function runPipeline(
         continue;
       }
       if (validationRetryCount >= maximumValidationRetries) {
+        // Rewrite validation.md with the final attempt's report before halting:
+        // the file otherwise still holds the previous report — the one the last
+        // implement run already addressed — and a --retry-context resume would
+        // feed the model stale failures.
+        writeFileSync(
+          join(specDirectory, "validation.md"),
+          `# Validation failures (final attempt)\n\n${validationOutcome.failureReport}\n`,
+        );
         pipelineOutcome = haltPipeline(
           `validation still failing after ${maximumValidationRetries} retries`,
           [validationOutcome.failureReport],
           taskDescription,
           specDirectory,
           "implement",
-          persistentResumeFlags,
+          `${persistentResumeFlags} --retry-context validation.md`,
         );
         return stageResults;
       }
@@ -540,7 +554,7 @@ export async function runPipeline(
             taskDescription,
             specDirectory,
             "implement",
-            persistentResumeFlags,
+            `${persistentResumeFlags} --retry-context review.md`,
           );
           return stageResults;
         }
@@ -708,7 +722,14 @@ async function runManualStageSequence(
     }
     if (stageDefinition.stageName === "review") {
       if (reviewVerdict(readSpecArtifact(specDirectory, "review.md")) === "REQUEST_CHANGES") {
-        return haltPipeline("review requested changes", [], taskDescription, specDirectory, "implement", persistentResumeFlags);
+        return haltPipeline(
+          "review requested changes",
+          [],
+          taskDescription,
+          specDirectory,
+          "implement",
+          `${persistentResumeFlags} --retry-context review.md`,
+        );
       }
     }
   }

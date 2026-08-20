@@ -63,7 +63,11 @@ Two ideas drive the design:
     `devpipe ticket-note` command for you to run after reading the note.
 
 Every halt prints the exact resume command
-(`devpipe "<task>" --spec NNNN-slug --from <node>`). Every Edit/Write during
+(`devpipe "<task>" --spec NNNN-slug --from <node>`). Halts that feed back
+to implement include `--retry-context validation.md|review.md` so the
+resumed implement sees the failure report instead of retrying blind — on
+any model you choose, or skip the model entirely by fixing the worktree
+yourself and resuming `--from validate`. Every Edit/Write during
 a run is git-committed by a hook (`agent(<stage>): checkpoint <file>`), so
 the run branch is a step-by-step audit trail alongside
 `specs/NNNN-slug/audit.log`.
@@ -95,6 +99,7 @@ the run branch is a step-by-step audit trail alongside
 devpipe "<task>"  [--issue <ref>] [--stages plan,research,...] [--spec NNNN-slug]
                   [--from <node>] [--no-interactive] [--no-worktree]
                   [--publish-ticket | --no-publish-ticket] [--implement-model <model>]
+                  [--retry-context <spec-file>]
 devpipe review <MR-ref> [--post [--formal]]
 devpipe tickets <doc-path> [--post]
 devpipe ticket-note <ticket-ref> --spec <NNNN-slug>
