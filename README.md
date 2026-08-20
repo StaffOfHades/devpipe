@@ -44,8 +44,10 @@ Two ideas drive the design:
 7. **Validate** — a code gate, not a stage: runs `validationCommands` from
    the target repo's `.devpipe.json`. Failure feeds the report back to
    implement and escalates its model one rung (haiku → sonnet → opus →
-   fable; fable is escalation-only, never a routed default),
-   capped at 2 retries.
+   fable). Auto-escalation is capped at one rung above the run's starting
+   model and never enters fable on its own — beyond that the run halts and
+   the printed resume command's `--implement-model` flag is the approval.
+   Retries are capped at 2.
 8. **Review** — adversarial by prompt: treats a green suite as a claim to
    verify, audits tests for weakened assertions, probes uncovered edges. No
    Edit tool by design — it reports, never fixes. Writes `review.md` ending
@@ -92,7 +94,7 @@ the run branch is a step-by-step audit trail alongside
 ```
 devpipe "<task>"  [--issue <ref>] [--stages plan,research,...] [--spec NNNN-slug]
                   [--from <node>] [--no-interactive] [--no-worktree]
-                  [--publish-ticket | --no-publish-ticket]
+                  [--publish-ticket | --no-publish-ticket] [--implement-model <model>]
 devpipe review <MR-ref> [--post [--formal]]
 devpipe tickets <doc-path> [--post]
 devpipe ticket-note <ticket-ref> --spec <NNNN-slug>

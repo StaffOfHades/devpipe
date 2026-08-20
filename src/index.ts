@@ -91,6 +91,7 @@ async function main(): Promise<void> {
   const issueFlagValue = takeFlagValue(commandLineArguments, "--issue");
   const publishTicketFlag = takeBooleanFlag(commandLineArguments, "--publish-ticket");
   const noPublishTicketFlag = takeBooleanFlag(commandLineArguments, "--no-publish-ticket");
+  const implementModelFlagValue = takeFlagValue(commandLineArguments, "--implement-model");
 
   const onlyStages = stagesFlagValue?.split(",");
   if (fromFlagValue && !pipelineNodeNames.includes(fromFlagValue as PipelineNodeName)) {
@@ -121,7 +122,7 @@ async function main(): Promise<void> {
     console.error(
       'usage: devpipe "<task description>" [--issue <ref>] [--stages plan,research,...] ' +
         "[--spec NNNN-slug] [--from <node>] [--no-interactive] [--no-worktree] " +
-        "[--publish-ticket | --no-publish-ticket]\n" +
+        "[--publish-ticket | --no-publish-ticket] [--implement-model <model>]\n" +
         "       devpipe review <MR-ref> [--post [--formal]]\n" +
         "       devpipe tickets <doc-path> [--post]\n" +
         "       devpipe ticket-note <ticket-ref> --spec <NNNN-slug>\n" +
@@ -139,6 +140,7 @@ async function main(): Promise<void> {
     issueMarkdown,
     issueReference,
     publishTicketOverride: publishTicketFlag ? true : noPublishTicketFlag ? false : undefined,
+    implementModelOverride: implementModelFlagValue,
   });
   const totalCostUsd = stageResults.reduce((sum, result) => sum + result.costUsd, 0);
   console.log(`\nRun finished (${stageResults.length} agent stages). Total cost: $${totalCostUsd.toFixed(4)}`);
