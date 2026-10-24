@@ -1,5 +1,14 @@
+#!/usr/bin/env node
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import {
+  CommandLineUsageError,
+  devpipeUsageText,
+  isHelpRequested,
+  rejectUnrecognizedFlags,
+  takeBooleanFlag,
+  takeFlagValue,
+} from "./commandLine.js";
 import { runEvalHarness } from "./evals.js";
 import { pipelineNodeNames, runPipeline, type PipelineNodeName } from "./pipeline.js";
 import { postStandaloneReview, runStandaloneReview } from "./review.js";
@@ -7,27 +16,17 @@ import { publishTicketBreakdown, runTicketBreakdown } from "./tickets.js";
 import { fetchTrackerTicket, publishMergeRequestTicketNote, trackerTicketMarkdown } from "./tracker.js";
 import { runBranchName, worktreesRootForRepository } from "./worktree.js";
 
-function takeFlagValue(commandLineArguments: string[], flagName: string): string | undefined {
-  const flagIndex = commandLineArguments.indexOf(flagName);
-  if (flagIndex === -1) return undefined;
-  const flagValue = commandLineArguments[flagIndex + 1];
-  commandLineArguments.splice(flagIndex, 2);
-  return flagValue;
-}
-
-function takeBooleanFlag(commandLineArguments: string[], flagName: string): boolean {
-  const flagIndex = commandLineArguments.indexOf(flagName);
-  if (flagIndex === -1) return false;
-  commandLineArguments.splice(flagIndex, 1);
-  return true;
-}
-
 async function main(): Promise<void> {
   const commandLineArguments = process.argv.slice(2);
+  if (isHelpRequested(commandLineArguments)) {
+    console.log(devpipeUsageText);
+    return;
+  }
 
   if (commandLineArguments[0] === "eval") {
     const evalArguments = commandLineArguments.slice(1);
     const onlyEvalName = takeFlagValue(evalArguments, "--only");
+    rejectUnrecognizedFlags(evalArguments);
     const allEvalsPassed = await runEvalHarness(onlyEvalName);
     process.exit(allEvalsPassed ? 0 : 1);
   }
@@ -36,6 +35,7 @@ async function main(): Promise<void> {
     const reviewArguments = commandLineArguments.slice(1);
     const postFlag = takeBooleanFlag(reviewArguments, "--post");
     const formalFlag = takeBooleanFlag(reviewArguments, "--formal");
+    rejectUnrecognizedFlags(reviewArguments);
     const mergeRequestReference = reviewArguments.join(" ").trim();
     if (!mergeRequestReference) {
       console.error("usage: devpipe review <MR number or URL> [--post [--formal]]");
@@ -53,6 +53,7 @@ async function main(): Promise<void> {
   if (commandLineArguments[0] === "tickets") {
     const ticketsArguments = commandLineArguments.slice(1);
     const postFlag = takeBooleanFlag(ticketsArguments, "--post");
+    rejectUnrecognizedFlags(ticketsArguments);
     const documentPath = ticketsArguments.join(" ").trim();
     if (!documentPath) {
       console.error("usage: devpipe tickets <doc-path> [--post]");
@@ -66,6 +67,7 @@ async function main(): Promise<void> {
   if (commandLineArguments[0] === "ticket-note") {
     const ticketNoteArguments = commandLineArguments.slice(1);
     const specDirectoryName = takeFlagValue(ticketNoteArguments, "--spec");
+    rejectUnrecognizedFlags(ticketNoteArguments);
     const ticketReference = ticketNoteArguments.join(" ").trim();
     if (!ticketReference || !specDirectoryName) {
       console.error("usage: devpipe ticket-note <ticket-ref> --spec <NNNN-slug>");
@@ -93,6 +95,7 @@ async function main(): Promise<void> {
   const noPublishTicketFlag = takeBooleanFlag(commandLineArguments, "--no-publish-ticket");
   const implementModelFlagValue = takeFlagValue(commandLineArguments, "--implement-model");
   const retryContextFlagValue = takeFlagValue(commandLineArguments, "--retry-context");
+  rejectUnrecognizedFlags(commandLineArguments);
 
   const onlyStages = stagesFlagValue?.split(",");
   if (fromFlagValue && !pipelineNodeNames.includes(fromFlagValue as PipelineNodeName)) {
@@ -124,16 +127,7 @@ async function main(): Promise<void> {
     issueReference = issueFlagValue;
   }
   if (!taskDescription) {
-    console.error(
-      'usage: devpipe "<task description>" [--issue <ref>] [--stages plan,research,...] ' +
-        "[--spec NNNN-slug] [--from <node>] [--no-interactive] [--no-worktree] " +
-        "[--publish-ticket | --no-publish-ticket] [--implement-model <model>] " +
-        "[--retry-context <spec-file>]\n" +
-        "       devpipe review <MR-ref> [--post [--formal]]\n" +
-        "       devpipe tickets <doc-path> [--post]\n" +
-        "       devpipe ticket-note <ticket-ref> --spec <NNNN-slug>\n" +
-        "       devpipe eval [--only <name>]",
-    );
+    console.error(devpipeUsageText);
     process.exit(1);
   }
 
@@ -154,6 +148,10 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
-  console.error(error);
+  if (error instanceof CommandLineUsageError) {
+    console.error(`devpipe: ${error.message}\n${devpipeUsageText}`);
+  } else {
+    console.error(error);
+  }
   process.exit(1);
 });
