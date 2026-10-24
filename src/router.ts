@@ -1,5 +1,6 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { loadPromptFile } from "./prompts.js";
+import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
 
 export type ComplexityTier = "trivial" | "standard" | "deep";
 
@@ -122,10 +123,12 @@ export async function classifyTaskComplexity(
   const routerStartTime = Date.now();
   let resultText = "";
   let costUsd = 0;
+  const usageLimitWatcher = new UsageLimitWatcher();
 
   for await (const message of query({
     prompt: `Task: ${taskDescription}`,
     options: {
+      ...claudeExecutableOptions(),
       cwd: workingDirectory,
       model: routerModelIdentifier,
       systemPrompt: routerSystemPrompt,
@@ -134,11 +137,15 @@ export async function classifyTaskComplexity(
       maxTurns: 2,
     },
   })) {
+    usageLimitWatcher.observe(message);
     if (message.type === "result") {
       resultText = "result" in message ? String(message.result ?? "") : "";
       costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
     }
   }
+  // Without this, an empty result text parses to the router's upward-biased
+  // default and the run would carry on into the same limit at the plan stage.
+  if (usageLimitWatcher.limitReached) throw usageLimitWatcher.limitError("route", routerModelIdentifier, costUsd);
 
   return {
     complexityTier: parseComplexityTier(resultText),

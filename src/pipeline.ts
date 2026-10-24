@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { basename, join } from "node:path";
 import { pipelineStages, type PipelineStageDefinition } from "./stages.js";
 import { buildStageHooks } from "./hooks.js";
+import { claudeExecutableOptions, UsageLimitReachedError, UsageLimitWatcher } from "./claudeCli.js";
 import {
   classifyTaskComplexity,
   modelForStageAtTier,
@@ -187,32 +188,40 @@ export async function runStage(
   let costUsd = 0;
   let numTurns = 0;
   let resultText = "";
+  const usageLimitWatcher = new UsageLimitWatcher();
 
-  for await (const message of query({
-    prompt: stagePrompt,
-    options: {
-      cwd: workingDirectory,
-      model: modelIdentifier,
-      systemPrompt: stageDefinition.systemPrompt,
-      allowedTools: stageDefinition.allowedTools,
-      disallowedTools: stageDefinition.disallowedTools,
-      mcpServers: stageDefinition.mcpServers,
-      permissionMode: "acceptEdits",
-      settingSources: ["project"],
-      hooks: buildStageHooks(
-        stageDefinition.stageName,
-        workingDirectory,
-        join(specDirectory, "audit.log"),
-        gitCheckpointEnabled,
-      ),
-    },
-  })) {
-    if (message.type === "result") {
-      resultText = "result" in message ? String(message.result ?? "") : "";
-      costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
-      numTurns = "num_turns" in message ? Number(message.num_turns ?? 0) : 0;
+  try {
+    for await (const message of query({
+      prompt: stagePrompt,
+      options: {
+        ...claudeExecutableOptions(),
+        cwd: workingDirectory,
+        model: modelIdentifier,
+        systemPrompt: stageDefinition.systemPrompt,
+        allowedTools: stageDefinition.allowedTools,
+        disallowedTools: stageDefinition.disallowedTools,
+        mcpServers: stageDefinition.mcpServers,
+        permissionMode: "acceptEdits",
+        settingSources: ["project"],
+        hooks: buildStageHooks(
+          stageDefinition.stageName,
+          workingDirectory,
+          join(specDirectory, "audit.log"),
+          gitCheckpointEnabled,
+        ),
+      },
+    })) {
+      usageLimitWatcher.observe(message);
+      if (message.type === "result") {
+        resultText = "result" in message ? String(message.result ?? "") : "";
+        costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
+        numTurns = "num_turns" in message ? Number(message.num_turns ?? 0) : 0;
+      }
     }
+  } catch (sessionError) {
+    if (!usageLimitWatcher.limitReached) throw sessionError;
   }
+  if (usageLimitWatcher.limitReached) throw usageLimitWatcher.limitError(stageDefinition.stageName, modelIdentifier, costUsd);
 
   return {
     stageName: stageDefinition.stageName,
@@ -265,6 +274,31 @@ function haltPipeline(
       `  devpipe "${taskDescription}"${resumeFlags} --spec ${basename(specDirectory)} --from ${resumeNode}`,
   );
   return `halt: ${haltReason}`;
+}
+
+const usageLimitHaltDetail =
+  "Resuming re-runs the halted stage from its start; any partial edits it made stay in place.";
+
+function haltManualStagesOnUsageLimit(
+  usageLimitError: UsageLimitReachedError,
+  onlyStages: string[],
+  taskDescription: string,
+  specDirectory: string,
+  persistentResumeFlags: string,
+): string {
+  // The router is not a pipeline stage: its index is -1, so every requested stage remains.
+  const haltedStageIndex = pipelineStages.findIndex(
+    (stageDefinition) => stageDefinition.stageName === usageLimitError.stageName,
+  );
+  const remainingStages = pipelineStages
+    .filter((stageDefinition, stageIndex) => stageIndex >= haltedStageIndex && onlyStages.includes(stageDefinition.stageName))
+    .map((stageDefinition) => stageDefinition.stageName);
+  console.log(`\n=== HALT: ${usageLimitError.message} ===\n${usageLimitHaltDetail}`);
+  console.log(
+    `\nResume with:\n  devpipe "${taskDescription}"${persistentResumeFlags} ` +
+      `--spec ${basename(specDirectory)} --stages ${remainingStages.join(",")}`,
+  );
+  return `halt: ${usageLimitError.message}`;
 }
 
 export interface RunPipelineOptions {
@@ -335,6 +369,10 @@ export async function runPipeline(
   const escalationEvents: string[] = [];
   let complexityTier: ComplexityTier | undefined;
   let pipelineOutcome = "error: unknown";
+  // Where a usage-limit halt resumes: the node whose session hit the limit,
+  // with the flags that reproduce its exact attempt (model, retry context).
+  let usageLimitResumeNode: PipelineNodeName = startNode ?? "plan";
+  let usageLimitResumeFlags = persistentResumeFlags;
 
   try {
     complexityTier = await resolveComplexityTier(
@@ -453,6 +491,12 @@ export async function runPipeline(
         : runInteractively && stageDefinition.buildInteractivePrompt
           ? stageDefinition.buildInteractivePrompt(specDirectory, taskDescription)
           : stageDefinition.buildPrompt(specDirectory, taskDescription);
+    usageLimitResumeNode = currentNode;
+    usageLimitResumeFlags =
+      currentNode === "implement"
+        ? `${issueResumeFlags}${retryContextFileName ? ` --retry-context ${retryContextFileName}` : ""}` +
+          ` --implement-model ${implementModelIdentifier}`
+        : persistentResumeFlags;
     retryContextFileName = undefined;
 
     const nodeModelIdentifier =
@@ -588,6 +632,28 @@ export async function runPipeline(
     }
     }
   } catch (pipelineError) {
+    if (pipelineError instanceof UsageLimitReachedError) {
+      stageResults.push({
+        stageName: pipelineError.stageName,
+        modelIdentifier: pipelineError.modelIdentifier,
+        interactive: false,
+        costUsd: pipelineError.partialCostUsd,
+        durationMs: 0,
+        numTurns: 0,
+        resultText: "",
+      });
+      pipelineOutcome = onlyStages
+        ? haltManualStagesOnUsageLimit(pipelineError, onlyStages, taskDescription, specDirectory, persistentResumeFlags)
+        : haltPipeline(
+            pipelineError.message,
+            [usageLimitHaltDetail],
+            taskDescription,
+            specDirectory,
+            usageLimitResumeNode,
+            usageLimitResumeFlags,
+          );
+      return stageResults;
+    }
     pipelineOutcome = `error: ${pipelineError instanceof Error ? pipelineError.message : String(pipelineError)}`;
     throw pipelineError;
   } finally {

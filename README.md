@@ -89,6 +89,7 @@ the run branch is a step-by-step audit trail alongside
 | `src/tickets.ts` | `devpipe tickets <doc>`: breakdown stage writes `tickets.md` next to the doc; `--post` parses it, creates tickets, resolves `PARENT:`/`RELATES:` title references to real refs, writes `CREATED:` lines back so re-posts skip existing tickets |
 | `src/review.ts` | `devpipe review <MR-ref>`: deterministic MR + linked-issue fetch, detached worktree at the MR head, the review stage run standalone (no spec docs, never assumes intent); `--post [--formal]` publishes an existing review.md as a separate invocation |
 | `src/evals.ts` | `devpipe eval`: runs each `evals/tasks/*.json` against a disposable copy of its fixture repo, scores outcome/verdict/check commands, appends commit-tagged results to `evals/results.jsonl`, diffs against the previous run |
+| `src/claudeCli.ts` | Claude Code CLI seam shared by every `query()` call: `DEVPIPE_CLAUDE_BINARY` executable override, and the usage-limit watcher that turns a subscription limit hit into a `UsageLimitReachedError` (the pipeline halts with a resume command) |
 | `src/runLog.ts` | One JSONL line per run to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides): per-stage model/cost/turns/duration, tier, escalations, outcome |
 | `prompts/*.md` | The stage system prompts (plus `router.md`). Behavior tuning happens here, not in code |
 | `.claude/skills/` | `spec-authoring` (artifact format rules) and `code-search` (ripgrep → ast-grep → ctags → semantic-search escalation ladder), loaded by stages from the target repo |
@@ -119,8 +120,9 @@ npm install && npm run build
 npm test    # builds, then node --test over test/*.test.mjs — the free
             # unit suite for the deterministic parsing layer; agent
             # behavior is tested by the paid eval harness, never here
-export ANTHROPIC_API_KEY=...
 ```
+
+Auth follows the Claude Code CLI that `query()` spawns: `ANTHROPIC_API_KEY` if set (per-token billing), else the claude.ai subscription login from `claude login` (`claude setup-token` → `CLAUDE_CODE_OAUTH_TOKEN` for headless machines). On a subscription, reported costs are API-equivalent, not billed, and hitting a plan usage limit halts the run with a resume command. `DEVPIPE_CLAUDE_BINARY=~/.local/bin/claude` runs the installed CLI instead of the SDK-bundled copy — one version, one login.
 
 Search CLIs used by the research stage (via the code-search skill):
 
