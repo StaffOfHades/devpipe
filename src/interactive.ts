@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { PipelineStageDefinition } from "./stages.js";
 import type { StageRunResult } from "./pipeline.js";
 import { buildStageHooks } from "./hooks.js";
+import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
 
 const approvalKeyword = "approve";
 
@@ -62,11 +63,13 @@ export async function runInteractiveStage(
   installSdkTeardownNoiseFilter();
   const readlineInterface = createInterface({ input: process.stdin, output: process.stdout });
   let sessionApproved = false;
+  const usageLimitWatcher = new UsageLimitWatcher();
 
   async function* humanConversation(): AsyncGenerator<SDKUserMessage> {
     yield humanTurnMessage(initialPrompt);
     while (true) {
       await waitForTurnCompletion();
+      if (usageLimitWatcher.limitReached) return;
       let humanReply = "";
       while (humanReply === "") {
         humanReply = (
@@ -87,6 +90,7 @@ export async function runInteractiveStage(
     for await (const message of query({
       prompt: humanConversation(),
       options: {
+        ...claudeExecutableOptions(),
         cwd: workingDirectory,
         model: modelIdentifier,
         systemPrompt: stageDefinition.systemPrompt,
@@ -103,6 +107,7 @@ export async function runInteractiveStage(
         ),
       },
     })) {
+      usageLimitWatcher.observe(message);
       if (message.type === "assistant") {
         for (const contentBlock of message.message.content) {
           if (contentBlock.type === "text") console.log(`\n${contentBlock.text}`);
@@ -120,10 +125,11 @@ export async function runInteractiveStage(
     // Approval ends the input generator mid-stream; the SDK may surface that
     // as an error on the closed connection. Only rethrow when the session
     // died before the human approved.
-    if (!sessionApproved) throw sessionError;
+    if (!sessionApproved && !usageLimitWatcher.limitReached) throw sessionError;
   } finally {
     readlineInterface.close();
   }
+  if (usageLimitWatcher.limitReached) throw usageLimitWatcher.limitError(stageDefinition.stageName, modelIdentifier, costUsd);
 
   return {
     stageName: stageDefinition.stageName,
