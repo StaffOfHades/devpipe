@@ -1,0 +1,44 @@
+export class CommandLineUsageError extends Error {}
+
+export const devpipeUsageText =
+  'usage: devpipe "<task description>" [--issue <ref>] [--stages plan,research,...]\n' +
+  "               [--spec NNNN-slug] [--from <node>] [--no-interactive] [--no-worktree]\n" +
+  "               [--publish-ticket | --no-publish-ticket] [--implement-model <model>]\n" +
+  "               [--retry-context <spec-file>]\n" +
+  "       devpipe review <MR-ref> [--post [--formal]]\n" +
+  "       devpipe tickets <doc-path> [--post]\n" +
+  "       devpipe ticket-note <ticket-ref> --spec <NNNN-slug>\n" +
+  "       devpipe eval [--only <name>]\n" +
+  "       devpipe --help";
+
+export function isHelpRequested(commandLineArguments: string[]): boolean {
+  return commandLineArguments.some((argument) => argument === "--help" || argument === "-h");
+}
+
+export function takeFlagValue(commandLineArguments: string[], flagName: string): string | undefined {
+  const flagIndex = commandLineArguments.indexOf(flagName);
+  if (flagIndex === -1) return undefined;
+  const flagValue = commandLineArguments[flagIndex + 1];
+  // A missing value, or a following flag swallowed as the value, would silently change the run.
+  if (flagValue === undefined || flagValue.startsWith("-")) {
+    throw new CommandLineUsageError(`${flagName} requires a value`);
+  }
+  commandLineArguments.splice(flagIndex, 2);
+  return flagValue;
+}
+
+export function takeBooleanFlag(commandLineArguments: string[], flagName: string): boolean {
+  const flagIndex = commandLineArguments.indexOf(flagName);
+  if (flagIndex === -1) return false;
+  commandLineArguments.splice(flagIndex, 1);
+  return true;
+}
+
+// Called after every known flag has been taken: anything flag-shaped left over is a typo or an
+// unsupported option, and joining it into the task description would start a paid run on it.
+export function rejectUnrecognizedFlags(remainingArguments: string[]): void {
+  const unrecognizedFlags = remainingArguments.filter((argument) => argument.startsWith("-"));
+  if (unrecognizedFlags.length > 0) {
+    throw new CommandLineUsageError(`unrecognized flag(s): ${unrecognizedFlags.join(", ")}`);
+  }
+}

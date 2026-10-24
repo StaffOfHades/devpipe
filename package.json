@@ -2,7 +2,12 @@
   "name": "devpipe",
   "version": "0.1.0",
   "type": "module",
-  "bin": { "devpipe": "./dist/index.js" },
+  "bin": {
+    "devpipe": "./dist/index.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "build": "tsc",
     "pipeline": "node dist/index.js",
