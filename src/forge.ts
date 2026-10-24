@@ -44,6 +44,19 @@ export function detectForge(repositoryDirectory: string): ForgeName | undefined 
   return forgeNames.find((forgeName) => remoteHost.includes(forgeName));
 }
 
+export function bitbucketRepositoryPath(repositoryDirectory: string): string {
+  const remoteUrl = originRemoteUrl(repositoryDirectory) ?? "";
+  const repositoryPath = /bitbucket[^/:]*[/:]([^/]+\/[^/.]+)/.exec(remoteUrl)?.[1];
+  if (!repositoryPath) throw new Error(`cannot parse Bitbucket repository from remote: ${remoteUrl}`);
+  return repositoryPath;
+}
+
+export function bitbucketAuthenticationArguments(): string[] {
+  return process.env.BITBUCKET_USERNAME && process.env.BITBUCKET_APP_PASSWORD
+    ? ["-u", `${process.env.BITBUCKET_USERNAME}:${process.env.BITBUCKET_APP_PASSWORD}`]
+    : [];
+}
+
 export function fetchForgeIssue(repositoryDirectory: string, issueReference: string): ForgeIssue {
   const forgeName = detectForge(repositoryDirectory);
   if (!forgeName) {
@@ -91,13 +104,8 @@ export function fetchIssueFromForge(
     };
   }
 
-  const remoteUrl = originRemoteUrl(repositoryDirectory) ?? "";
-  const repositoryPath = /bitbucket[^/:]*[/:]([^/]+\/[^/.]+)/.exec(remoteUrl)?.[1];
-  if (!repositoryPath) throw new Error(`cannot parse Bitbucket repository from remote: ${remoteUrl}`);
-  const authenticationArguments =
-    process.env.BITBUCKET_USERNAME && process.env.BITBUCKET_APP_PASSWORD
-      ? ["-u", `${process.env.BITBUCKET_USERNAME}:${process.env.BITBUCKET_APP_PASSWORD}`]
-      : [];
+  const repositoryPath = bitbucketRepositoryPath(repositoryDirectory);
+  const authenticationArguments = bitbucketAuthenticationArguments();
   const issueJson = JSON.parse(
     execFileSync(
       "curl",

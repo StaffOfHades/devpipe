@@ -95,6 +95,8 @@ export async function runInteractiveStage(
         cwd: workingDirectory,
         model: modelIdentifier,
         effort: stageEffortLevel,
+        // Working specs live in the checkout, outside the run worktree (specs/0017).
+        additionalDirectories: [specDirectory],
         systemPrompt: stageDefinition.systemPrompt,
         allowedTools: stageDefinition.allowedTools,
         disallowedTools: stageDefinition.disallowedTools,
@@ -104,7 +106,7 @@ export async function runInteractiveStage(
         hooks: buildStageHooks(
           stageDefinition.stageName,
           workingDirectory,
-          join(specDirectory, "audit.log"),
+          specDirectory,
           gitCheckpointEnabled,
         ),
       },

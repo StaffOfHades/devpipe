@@ -1,0 +1,177 @@
+import { execFileSync } from "node:child_process";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
+
+const humanEditDiffCharacterCap = 4000;
+
+export interface HumanSpecEdits {
+  changedFiles: string[];
+  diff: string;
+}
+
+function git(repositoryDirectory: string, gitArguments: string[]): string {
+  return execFileSync("git", gitArguments, { cwd: repositoryDirectory, stdio: "pipe" }).toString().trim();
+}
+
+// Checkpoint and devpipe commits must not fail on a machine with no git identity
+// configured (CI, fresh eval sandboxes); human-edit commits use the same fallback.
+function identityArguments(repositoryDirectory: string): string[] {
+  try {
+    git(repositoryDirectory, ["config", "user.email"]);
+    return [];
+  } catch {
+    return ["-c", "user.name=devpipe", "-c", "user.email=devpipe@localhost"];
+  }
+}
+
+function commitInSpecRepository(specDirectory: string, commitMessage: string, pathspec: string[] = []): void {
+  git(specDirectory, [
+    ...identityArguments(specDirectory),
+    "commit",
+    "--quiet",
+    "--no-verify",
+    "-m",
+    commitMessage,
+    ...(pathspec.length > 0 ? ["--", ...pathspec] : []),
+  ]);
+}
+
+function hasStagedChanges(specDirectory: string): boolean {
+  try {
+    git(specDirectory, ["diff", "--cached", "--quiet"]);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+export function specDirectoryPath(checkoutDirectory: string, specDirectoryName: string): string {
+  return join(checkoutDirectory, "specs", specDirectoryName);
+}
+
+export function summaryFileRelativePath(specDirectoryName: string): string {
+  return join("specs", `${specDirectoryName}.md`);
+}
+
+function excludeWorkingSpecsFromProject(checkoutDirectory: string, specDirectoryName: string): void {
+  const commonGitDirectory = git(checkoutDirectory, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  const excludeFilePath = join(commonGitDirectory, "info", "exclude");
+  const excludeLine = `/specs/${specDirectoryName}/`;
+  const existingExcludes = existsSync(excludeFilePath) ? readFileSync(excludeFilePath, "utf8") : "";
+  if (existingExcludes.split("\n").includes(excludeLine)) return;
+  mkdirSync(dirname(excludeFilePath), { recursive: true });
+  const separator = existingExcludes === "" || existingExcludes.endsWith("\n") ? "" : "\n";
+  appendFileSync(excludeFilePath, `${separator}${excludeLine}\n`);
+}
+
+// Creates (or adopts an existing) working spec folder as its own git repository and keeps
+// the project repository from ever tracking it. Adopting commits whatever is already there
+// — a pre-baked eval spec or a folder migrated from a pre-0017 worktree — as the baseline.
+export function ensureSpecRepository(checkoutDirectory: string, specDirectory: string): void {
+  mkdirSync(specDirectory, { recursive: true });
+  excludeWorkingSpecsFromProject(checkoutDirectory, basename(specDirectory));
+  if (existsSync(join(specDirectory, ".git"))) return;
+  git(specDirectory, ["init", "--quiet"]);
+  writeFileSync(join(specDirectory, ".gitignore"), "audit.log\n");
+  git(specDirectory, ["add", "-A"]);
+  git(specDirectory, [
+    ...identityArguments(specDirectory),
+    "commit",
+    "--quiet",
+    "--no-verify",
+    "--allow-empty",
+    "-m",
+    "devpipe: start working spec repository",
+  ]);
+}
+
+export function writeSpecFile(specDirectory: string, fileName: string, fileContent: string): void {
+  writeFileSync(join(specDirectory, fileName), fileContent);
+  commitSpecFile(specDirectory, join(specDirectory, fileName), `devpipe: write ${fileName}`);
+}
+
+// Commits only the named file: `git commit -- <path>` takes that path's working-tree
+// content and leaves every other change — a human editing another spec mid-stage —
+// uncommitted, so it is still detected as a human edit before the next stage.
+export function commitSpecFile(specDirectory: string, absoluteFilePath: string, commitMessage: string): void {
+  const specRelativePath = relative(canonicalPath(specDirectory), canonicalPath(absoluteFilePath));
+  try {
+    git(specDirectory, ["add", "--", specRelativePath]);
+    if (!hasStagedChanges(specDirectory)) return;
+    commitInSpecRepository(specDirectory, commitMessage, [specRelativePath]);
+  } catch {}
+}
+
+// Agents report resolved paths (/private/var/… on macOS) while devpipe may hold the
+// symlinked spelling (/var/…); comparing unresolved strings misroutes the write.
+export function canonicalPath(filePath: string): string {
+  try {
+    return realpathSync(filePath);
+  } catch {
+    return filePath;
+  }
+}
+
+export function commitAllSpecChanges(specDirectory: string, commitMessage: string): void {
+  try {
+    git(specDirectory, ["add", "-A"]);
+    if (hasStagedChanges(specDirectory)) commitInSpecRepository(specDirectory, commitMessage);
+  } catch {}
+}
+
+export function isInsideDirectory(absoluteFilePath: string, directory: string): boolean {
+  const relativePath = relative(canonicalPath(directory), canonicalPath(absoluteFilePath));
+  return relativePath !== "" && !relativePath.startsWith("..") && !relativePath.startsWith("/");
+}
+
+// Every agent and devpipe write is committed the moment it happens, so uncommitted
+// changes at a stage boundary can only be the human's.
+export function collectHumanSpecEdits(specDirectory: string): HumanSpecEdits | undefined {
+  if (!existsSync(join(specDirectory, ".git"))) return undefined;
+  git(specDirectory, ["add", "-A"]);
+  if (!hasStagedChanges(specDirectory)) return undefined;
+  const changedFiles = git(specDirectory, ["diff", "--cached", "--name-only"]).split("\n").filter(Boolean);
+  const diff = git(specDirectory, ["diff", "--cached"]);
+  commitInSpecRepository(specDirectory, `human: edit ${changedFiles.join(", ")}`);
+  return { changedFiles, diff };
+}
+
+export function humanEditNotice(humanSpecEdits: HumanSpecEdits, specDirectory: string): string {
+  const fileList = humanSpecEdits.changedFiles.map((fileName) => `${specDirectory}/${fileName}`).join(", ");
+  const diffSection =
+    humanSpecEdits.diff.length <= humanEditDiffCharacterCap
+      ? `\n\nThe edits:\n${humanSpecEdits.diff}`
+      : " The diff is too long to include; re-read the files.";
+  return (
+    `The human edited these spec files since the last stage: ${fileList}. Their edits are ` +
+    `authoritative — re-read those files before acting and follow them where they differ ` +
+    `from anything you expected.${diffSection}\n\n`
+  );
+}
+
+// Pre-0017 runs kept the spec folder inside the worktree, tracked on the run branch.
+// Moving it out is one commit on top of the branch — history is never rewritten.
+export function migrateWorktreeSpecDirectory(
+  worktreeDirectory: string,
+  checkoutSpecDirectory: string,
+): boolean {
+  const specDirectoryName = basename(checkoutSpecDirectory);
+  const worktreeSpecDirectory = join(worktreeDirectory, "specs", specDirectoryName);
+  if (existsSync(checkoutSpecDirectory) || !existsSync(worktreeSpecDirectory)) return false;
+  mkdirSync(dirname(checkoutSpecDirectory), { recursive: true });
+  cpSync(worktreeSpecDirectory, checkoutSpecDirectory, { recursive: true });
+  const specRelativePath = join("specs", specDirectoryName);
+  git(worktreeDirectory, ["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", specRelativePath]);
+  rmSync(worktreeSpecDirectory, { recursive: true, force: true });
+  if (hasStagedChanges(worktreeDirectory)) {
+    git(worktreeDirectory, [
+      ...identityArguments(worktreeDirectory),
+      "commit",
+      "--quiet",
+      "--no-verify",
+      "-m",
+      "devpipe: move working specs out of the branch (specs/0017)",
+    ]);
+  }
+  return true;
+}

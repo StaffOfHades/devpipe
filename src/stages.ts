@@ -1,4 +1,5 @@
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
+import { basename } from "node:path";
 import { loadPromptFile } from "./prompts.js";
 
 export interface PipelineStageDefinition {
@@ -139,18 +140,23 @@ export const pipelineStages: PipelineStageDefinition[] = [
   },
   {
     stageName: "merge-request",
-    allowedTools: ["Read", "Bash", "Write"],
+    allowedTools: ["Read", "Write"],
+    // Pushing and opening the MR are deterministic code after this stage (src/publish.ts).
+    disallowedTools: ["Edit", "Bash", "WebSearch"],
     systemPrompt: loadPromptFile("merge-request.md"),
     buildPrompt: (specDirectory) =>
       `Read ${specDirectory}/requirements.md, solution.md, implementation-notes.md, and ` +
-      `review.md — and issue.md if it exists. Write the merge request description to ` +
-      `${specDirectory}/merge-request.md, then ` +
-      `push the current branch and open the merge/pull request with that description using ` +
-      `the forge CLI. If there is no usable remote or forge CLI, still write merge-request.md ` +
-      `and report that the push was skipped. If ${specDirectory}/issue.md exists, also write ` +
+      `review.md — and issue.md if it exists. Write two files. First, the feature summary at ` +
+      `specs/${basename(specDirectory)}.md inside your current working directory (the repository): ` +
+      `it is committed and merged with the code, the lasting record of this change once the ` +
+      `working spec documents are gone. Under 60 lines, following the spec-authoring skill: ` +
+      `goal, the decisions that shaped the change as DECIDED: lines, the chosen solution and ` +
+      `why, deferred items and follow-ups, how it was verified. Second, the merge request ` +
+      `description at ${specDirectory}/merge-request.md, whose first line is '# <MR title>'. ` +
+      `If ${specDirectory}/issue.md exists, also write ` +
       `${specDirectory}/ticket-note.md: a 3-6 sentence update for the ticket's watchers — ` +
       `what was built and any issues surfaced in review.md; no pipeline internals. Do not ` +
-      `post it anywhere.`,
+      `post anything anywhere.`,
     outputArtifact: "merge-request.md",
   },
   {
