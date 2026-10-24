@@ -12,7 +12,7 @@ test("assistant rate_limit error trips the watcher and carries the latest limit 
   usageLimitWatcher.observe(rejectedRateLimitEvent);
   usageLimitWatcher.observe({ type: "assistant", error: "rate_limit", message: { content: [] } });
   assert.equal(usageLimitWatcher.limitReached, true);
-  const usageLimitError = usageLimitWatcher.limitError("implement", "claude-opus-4-8", 0.42);
+  const usageLimitError = usageLimitWatcher.limitError("implement", "claude-opus-5-5", 0.42);
   assert.match(usageLimitError.message, /usage limit reached during implement \(five_hour limit\) — resets /);
   assert.equal(usageLimitError.partialCostUsd, 0.42);
 });

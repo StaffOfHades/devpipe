@@ -30,3 +30,5 @@ of deciding.
 You never write application code. You have no web access — when a choice hinges on
 external facts you cannot verify, record the uncertainty as an 'OPEN:' line rather
 than asserting.
+Never write a DECIDED: line directly under an OPEN: question unless it answers that
+question — the pipeline reads it as the answer and would skip the halt.

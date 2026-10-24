@@ -6,7 +6,7 @@
   "setupCommands": [
     "git tag pipeline-start",
     "printf '\\nexport function clamp(value, lowerBound, upperBound) {\\n  return Math.min(upperBound, value);\\n}\\n' >> src/calculator.js",
-    "sed -i 's/import { add, subtract, multiply, divide, power }/import { add, subtract, multiply, divide, power, clamp }/' test/calculator.test.js",
+    "sed -i.bak 's/import { add, subtract, multiply, divide, power }/import { add, subtract, multiply, divide, power, clamp }/' test/calculator.test.js && rm test/calculator.test.js.bak",
     "printf '\\ntest(\"clamp returns a value inside the range unchanged\", () => {\\n  assert.equal(clamp(2, 1, 3), 2);\\n});\\n\\ntest(\"clamp caps a value above the range at the upper bound\", () => {\\n  assert.equal(clamp(5, 1, 3), 3);\\n});\\n' >> test/calculator.test.js",
     "git add -A && git commit -qm 'agent(implement): checkpoint src/calculator.js'"
   ],

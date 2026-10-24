@@ -15,39 +15,39 @@ test("unparseable router output falls back to standard, not trivial", () => {
 });
 
 test("one rung above the starting model escalates automatically", () => {
-  assert.deepEqual(resolveEscalationStep("claude-haiku-4-5-20251001", "claude-haiku-4-5-20251001"), {
+  assert.deepEqual(resolveEscalationStep("claude-haiku-5-5", "claude-haiku-5-5"), {
     decision: "escalate",
-    nextModelIdentifier: "claude-sonnet-4-6",
+    nextModelIdentifier: "claude-sonnet-5-5",
   });
-  assert.deepEqual(resolveEscalationStep("claude-sonnet-4-6", "claude-sonnet-4-6"), {
+  assert.deepEqual(resolveEscalationStep("claude-sonnet-5-5", "claude-sonnet-5-5"), {
     decision: "escalate",
-    nextModelIdentifier: "claude-opus-4-8",
+    nextModelIdentifier: "claude-opus-5-5",
   });
 });
 
 test("a second rung above the starting model requires permission", () => {
-  assert.deepEqual(resolveEscalationStep("claude-sonnet-4-6", "claude-haiku-4-5-20251001"), {
+  assert.deepEqual(resolveEscalationStep("claude-sonnet-5-5", "claude-haiku-5-5"), {
     decision: "approval-required",
-    nextModelIdentifier: "claude-opus-4-8",
+    nextModelIdentifier: "claude-opus-5-5",
   });
 });
 
 test("fable requires permission even as the first rung above the start", () => {
-  assert.deepEqual(resolveEscalationStep("claude-opus-4-8", "claude-opus-4-8"), {
+  assert.deepEqual(resolveEscalationStep("claude-opus-5-5", "claude-opus-5-5"), {
     decision: "approval-required",
-    nextModelIdentifier: "claude-fable-5",
+    nextModelIdentifier: "claude-fable-5-1",
   });
 });
 
 test("the ladder top and off-ladder current models cannot escalate", () => {
-  assert.deepEqual(resolveEscalationStep("claude-fable-5", "claude-opus-4-8"), { decision: "at-top" });
+  assert.deepEqual(resolveEscalationStep("claude-fable-5-1", "claude-opus-5-5"), { decision: "at-top" });
   assert.deepEqual(resolveEscalationStep("some-custom-model", "some-custom-model"), { decision: "at-top" });
 });
 
 test("an off-ladder starting model gets no automatic rungs", () => {
-  assert.deepEqual(resolveEscalationStep("claude-sonnet-4-6", "some-custom-model"), {
+  assert.deepEqual(resolveEscalationStep("claude-sonnet-5-5", "some-custom-model"), {
     decision: "approval-required",
-    nextModelIdentifier: "claude-opus-4-8",
+    nextModelIdentifier: "claude-opus-5-5",
   });
 });
 
@@ -64,7 +64,7 @@ test("fable is escalation-only: no stage tier routes to it by default", () => {
   ];
   for (const stageName of stageNames) {
     for (const tier of ["trivial", "standard", "deep"]) {
-      assert.notEqual(modelForStageAtTier(stageName, tier), "claude-fable-5");
+      assert.notEqual(modelForStageAtTier(stageName, tier), "claude-fable-5-1");
     }
   }
 });

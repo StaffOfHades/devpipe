@@ -1,4 +1,4 @@
-import { query } from "@anthropic-ai/claude-agent-sdk";
+import { query, type EffortLevel } from "@anthropic-ai/claude-agent-sdk";
 import { loadPromptFile } from "./prompts.js";
 import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
 
@@ -9,56 +9,61 @@ export const complexityTiers: ComplexityTier[] = ["trivial", "standard", "deep"]
 // Fable is the top rung reachable only by human-approved escalation — it must
 // never appear in stageModelTable, so no tier routes to it by default.
 const modelEscalationLadder = [
-  "claude-haiku-4-5-20251001",
-  "claude-sonnet-4-6",
-  "claude-opus-4-8",
-  "claude-fable-5",
+  "claude-haiku-5-5",
+  "claude-sonnet-5-5",
+  "claude-opus-5-5",
+  "claude-fable-5-1",
 ];
 
-const fableModelIdentifier = "claude-fable-5";
+const fableModelIdentifier = "claude-fable-5-1";
 
-export const routerModelIdentifier = "claude-haiku-4-5-20251001";
+export const routerModelIdentifier = "claude-haiku-5-5";
+
+// Opus 5.5 and Haiku 5.5 default to medium effort where the 4.x models the stage
+// prompts were tuned on ran at high; pinning it keeps a model swap from silently
+// reasoning less. The router keeps the model default — a one-line rating.
+export const stageEffortLevel: EffortLevel = "high";
 
 const stageModelTable: Record<string, Record<ComplexityTier, string>> = {
   plan: {
-    trivial: "claude-sonnet-4-6",
-    standard: "claude-sonnet-4-6",
-    deep: "claude-opus-4-8",
+    trivial: "claude-sonnet-5-5",
+    standard: "claude-sonnet-5-5",
+    deep: "claude-opus-5-5",
   },
   research: {
-    trivial: "claude-sonnet-4-6",
-    standard: "claude-sonnet-4-6",
-    deep: "claude-sonnet-4-6",
+    trivial: "claude-sonnet-5-5",
+    standard: "claude-sonnet-5-5",
+    deep: "claude-sonnet-5-5",
   },
   "web-research": {
-    trivial: "claude-sonnet-4-6",
-    standard: "claude-sonnet-4-6",
-    deep: "claude-sonnet-4-6",
+    trivial: "claude-sonnet-5-5",
+    standard: "claude-sonnet-5-5",
+    deep: "claude-sonnet-5-5",
   },
   solution: {
-    trivial: "claude-sonnet-4-6",
-    standard: "claude-sonnet-4-6",
-    deep: "claude-opus-4-8",
+    trivial: "claude-sonnet-5-5",
+    standard: "claude-sonnet-5-5",
+    deep: "claude-opus-5-5",
   },
   implement: {
-    trivial: "claude-sonnet-4-6",
-    standard: "claude-opus-4-8",
-    deep: "claude-opus-4-8",
+    trivial: "claude-sonnet-5-5",
+    standard: "claude-opus-5-5",
+    deep: "claude-opus-5-5",
   },
   review: {
-    trivial: "claude-sonnet-4-6",
-    standard: "claude-opus-4-8",
-    deep: "claude-opus-4-8",
+    trivial: "claude-sonnet-5-5",
+    standard: "claude-opus-5-5",
+    deep: "claude-opus-5-5",
   },
   "merge-request": {
-    trivial: "claude-haiku-4-5-20251001",
-    standard: "claude-haiku-4-5-20251001",
-    deep: "claude-haiku-4-5-20251001",
+    trivial: "claude-haiku-5-5",
+    standard: "claude-haiku-5-5",
+    deep: "claude-haiku-5-5",
   },
   tickets: {
-    trivial: "claude-sonnet-4-6",
-    standard: "claude-sonnet-4-6",
-    deep: "claude-opus-4-8",
+    trivial: "claude-sonnet-5-5",
+    standard: "claude-sonnet-5-5",
+    deep: "claude-opus-5-5",
   },
 };
 
