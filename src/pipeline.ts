@@ -1,7 +1,7 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { execFileSync, execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pipelineStages, type PipelineStageDefinition } from "./stages.js";
 import { buildStageHooks } from "./hooks.js";
@@ -16,6 +16,15 @@ import {
   type ComplexityTier,
 } from "./router.js";
 import { runInteractiveStage } from "./interactive.js";
+import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
+import {
+  collectHumanSpecEdits,
+  ensureSpecRepository,
+  humanEditNotice,
+  migrateWorktreeSpecDirectory,
+  specDirectoryPath,
+  writeSpecFile,
+} from "./specRepository.js";
 import { appendRunLogEntry } from "./runLog.js";
 import { publishMergeRequestTicketNote, readTrackerConfig } from "./tracker.js";
 import {
@@ -199,6 +208,8 @@ export async function runStage(
         cwd: workingDirectory,
         model: modelIdentifier,
         effort: stageEffortLevel,
+        // Working specs live in the checkout, outside the run worktree (specs/0017).
+        additionalDirectories: [specDirectory],
         systemPrompt: stageDefinition.systemPrompt,
         allowedTools: stageDefinition.allowedTools,
         disallowedTools: stageDefinition.disallowedTools,
@@ -208,7 +219,7 @@ export async function runStage(
         hooks: buildStageHooks(
           stageDefinition.stageName,
           workingDirectory,
-          join(specDirectory, "audit.log"),
+          specDirectory,
           gitCheckpointEnabled,
         ),
       },
@@ -240,6 +251,26 @@ function stageRunsInteractively(stageDefinition: PipelineStageDefinition, intera
   return interactiveEnabled && stageDefinition.interactive === true && process.stdin.isTTY === true;
 }
 
+// Runs after the merge-request stage has written the summary (committed by the checkpoint
+// hook) and merge-request.md: push and MR creation are deterministic, never agent actions.
+function publishAfterMergeRequest(specDirectory: string, executionDirectory: string): void {
+  const currentBranchName = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: executionDirectory })
+    .toString()
+    .trim();
+  const publishOutcome =
+    currentBranchName === "HEAD"
+      ? ({ published: false, skipReason: "detached HEAD — no branch to publish" } as const)
+      : publishMergeRequest(executionDirectory, currentBranchName, join(specDirectory, "merge-request.md"));
+  console.log(
+    !publishOutcome.published
+      ? `publish: push skipped — ${publishOutcome.skipReason}`
+      : publishOutcome.mergeRequestUrl
+        ? `publish: pushed ${publishOutcome.branchName}; MR ${publishOutcome.mergeRequestUrl}`
+        : `publish: pushed ${publishOutcome.branchName}; MR not opened — ${publishOutcome.mergeRequestSkipReason}`,
+  );
+  writeSpecFile(specDirectory, "publish.md", publishOutcomeMarkdown(publishOutcome));
+}
+
 async function runAgentNode(
   nodeName: PipelineNodeName,
   modelIdentifier: string,
@@ -251,9 +282,12 @@ async function runAgentNode(
 ): Promise<void> {
   const stageDefinition = stageDefinitionByName(nodeName);
   console.log(`\n=== stage: ${stageDefinition.stageName} (${modelIdentifier}${interactive ? ", interactive" : ""}) ===`);
+  const humanSpecEdits = collectHumanSpecEdits(specDirectory);
+  if (humanSpecEdits) console.log(`human edits: ${humanSpecEdits.changedFiles.join(", ")}`);
+  const promptWithHumanEdits = humanSpecEdits ? humanEditNotice(humanSpecEdits, specDirectory) + stagePrompt : stagePrompt;
   const stageResult = interactive
-    ? await runInteractiveStage(stageDefinition, modelIdentifier, stagePrompt, specDirectory, workingDirectory)
-    : await runStage(stageDefinition, modelIdentifier, stagePrompt, specDirectory, workingDirectory);
+    ? await runInteractiveStage(stageDefinition, modelIdentifier, promptWithHumanEdits, specDirectory, workingDirectory)
+    : await runStage(stageDefinition, modelIdentifier, promptWithHumanEdits, specDirectory, workingDirectory);
   stageResults.push(stageResult);
   console.log(
     `=== done: ${stageResult.stageName} | $${stageResult.costUsd.toFixed(4)} | ` +
@@ -346,15 +380,23 @@ export async function runPipeline(
     if (runWorktree.worktreeAdded) runWorktreeSetupCommands(runWorktree.worktreePath);
   }
 
-  const specDirectory = join(executionDirectory, "specs", specDirectoryName);
+  // Working specs live in the checkout, excluded from the project and versioned in their
+  // own repository, so they never reach the branch and outlive the worktree (specs/0017).
+  const specDirectory = specDirectoryPath(workingDirectory, specDirectoryName);
+  if (resumeSpecDirectoryName && executionDirectory !== workingDirectory) {
+    if (migrateWorktreeSpecDirectory(executionDirectory, specDirectory)) {
+      console.log(`specs: moved ${specDirectoryName} out of the run branch into ${specDirectory}`);
+    }
+  }
   if (resumeSpecDirectoryName) {
     if (!existsSync(specDirectory)) throw new Error(`spec directory not found: ${specDirectory}`);
     if (resumeRetryContextFileName && !existsSync(join(specDirectory, resumeRetryContextFileName))) {
       throw new Error(`--retry-context file not found in the spec directory: ${resumeRetryContextFileName}`);
     }
-  } else {
-    mkdirSync(specDirectory, { recursive: true });
-    if (issueMarkdown) writeFileSync(join(specDirectory, "issue.md"), issueMarkdown);
+  }
+  ensureSpecRepository(workingDirectory, specDirectory);
+  if (!resumeSpecDirectoryName) {
+    if (issueMarkdown) writeSpecFile(specDirectory, "issue.md", issueMarkdown);
     execFileSync("git", ["tag", "-f", "pipeline-start"], { cwd: executionDirectory });
   }
 
@@ -441,7 +483,7 @@ export async function runPipeline(
     if (currentNode === "solution" && complexityTier === "trivial") {
       const solutionFilePath = join(specDirectory, "solution.md");
       if (!existsSync(solutionFilePath)) {
-        writeFileSync(solutionFilePath, "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n");
+        writeSpecFile(specDirectory, "solution.md", "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n");
       }
       console.log("\n=== stage: solution (skipped: trivial tier — status-quo auto-selected) ===");
       currentNode = "implement";
@@ -460,8 +502,9 @@ export async function runPipeline(
         // the file otherwise still holds the previous report — the one the last
         // implement run already addressed — and a --retry-context resume would
         // feed the model stale failures.
-        writeFileSync(
-          join(specDirectory, "validation.md"),
+        writeSpecFile(
+          specDirectory,
+          "validation.md",
           `# Validation failures (final attempt)\n\n${validationOutcome.failureReport}\n`,
         );
         pipelineOutcome = haltPipeline(
@@ -475,8 +518,9 @@ export async function runPipeline(
         return stageResults;
       }
       validationRetryCount += 1;
-      writeFileSync(
-        join(specDirectory, "validation.md"),
+      writeSpecFile(
+        specDirectory,
+        "validation.md",
         `# Validation failures (attempt ${validationRetryCount})\n\n${validationOutcome.failureReport}\n`,
       );
       retryContextFileName = "validation.md";
@@ -620,6 +664,7 @@ export async function runPipeline(
         return stageResults;
       }
     } else if (currentNode === "merge-request") {
+      publishAfterMergeRequest(specDirectory, executionDirectory);
       if (issueReference) {
         publishOrDeferTicketNote(
           issueReference,
@@ -734,7 +779,7 @@ export async function resolveComplexityTier(
     return recordedTier;
   }
   const classification = await classifyTaskComplexity(taskDescription, workingDirectory);
-  writeFileSync(complexityFilePath, `COMPLEXITY: ${classification.complexityTier}\n`);
+  writeSpecFile(specDirectory, "complexity.md", `COMPLEXITY: ${classification.complexityTier}\n`);
   stageResults.push({
     stageName: "route",
     modelIdentifier: routerModelIdentifier,
@@ -801,5 +846,6 @@ async function runManualStageSequence(
       }
     }
   }
+  if (onlyStages.includes("merge-request")) publishAfterMergeRequest(specDirectory, workingDirectory);
   return "completed (manual stages)";
 }

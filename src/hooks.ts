@@ -1,14 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { isAbsolute, relative } from "node:path";
+import { basename, isAbsolute, join, relative } from "node:path";
 import type { HookCallbackMatcher } from "@anthropic-ai/claude-agent-sdk";
+import { canonicalPath, commitAllSpecChanges, commitSpecFile, isInsideDirectory } from "./specRepository.js";
 
 function currentTimestamp(): string {
   return new Date().toISOString();
 }
 
 function repoRelativePath(filePath: string, workingDirectory: string): string {
-  return isAbsolute(filePath) ? relative(workingDirectory, filePath) : filePath;
+  return isAbsolute(filePath) ? relative(canonicalPath(workingDirectory), canonicalPath(filePath)) : filePath;
 }
 
 export function createAuditLogHook(auditLogPath: string, workingDirectory: string) {
@@ -22,9 +23,24 @@ export function createAuditLogHook(auditLogPath: string, workingDirectory: strin
   };
 }
 
-export function createGitCheckpointHook(stageName: string, workingDirectory: string) {
+// Each write is committed to the repository that owns it: working spec files to the spec
+// folder's own repository (specs/0017), everything else to the run's working tree.
+export function createGitCheckpointHook(stageName: string, workingDirectory: string, specDirectory: string) {
   return async (hookInput: unknown) => {
     const toolInput = (hookInput as { tool_input?: { file_path?: string } }).tool_input;
+    const absoluteFilePath = toolInput?.file_path
+      ? isAbsolute(toolInput.file_path)
+        ? toolInput.file_path
+        : join(workingDirectory, toolInput.file_path)
+      : undefined;
+    if (absoluteFilePath && isInsideDirectory(absoluteFilePath, specDirectory)) {
+      commitSpecFile(
+        specDirectory,
+        absoluteFilePath,
+        `agent(${stageName}): checkpoint ${relative(canonicalPath(specDirectory), canonicalPath(absoluteFilePath))}`,
+      );
+      return {};
+    }
     const modifiedFilePath = toolInput?.file_path
       ? repoRelativePath(toolInput.file_path, workingDirectory)
       : "files";
@@ -45,20 +61,37 @@ export function createGitCheckpointHook(stageName: string, workingDirectory: str
   };
 }
 
+// Agents sometimes write spec files through Bash (heredocs, sed), which the Edit|Write
+// checkpoint never sees; uncommitted, those writes would read as human edits. Only a
+// command naming this run's spec folder commits, so an unrelated Bash call cannot sweep
+// a human edit made at the same moment into an agent checkpoint.
+export function createBashSpecCheckpointHook(stageName: string, specDirectory: string) {
+  return async (hookInput: unknown) => {
+    const bashCommand = (hookInput as { tool_input?: { command?: string } }).tool_input?.command ?? "";
+    if (bashCommand.includes(basename(specDirectory))) {
+      commitAllSpecChanges(specDirectory, `agent(${stageName}): checkpoint spec files written via Bash`);
+    }
+    return {};
+  };
+}
+
 export function buildStageHooks(
   stageName: string,
   workingDirectory: string,
-  auditLogPath: string,
+  specDirectory: string,
   gitCheckpointEnabled = true,
 ): Record<string, HookCallbackMatcher[]> {
-  const postToolUseHooks = [createAuditLogHook(auditLogPath, workingDirectory)];
-  if (gitCheckpointEnabled) postToolUseHooks.push(createGitCheckpointHook(stageName, workingDirectory));
+  const postToolUseHooks = [createAuditLogHook(join(specDirectory, "audit.log"), workingDirectory)];
+  if (gitCheckpointEnabled) postToolUseHooks.push(createGitCheckpointHook(stageName, workingDirectory, specDirectory));
   return {
     PostToolUse: [
       {
         matcher: "Edit|Write",
         hooks: postToolUseHooks,
       },
+      ...(gitCheckpointEnabled
+        ? [{ matcher: "Bash", hooks: [createBashSpecCheckpointHook(stageName, specDirectory)] }]
+        : []),
     ],
   };
 }

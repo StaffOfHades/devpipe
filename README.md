@@ -10,8 +10,11 @@ decision.
 Two ideas drive the design:
 
 - **Specs are the memory.** Stages never share transcripts. They communicate
-  only through markdown artifacts in `specs/NNNN-slug/`. Anything decided is
-  written to a file; anything in a file is never re-derived in context.
+  only through markdown artifacts in `specs/NNNN-slug/` — working documents
+  that stay in your checkout, outside the project's history, in their own git
+  repository. What ships with the code is one summary, `specs/NNNN-slug.md`.
+  Anything decided is written to a file; anything in a file is never
+  re-derived in context.
 - **Deterministic orchestration.** Sequencing, gates, retries, model
   escalation, and every tracker/forge write are code. Agentic freedom exists
   only inside a stage.
@@ -25,8 +28,10 @@ Two ideas drive the design:
    tier picks each stage's model from the table in `src/router.ts` and is
    recorded as `complexity.md` — edit that file before a resume to override.
 2. **Isolate** — the run gets branch `devpipe/NNNN-slug` and a git worktree
-   under `~/.devpipe/worktrees/`. Every stage, hook, and artifact operates
-   there; your checkout is never touched. `--no-worktree` opts out.
+   under `~/.devpipe/worktrees/`. Every stage, hook, and code change operates
+   there; in your checkout devpipe only writes the run's working spec folder
+   (`specs/NNNN-slug/`, excluded via `.git/info/exclude`, never tracked), so
+   you can read and edit specs at any halt. `--no-worktree` opts out.
 3. **Plan** — writes `requirements.md`. Interactive in a TTY: the agent
    drafts, you adjust in conversation, type `approve` to end the stage.
    Unresolved `OPEN:` lines halt the run for you to answer in the file.
@@ -54,10 +59,13 @@ Two ideas drive the design:
    in `VERDICT: APPROVE` or `VERDICT: REQUEST_CHANGES`; code parses the
    verdict. REQUEST_CHANGES feeds back to implement (also escalating),
    capped at 2 iterations.
-9. **Merge request** — Haiku writes `merge-request.md` from the spec docs
-   (never the diff — that is why Haiku suffices), pushes the branch, opens
-   the MR via the forge CLI. On `--issue` runs it also writes
-   `ticket-note.md`, a watcher-facing summary for the source ticket.
+9. **Merge request** — Haiku (Read/Write only) writes the feature summary
+   `specs/NNNN-slug.md` into the branch and `merge-request.md` from the spec
+   docs (never the diff — that is why Haiku suffices), distilling their
+   decisions as design notes rather than linking them. Deterministic code then
+   pushes the branch (never forced) and opens or updates the MR via the forge
+   CLI, recording the outcome in `publish.md`. On `--issue` runs the stage also
+   writes `ticket-note.md`, a watcher-facing summary for the source ticket.
 10. **Ticket note** — deterministic code posts `ticket-note.md` + the MR
     link to the ticket, or (the unconfigured default) prints the one-shot
     `devpipe ticket-note` command for you to run after reading the note.
@@ -68,9 +76,12 @@ to implement include `--retry-context validation.md|review.md` so the
 resumed implement sees the failure report instead of retrying blind — on
 any model you choose, or skip the model entirely by fixing the worktree
 yourself and resuming `--from validate`. Every Edit/Write during
-a run is git-committed by a hook (`agent(<stage>): checkpoint <file>`), so
-the run branch is a step-by-step audit trail alongside
-`specs/NNNN-slug/audit.log`.
+a run is git-committed by a hook (`agent(<stage>): checkpoint <file>`) to the
+repository that owns the file — code to the run branch, specs to the spec
+folder's own repository — so both are step-by-step audit trails alongside
+`specs/NNNN-slug/audit.log`. Spec edits you make by hand at a halt are
+committed as `human: edit <files>` when the run resumes, and the next stage is
+told which files changed and shown the diff.
 
 ## Source walkthrough
 
@@ -82,7 +93,9 @@ the run branch is a step-by-step audit trail alongside
 | `src/router.ts` | Complexity classification (Haiku, `COMPLEXITY:` line parse), the (stage × tier) → model table, the escalation ladder |
 | `src/interactive.ts` | Conversational stage session over a streaming-input `query()`: readline loop, your replies become agent turns, `approve` ends the stage; requires a TTY, falls back to headless |
 | `src/worktree.ts` | Run isolation: branch + worktree creation/reuse under `~/.devpipe/worktrees/<repo>-<hash>/`, `.devpipe.json` `setupCommands` on creation, reviews root under `~/.devpipe/reviews/` |
-| `src/hooks.ts` | PostToolUse hooks on Edit\|Write: audit-log line + git checkpoint commit; checkpointing is disabled for read-mostly entries (standalone review, tickets) |
+| `src/hooks.ts` | PostToolUse hooks on Edit\|Write: audit-log line + git checkpoint commit to the repository owning the file (spec folder or run branch); checkpointing is disabled for read-mostly entries (standalone review, tickets) |
+| `src/specRepository.ts` | Working spec folders (specs/0017): exclude line, per-folder git repo, commit-on-write for code-written specs, human-edit detection + prompt notice, pre-0017 migration out of the worktree |
+| `src/publish.ts` | After the merge-request stage: plain push of the run branch, then create-or-update the MR (gh / glab / Bitbucket REST); writes `publish.md` |
 | `src/prompts.ts` | Loads `prompts/<name>.md` relative to the devpipe install, so prompts resolve from any target repo |
 | `src/forge.ts` | Where *code* lives: forge detection (`.devpipe.json` `"forge"` key, else origin remote host) and the deterministic issue-fetch ladder (gh / glab / Bitbucket REST) |
 | `src/tracker.ts` | Where *tickets* live, split from the forge: `.devpipe.json` `"tracker"` key defaulting to the forge's native issues; fetch/create/comment/transition/link across GitHub/GitLab/Bitbucket/Jira; `publishMergeRequestTicketNote` posts the note + MR link and applies the configured Jira transition |

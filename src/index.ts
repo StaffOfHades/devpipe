@@ -79,8 +79,9 @@ async function main(): Promise<void> {
       "specs",
       specDirectoryName,
     );
+    // Pre-0017 runs kept their specs in the worktree; newer runs keep them in the checkout.
     const checkoutSpecDirectory = join(process.cwd(), "specs", specDirectoryName);
-    const specDirectory = existsSync(worktreeSpecDirectory) ? worktreeSpecDirectory : checkoutSpecDirectory;
+    const specDirectory = existsSync(checkoutSpecDirectory) ? checkoutSpecDirectory : worktreeSpecDirectory;
     publishMergeRequestTicketNote(process.cwd(), ticketReference, specDirectory, runBranchName(specDirectoryName));
     return;
   }
