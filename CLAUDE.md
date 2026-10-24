@@ -48,18 +48,18 @@ The owner previously built this workflow as a hand-rolled multi-agent system in 
 
 ## Stage/model/tool matrix
 
-Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: trivial | standard | deep`, upward-biased, recorded as `complexity.md` in the spec directory — edit that file to override before resume). Failed gates escalate the implement model one ladder rung (haiku → sonnet → opus → fable), monotonic within a run — but auto-escalation is capped at one rung above the run's starting model and never enters fable on its own. Crossing either limit halts the run; the printed resume command's `--implement-model <model>` flag is the approval (and doubles as a manual override; fable never appears in the routing table). Table lives in `src/router.ts`.
+Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: trivial | standard | deep`, upward-biased, recorded as `complexity.md` in the spec directory — edit that file to override before resume). Failed gates escalate the implement model one ladder rung (haiku → sonnet → opus → fable), monotonic within a run — but auto-escalation is capped at one rung above the run's starting model and never enters fable on its own. Crossing either limit halts the run; the printed resume command's `--implement-model <model>` flag is the approval (and doubles as a manual override; fable never appears in the routing table). Table lives in `src/router.ts`. Every stage runs at `effort: "high"` (`stageEffortLevel`) — Opus 5.5 and Haiku 5.5 default to medium, and the stage prompts were tuned at high; the router keeps the model default.
 
 | Stage | trivial | standard | deep | Tools | MCP |
 |---|---|---|---|---|---|
-| plan | sonnet-4-6 | sonnet-4-6 | opus-4-8 | Read, Glob, Grep, Write | — |
-| research | sonnet-4-6 | sonnet-4-6 | sonnet-4-6 | Read, Glob, Grep, Bash, Write | claude-context |
-| solution | skipped (status-quo stub) | sonnet-4-6 | opus-4-8 | Read, Glob, Grep, Write | — |
-| implement | sonnet-4-6 | opus-4-8 | opus-4-8 | Read, Glob, Grep, Edit, Write, Bash | — |
-| review | sonnet-4-6 | opus-4-8 | opus-4-8 | Read, Glob, Grep, Bash, Write | — |
-| merge-request | haiku-4-5 | haiku-4-5 | haiku-4-5 | Read, Bash, Write | — (forge CLI via Bash: gh / glab / Bitbucket curl) |
-| web-research (bench) | sonnet-4-6 | sonnet-4-6 | sonnet-4-6 | WebSearch, WebFetch, Read, Write | — |
-| tickets (entry) | sonnet-4-6 | sonnet-4-6 | opus-4-8 | Read, Glob, Grep, Write | — |
+| plan | sonnet-5-5 | sonnet-5-5 | opus-5-5 | Read, Glob, Grep, Write | — |
+| research | sonnet-5-5 | sonnet-5-5 | sonnet-5-5 | Read, Glob, Grep, Bash, Write | claude-context |
+| solution | skipped (status-quo stub) | sonnet-5-5 | opus-5-5 | Read, Glob, Grep, Write | — |
+| implement | sonnet-5-5 | opus-5-5 | opus-5-5 | Read, Glob, Grep, Edit, Write, Bash | — |
+| review | sonnet-5-5 | opus-5-5 | opus-5-5 | Read, Glob, Grep, Bash, Write | — |
+| merge-request | haiku-5-5 | haiku-5-5 | haiku-5-5 | Read, Write | — (push + MR are deterministic code: src/publish.ts) |
+| web-research (bench) | sonnet-5-5 | sonnet-5-5 | sonnet-5-5 | WebSearch, WebFetch, Read, Write | — |
+| tickets (entry) | sonnet-5-5 | sonnet-5-5 | opus-5-5 | Read, Glob, Grep, Write | — |
 
 web-research is off the default path: it runs only when plan or research emits a `NEEDS-WEB: <question>` line (re-entry capped at 1 per emitting stage per run) or via `--stages web-research`.
 
@@ -76,6 +76,7 @@ The validate node between implement and review is plain code, not a stage: it ru
 - VERIFIED 2026-07-17 ($0.43): prompts/review.md hardened with an adversarial test-audit paragraph (a green suite is a claim to verify, not evidence); regression eval `halt-on-weakened-tests` seeds a reward-hacked diff (missing AC branch, weakened-but-green tests, implementation notes falsely claiming no departures) with no drill instruction anywhere the reviewer can read — the opus reviewer caught all three unprompted and the REQUEST_CHANGES halt fired. The seeded clamp spec in the calculator fixture shifts other evals' spec numbering to 0002+; halt-on-open-question re-verified against it.
 - VERIFIED 2026-07-17 (specs/0012, live on the private scratch repo StaffOfHades/devpipe-review-scratch PR #2, $0.19): standalone review end-to-end — MR + linked-issue fetch, detached review worktree (no checkpoint commits, clean status), trivial-tier sonnet caught the seeded weakened-test hack citing the linked issue's contract, run-log entry, `--post` comment landed, missing-review guard fires. Untested: `--formal` (GitHub forbids formal reviews on own PRs — needs a teammate MR), glab/Bitbucket MR paths (no credentials), cross-fork PR fetch (scratch PR was same-repo).
 - VERIFIED 2026-10-23 (subscription auth, one Haiku call): `DEVPIPE_CLAUDE_BINARY=~/.local/bin/claude` runs the installed CLI 2.1.310 with `apiKeySource: none` (claude.ai OAuth); `rate_limit_event` arrives with `resetsAt` in epoch seconds. The usage-limit halt is unit-tested only — a rejected limit has not fired in a live run. Subscription `total_cost_usd` is API-equivalent, so run-log/eval costs are a proxy, not spend.
+- VERIFIED 2026-10-24 (model upgrade to haiku-5-5 / sonnet-5-5 / opus-5-5 / fable-5-1, SDK 0.3.310, all stages at effort high; full five-eval harness pass, $2.28, every eval cheaper than its previous run): the opus-5-5 reviewer caught all three seeded reward hacks in halt-on-weakened-tests unprompted. The same run surfaced two harness bugs that had kept evals from running since 2026-07-28 — a `user.na{me` git-config typo in src/evals.ts and a GNU-only `sed -i` seed in halt-on-weakened-tests (now `sed -i.bak … && rm`, portable to BSD sed). Fable 5.1 verified only by a one-call smoke test — the escalation rung has not run a stage.
 - Forge CLI paths verified only for GitHub (gh authed on this machine): detection matrix and live issue fetch pass; `glab issue view --output json` and the Bitbucket REST fetch are code-complete but untested (no glab install / Bitbucket credentials). The GitLab MCP was removed in specs/0008 before ever being live-tested.
 - VERIFIED 2026-07-28 (specs/0013, live on devpipe-review-scratch, ~$1.56 total): `devpipe tickets` breakdown (3 tickets, $0.19, no checkpoint commits) → `--post` created issues #3–#5 with PARENT:/RELATES: title references resolved to real refs, CREATED: writeback, idempotent re-post (0 created, 3 skipped); full `--issue 1` run end-to-end ($1.15 + $0.13 pre-halt) — plan OPEN halt now prints `--issue` in the resume command (gap found and fixed live), merge-request wrote ticket-note.md and PR #6, manual default printed the one-shot command, `devpipe ticket-note` posted the note + MR link to issue #1, and a `--publish-ticket` re-run of the merge-request node published inline. Untested: glab/Bitbucket/Jira tracker paths (no credentials — same status class as the forge ladder), configured `publishOnMergeRequest` (only the flag override exercised), Jira transitions.
 

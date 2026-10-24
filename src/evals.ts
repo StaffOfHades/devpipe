@@ -68,7 +68,7 @@ function prepareFixtureCopy(fixtureName: string): string {
   const gitInCopy = (gitArguments: string[]) =>
     execFileSync("git", gitArguments, { cwd: copyDirectory, stdio: "pipe" });
   gitInCopy(["init", "-q"]);
-  gitInCopy(["config", "user.na{me", "devpipe-eval"]);
+  gitInCopy(["config", "user.name", "devpipe-eval"]);
   gitInCopy(["config", "user.email", "eval@devpipe.local"]);
   gitInCopy(["add", "-A"]);
   gitInCopy(["commit", "-q", "-m", "fixture baseline"]);

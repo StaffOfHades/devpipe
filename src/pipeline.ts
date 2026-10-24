@@ -12,6 +12,7 @@ import {
   resolveEscalationStep,
   parseComplexityTier,
   routerModelIdentifier,
+  stageEffortLevel,
   type ComplexityTier,
 } from "./router.js";
 import { runInteractiveStage } from "./interactive.js";
@@ -197,6 +198,7 @@ export async function runStage(
         ...claudeExecutableOptions(),
         cwd: workingDirectory,
         model: modelIdentifier,
+        effort: stageEffortLevel,
         systemPrompt: stageDefinition.systemPrompt,
         allowedTools: stageDefinition.allowedTools,
         disallowedTools: stageDefinition.disallowedTools,

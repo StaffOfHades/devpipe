@@ -5,6 +5,7 @@ import type { PipelineStageDefinition } from "./stages.js";
 import type { StageRunResult } from "./pipeline.js";
 import { buildStageHooks } from "./hooks.js";
 import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
+import { stageEffortLevel } from "./router.js";
 
 const approvalKeyword = "approve";
 
@@ -93,6 +94,7 @@ export async function runInteractiveStage(
         ...claudeExecutableOptions(),
         cwd: workingDirectory,
         model: modelIdentifier,
+        effort: stageEffortLevel,
         systemPrompt: stageDefinition.systemPrompt,
         allowedTools: stageDefinition.allowedTools,
         disallowedTools: stageDefinition.disallowedTools,
