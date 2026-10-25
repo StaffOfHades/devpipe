@@ -1,5 +1,6 @@
 import { query, type EffortLevel } from "@anthropic-ai/claude-agent-sdk";
 import { loadPromptFile } from "./prompts.js";
+import { StageProgress } from "./terminal.js";
 import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
 
 export type ComplexityTier = "trivial" | "standard" | "deep";
@@ -129,24 +130,30 @@ export async function classifyTaskComplexity(
   let resultText = "";
   let costUsd = 0;
   const usageLimitWatcher = new UsageLimitWatcher();
+  const routerProgress = new StageProgress("route", workingDirectory);
+  routerProgress.start();
 
-  for await (const message of query({
-    prompt: `Task: ${taskDescription}`,
-    options: {
-      ...claudeExecutableOptions(),
-      cwd: workingDirectory,
-      model: routerModelIdentifier,
-      systemPrompt: routerSystemPrompt,
-      allowedTools: [],
-      disallowedTools: ["*"],
-      maxTurns: 2,
-    },
-  })) {
-    usageLimitWatcher.observe(message);
-    if (message.type === "result") {
-      resultText = "result" in message ? String(message.result ?? "") : "";
-      costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
+  try {
+    for await (const message of query({
+      prompt: `Task: ${taskDescription}`,
+      options: {
+        ...claudeExecutableOptions(),
+        cwd: workingDirectory,
+        model: routerModelIdentifier,
+        systemPrompt: routerSystemPrompt,
+        allowedTools: [],
+        disallowedTools: ["*"],
+        maxTurns: 2,
+      },
+    })) {
+      usageLimitWatcher.observe(message);
+      if (message.type === "result") {
+        resultText = "result" in message ? String(message.result ?? "") : "";
+        costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
+      }
     }
+  } finally {
+    routerProgress.stop();
   }
   // Without this, an empty result text parses to the router's upward-biased
   // default and the run would carry on into the same limit at the plan stage.

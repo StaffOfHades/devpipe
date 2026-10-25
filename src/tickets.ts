@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { runInteractiveStage } from "./interactive.js";
+import { formatStageBanner, formatStageDone } from "./terminal.js";
 import { resolveComplexityTier, runStage, type StageRunResult } from "./pipeline.js";
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
 import { appendRunLogEntry } from "./runLog.js";
@@ -161,7 +162,7 @@ export async function runTicketBreakdown(
     const stagePrompt = runInteractively
       ? ticketsStageDefinition.buildInteractivePrompt!(documentDirectory, documentPath)
       : ticketsStageDefinition.buildPrompt(documentDirectory, documentPath);
-    console.log(`\n=== stage: tickets (${modelIdentifier}${runInteractively ? ", interactive" : ""}) ===`);
+    console.log(formatStageBanner("tickets", modelIdentifier, runInteractively ? "ai+human" : "ai"));
     const stageResult = runInteractively
       ? await runInteractiveStage(
           ticketsStageDefinition,
@@ -180,10 +181,7 @@ export async function runTicketBreakdown(
           false,
         );
     stageResults.push(stageResult);
-    console.log(
-      `=== done: tickets | $${stageResult.costUsd.toFixed(4)} | ${stageResult.numTurns} turns | ` +
-        `${(stageResult.durationMs / 1000).toFixed(0)}s ===`,
-    );
+    console.log(formatStageDone("tickets", stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
 
     const ticketsFilePath = join(documentDirectory, "tickets.md");
     const proposedSections = existsSync(ticketsFilePath)

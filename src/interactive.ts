@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { PipelineStageDefinition } from "./stages.js";
 import type { StageRunResult } from "./pipeline.js";
 import { buildStageHooks } from "./hooks.js";
+import { paint, StageProgress } from "./terminal.js";
 import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
 import { stageEffortLevel } from "./router.js";
 
@@ -65,6 +66,10 @@ export async function runInteractiveStage(
   const readlineInterface = createInterface({ input: process.stdin, output: process.stdout });
   let sessionApproved = false;
   const usageLimitWatcher = new UsageLimitWatcher();
+  // The agent's replies print in full for the human to read, so the progress view only
+  // adds tool activity; it stands down while the human types.
+  const stageProgress = new StageProgress(stageDefinition.stageName, workingDirectory, false);
+  stageProgress.start();
 
   async function* humanConversation(): AsyncGenerator<SDKUserMessage> {
     yield humanTurnMessage(initialPrompt);
@@ -75,7 +80,7 @@ export async function runInteractiveStage(
       while (humanReply === "") {
         humanReply = (
           await readlineInterface.question(
-            `\n[${stageDefinition.stageName}] reply to adjust, or type "${approvalKeyword}" to accept > `,
+            `\n${paint("you", "green", "bold")} ${paint(`[${stageDefinition.stageName}] reply to adjust, or type "${approvalKeyword}" to accept ›`, "green")} `,
           )
         ).trim();
       }
@@ -83,6 +88,7 @@ export async function runInteractiveStage(
         sessionApproved = true;
         return;
       }
+      stageProgress.start();
       yield humanTurnMessage(humanReply);
     }
   }
@@ -110,12 +116,16 @@ export async function runInteractiveStage(
       },
     })) {
       usageLimitWatcher.observe(message);
+      stageProgress.observe(message);
       if (message.type === "assistant") {
         for (const contentBlock of message.message.content) {
-          if (contentBlock.type === "text") console.log(`\n${contentBlock.text}`);
+          if (contentBlock.type === "text") {
+            stageProgress.print(`\n${paint("● ai", "blue", "bold")}\n${contentBlock.text}`);
+          }
         }
       }
       if (message.type === "result") {
+        stageProgress.pause();
         resultText = "result" in message ? String(message.result ?? "") : "";
         costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
         numTurns = "num_turns" in message ? Number(message.num_turns ?? 0) : 0;
@@ -129,6 +139,7 @@ export async function runInteractiveStage(
     // died before the human approved.
     if (!sessionApproved && !usageLimitWatcher.limitReached) throw sessionError;
   } finally {
+    stageProgress.stop();
     readlineInterface.close();
   }
   if (usageLimitWatcher.limitReached) throw usageLimitWatcher.limitError(stageDefinition.stageName, modelIdentifier, costUsd);

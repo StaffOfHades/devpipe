@@ -5,6 +5,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pipelineStages, type PipelineStageDefinition } from "./stages.js";
 import { buildStageHooks } from "./hooks.js";
+import { formatStageBanner, formatStageDone, paint, StageProgress, type StagePosition } from "./terminal.js";
 import { claudeExecutableOptions, UsageLimitReachedError, UsageLimitWatcher } from "./claudeCli.js";
 import {
   classifyTaskComplexity,
@@ -174,13 +175,13 @@ function runValidationNode(workingDirectory: string): ValidationOutcome {
   for (const validationCommand of validationCommands) {
     try {
       execSync(validationCommand, { cwd: workingDirectory, stdio: "pipe" });
-      console.log(`validate: pass — ${validationCommand}`);
+      console.log(`${paint("✓", "green", "bold")} ${paint(`validate pass — ${validationCommand}`, "green")}`);
     } catch (validationError) {
       const executionError = validationError as { stdout?: Buffer; stderr?: Buffer };
       const combinedOutput = `${executionError.stdout ?? ""}\n${executionError.stderr ?? ""}`;
       const outputTail = combinedOutput.split("\n").slice(-50).join("\n");
       failureReports.push(`FAILED: ${validationCommand}\n${outputTail}`);
-      console.log(`validate: FAIL — ${validationCommand}`);
+      console.log(`${paint("✗", "red", "bold")} ${paint(`validate FAIL — ${validationCommand}`, "red")}`);
     }
   }
   return { passed: failureReports.length === 0, failureReport: failureReports.join("\n\n") };
@@ -199,6 +200,8 @@ export async function runStage(
   let numTurns = 0;
   let resultText = "";
   const usageLimitWatcher = new UsageLimitWatcher();
+  const stageProgress = new StageProgress(stageDefinition.stageName, workingDirectory);
+  stageProgress.start();
 
   try {
     for await (const message of query({
@@ -223,6 +226,7 @@ export async function runStage(
       },
     })) {
       usageLimitWatcher.observe(message);
+      stageProgress.observe(message);
       if (message.type === "result") {
         resultText = "result" in message ? String(message.result ?? "") : "";
         costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
@@ -231,6 +235,8 @@ export async function runStage(
     }
   } catch (sessionError) {
     if (!usageLimitWatcher.limitReached) throw sessionError;
+  } finally {
+    stageProgress.stop();
   }
   if (usageLimitWatcher.limitReached) throw usageLimitWatcher.limitError(stageDefinition.stageName, modelIdentifier, costUsd);
 
@@ -277,20 +283,20 @@ async function runAgentNode(
   workingDirectory: string,
   stageResults: StageRunResult[],
   interactive = false,
+  stagePosition?: StagePosition,
 ): Promise<void> {
   const stageDefinition = stageDefinitionByName(nodeName);
-  console.log(`\n=== stage: ${stageDefinition.stageName} (${modelIdentifier}${interactive ? ", interactive" : ""}) ===`);
+  console.log(formatStageBanner(stageDefinition.stageName, modelIdentifier, interactive ? "ai+human" : "ai", stagePosition));
   const humanSpecEdits = collectHumanSpecEdits(specDirectory);
-  if (humanSpecEdits) console.log(`human edits: ${humanSpecEdits.changedFiles.join(", ")}`);
+  if (humanSpecEdits) {
+    console.log(`${paint("you", "green", "bold")} ${paint(`edited ${humanSpecEdits.changedFiles.join(", ")}`, "green")}`);
+  }
   const promptWithHumanEdits = humanSpecEdits ? humanEditNotice(humanSpecEdits, specDirectory) + stagePrompt : stagePrompt;
   const stageResult = interactive
     ? await runInteractiveStage(stageDefinition, modelIdentifier, promptWithHumanEdits, specDirectory, workingDirectory)
     : await runStage(stageDefinition, modelIdentifier, promptWithHumanEdits, specDirectory, workingDirectory);
   stageResults.push(stageResult);
-  console.log(
-    `=== done: ${stageResult.stageName} | $${stageResult.costUsd.toFixed(4)} | ` +
-      `${stageResult.numTurns} turns | ${(stageResult.durationMs / 1000).toFixed(0)}s ===`,
-  );
+  console.log(formatStageDone(stageResult.stageName, stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
 }
 
 function haltPipeline(
@@ -301,7 +307,7 @@ function haltPipeline(
   resumeNode: PipelineNodeName,
   resumeFlags = "",
 ): string {
-  console.log(`\n=== HALT: ${haltReason} ===`);
+  console.log(`\n${paint(`■ HALT: ${haltReason}`, "yellow", "bold")}`);
   for (const detailLine of detailLines) console.log(detailLine);
   console.log(
     `\nResolve in ${specDirectory}, then resume with:\n` +
@@ -327,7 +333,7 @@ function haltManualStagesOnUsageLimit(
   const remainingStages = pipelineStages
     .filter((stageDefinition, stageIndex) => stageIndex >= haltedStageIndex && onlyStages.includes(stageDefinition.stageName))
     .map((stageDefinition) => stageDefinition.stageName);
-  console.log(`\n=== HALT: ${usageLimitError.message} ===\n${usageLimitHaltDetail}`);
+  console.log(`\n${paint(`■ HALT: ${usageLimitError.message}`, "yellow", "bold")}\n${usageLimitHaltDetail}`);
   console.log(
     `\nResume with:\n  devpipe "${taskDescription}"${persistentResumeFlags} ` +
       `--spec ${basename(specDirectory)} --stages ${remainingStages.join(",")}`,
@@ -483,13 +489,18 @@ export async function runPipeline(
       if (!existsSync(solutionFilePath)) {
         writeSpecFile(specDirectory, "solution.md", "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n");
       }
-      console.log("\n=== stage: solution (skipped: trivial tier — status-quo auto-selected) ===");
+      console.log(`\n${paint("━━ solution", "cyan")} ${paint("skipped: trivial tier — status-quo auto-selected", "dim")}`);
       currentNode = "implement";
       continue;
     }
 
     if (currentNode === "validate") {
-      console.log("\n=== stage: validate (code gate) ===");
+      console.log(
+        formatStageBanner("validate", "code gate", "code", {
+          currentIndex: pipelineNodeNames.indexOf("validate"),
+          totalNodes: pipelineNodeNames.length,
+        }),
+      );
       const validationOutcome = runValidationNode(executionDirectory);
       if (validationOutcome.passed) {
         currentNode = "review";
@@ -553,6 +564,7 @@ export async function runPipeline(
       executionDirectory,
       stageResults,
       runInteractively,
+      { currentIndex: pipelineNodeNames.indexOf(currentNode), totalNodes: pipelineNodeNames.length },
     );
 
     if (currentNode === "plan" || currentNode === "research") {
@@ -804,6 +816,9 @@ async function runManualStageSequence(
   stageResults: StageRunResult[],
   persistentResumeFlags: string,
 ): Promise<string> {
+  const requestedStageNames = pipelineStages
+    .map((stageDefinition) => stageDefinition.stageName)
+    .filter((stageName) => onlyStages.includes(stageName));
   for (const stageDefinition of pipelineStages) {
     if (!onlyStages.includes(stageDefinition.stageName)) continue;
     const runInteractively = stageRunsInteractively(stageDefinition, interactiveEnabled);
@@ -817,6 +832,10 @@ async function runManualStageSequence(
       workingDirectory,
       stageResults,
       runInteractively,
+      {
+        currentIndex: requestedStageNames.indexOf(stageDefinition.stageName),
+        totalNodes: requestedStageNames.length,
+      },
     );
 
     if (stageDefinition.stageName === "plan") {
