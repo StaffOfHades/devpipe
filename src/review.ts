@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { detectForge, fetchForgeIssue, forgeIssueMarkdown, type ForgeName } from "./forge.js";
+import { formatStageBanner, formatStageDone } from "./terminal.js";
 import { resolveComplexityTier, reviewVerdict, runStage, type StageRunResult } from "./pipeline.js";
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
 import { appendRunLogEntry } from "./runLog.js";
@@ -242,7 +243,7 @@ export async function runStandaloneReview(
     const reviewStageDefinition = pipelineStages.find((candidate) => candidate.stageName === "review");
     if (!reviewStageDefinition) throw new Error("review stage definition missing");
     const modelIdentifier = modelForStageAtTier("review", complexityTier);
-    console.log(`\n=== stage: review (${modelIdentifier}, standalone) ===`);
+    console.log(formatStageBanner("review", `${modelIdentifier}, standalone`, "ai"));
     const stageResult = await runStage(
       reviewStageDefinition,
       modelIdentifier,
@@ -252,10 +253,7 @@ export async function runStandaloneReview(
       false,
     );
     stageResults.push(stageResult);
-    console.log(
-      `=== done: review | $${stageResult.costUsd.toFixed(4)} | ${stageResult.numTurns} turns | ` +
-        `${(stageResult.durationMs / 1000).toFixed(0)}s ===`,
-    );
+    console.log(formatStageDone("review", stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
 
     const verdict = reviewVerdict(readFileSync(join(reviewWorkspace, "review.md"), "utf8"));
     reviewOutcome = `review: ${verdict}`;
