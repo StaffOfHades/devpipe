@@ -21,7 +21,7 @@ import {
   collectHumanSpecEdits,
   ensureSpecRepository,
   humanEditNotice,
-  migrateWorktreeSpecDirectory,
+  migrateLegacySpecLayout,
   specDirectoryPath,
   writeSpecFile,
 } from "./specRepository.js";
@@ -208,8 +208,6 @@ export async function runStage(
         cwd: workingDirectory,
         model: modelIdentifier,
         effort: stageEffortLevel,
-        // Working specs live in the checkout, outside the run worktree (specs/0017).
-        additionalDirectories: [specDirectory],
         systemPrompt: stageDefinition.systemPrompt,
         allowedTools: stageDefinition.allowedTools,
         disallowedTools: stageDefinition.disallowedTools,
@@ -380,13 +378,13 @@ export async function runPipeline(
     if (runWorktree.worktreeAdded) runWorktreeSetupCommands(runWorktree.worktreePath);
   }
 
-  // Working specs live in the checkout, excluded from the project and versioned in their
-  // own repository, so they never reach the branch and outlive the worktree (specs/0017).
-  const specDirectory = specDirectoryPath(workingDirectory, specDirectoryName);
+  // Working specs live next to the change they describe, in the run worktree, excluded
+  // from the project and versioned in their own repository: they never reach the branch
+  // (specs/0017). Removing the worktree removes them; only the summary outlives it.
+  const specDirectory = specDirectoryPath(executionDirectory, specDirectoryName);
   if (resumeSpecDirectoryName && executionDirectory !== workingDirectory) {
-    if (migrateWorktreeSpecDirectory(executionDirectory, specDirectory)) {
-      console.log(`specs: moved ${specDirectoryName} out of the run branch into ${specDirectory}`);
-    }
+    const legacySpecMigration = migrateLegacySpecLayout(workingDirectory, executionDirectory, specDirectoryName);
+    if (legacySpecMigration) console.log(`specs: ${legacySpecMigration} — now at ${specDirectory}`);
   }
   if (resumeSpecDirectoryName) {
     if (!existsSync(specDirectory)) throw new Error(`spec directory not found: ${specDirectory}`);
@@ -394,7 +392,7 @@ export async function runPipeline(
       throw new Error(`--retry-context file not found in the spec directory: ${resumeRetryContextFileName}`);
     }
   }
-  ensureSpecRepository(workingDirectory, specDirectory);
+  ensureSpecRepository(executionDirectory, specDirectory);
   if (!resumeSpecDirectoryName) {
     if (issueMarkdown) writeSpecFile(specDirectory, "issue.md", issueMarkdown);
     execFileSync("git", ["tag", "-f", "pipeline-start"], { cwd: executionDirectory });

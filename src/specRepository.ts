@@ -45,16 +45,18 @@ function hasStagedChanges(specDirectory: string): boolean {
   }
 }
 
-export function specDirectoryPath(checkoutDirectory: string, specDirectoryName: string): string {
-  return join(checkoutDirectory, "specs", specDirectoryName);
+export function specDirectoryPath(repositoryDirectory: string, specDirectoryName: string): string {
+  return join(repositoryDirectory, "specs", specDirectoryName);
 }
 
 export function summaryFileRelativePath(specDirectoryName: string): string {
   return join("specs", `${specDirectoryName}.md`);
 }
 
-function excludeWorkingSpecsFromProject(checkoutDirectory: string, specDirectoryName: string): void {
-  const commonGitDirectory = git(checkoutDirectory, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+// info/exclude lives in the common git directory, so one line covers the checkout and
+// every worktree of the repository.
+function excludeWorkingSpecsFromProject(repositoryDirectory: string, specDirectoryName: string): void {
+  const commonGitDirectory = git(repositoryDirectory, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
   const excludeFilePath = join(commonGitDirectory, "info", "exclude");
   const excludeLine = `/specs/${specDirectoryName}/`;
   const existingExcludes = existsSync(excludeFilePath) ? readFileSync(excludeFilePath, "utf8") : "";
@@ -66,10 +68,10 @@ function excludeWorkingSpecsFromProject(checkoutDirectory: string, specDirectory
 
 // Creates (or adopts an existing) working spec folder as its own git repository and keeps
 // the project repository from ever tracking it. Adopting commits whatever is already there
-// — a pre-baked eval spec or a folder migrated from a pre-0017 worktree — as the baseline.
-export function ensureSpecRepository(checkoutDirectory: string, specDirectory: string): void {
+// — a pre-baked eval spec or a pre-0017 folder just untracked — as the baseline.
+export function ensureSpecRepository(repositoryDirectory: string, specDirectory: string): void {
   mkdirSync(specDirectory, { recursive: true });
-  excludeWorkingSpecsFromProject(checkoutDirectory, basename(specDirectory));
+  excludeWorkingSpecsFromProject(repositoryDirectory, basename(specDirectory));
   if (existsSync(join(specDirectory, ".git"))) return;
   git(specDirectory, ["init", "--quiet"]);
   writeFileSync(join(specDirectory, ".gitignore"), "audit.log\n");
@@ -149,29 +151,35 @@ export function humanEditNotice(humanSpecEdits: HumanSpecEdits, specDirectory: s
   );
 }
 
-// Pre-0017 runs kept the spec folder inside the worktree, tracked on the run branch.
-// Moving it out is one commit on top of the branch — history is never rewritten.
-export function migrateWorktreeSpecDirectory(
+export type LegacySpecMigration = "untracked-on-branch" | "moved-from-checkout";
+
+// Brings an earlier run's spec folder into the current layout: inside the worktree,
+// untracked by the branch. Pre-0017 runs tracked it on the branch — untracking is one
+// commit on top, history is never rewritten. Runs from 0017's first cut kept it in the
+// developer's checkout — it moves into the worktree, where the change is reviewed.
+export function migrateLegacySpecLayout(
+  checkoutDirectory: string,
   worktreeDirectory: string,
-  checkoutSpecDirectory: string,
-): boolean {
-  const specDirectoryName = basename(checkoutSpecDirectory);
-  const worktreeSpecDirectory = join(worktreeDirectory, "specs", specDirectoryName);
-  if (existsSync(checkoutSpecDirectory) || !existsSync(worktreeSpecDirectory)) return false;
-  mkdirSync(dirname(checkoutSpecDirectory), { recursive: true });
-  cpSync(worktreeSpecDirectory, checkoutSpecDirectory, { recursive: true });
+  specDirectoryName: string,
+): LegacySpecMigration | undefined {
   const specRelativePath = join("specs", specDirectoryName);
-  git(worktreeDirectory, ["rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", specRelativePath]);
-  rmSync(worktreeSpecDirectory, { recursive: true, force: true });
-  if (hasStagedChanges(worktreeDirectory)) {
-    git(worktreeDirectory, [
-      ...identityArguments(worktreeDirectory),
-      "commit",
-      "--quiet",
-      "--no-verify",
-      "-m",
-      "devpipe: move working specs out of the branch (specs/0017)",
-    ]);
+  const worktreeSpecDirectory = join(worktreeDirectory, specRelativePath);
+  const checkoutSpecDirectory = join(checkoutDirectory, specRelativePath);
+  if (!existsSync(worktreeSpecDirectory) && existsSync(checkoutSpecDirectory)) {
+    mkdirSync(dirname(worktreeSpecDirectory), { recursive: true });
+    cpSync(checkoutSpecDirectory, worktreeSpecDirectory, { recursive: true });
+    rmSync(checkoutSpecDirectory, { recursive: true, force: true });
+    return "moved-from-checkout";
   }
-  return true;
+  if (git(worktreeDirectory, ["ls-files", "--", specRelativePath]) === "") return undefined;
+  git(worktreeDirectory, ["rm", "-r", "-q", "--cached", "--", specRelativePath]);
+  git(worktreeDirectory, [
+    ...identityArguments(worktreeDirectory),
+    "commit",
+    "--quiet",
+    "--no-verify",
+    "-m",
+    "devpipe: stop tracking working specs (specs/0017)",
+  ]);
+  return "untracked-on-branch";
 }
