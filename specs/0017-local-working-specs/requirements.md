@@ -72,6 +72,17 @@ DECIDED: in --no-worktree runs the checkout is the execution directory; the
 same exclude line and spec repo apply. A spec folder already tracked there
 (eval fixtures) is adopted, not untracked.
 
+DECIDED (supersedes the checkout location above, 2026-10-24): working specs
+live in the run worktree at specs/NNNN-slug/ — the developer reviews and runs
+the change there, so its reasoning belongs beside it; same exclude line and own
+repo; no additionalDirectories. Lifetime is the worktree's: `git worktree
+remove` deletes the folder silently (verified), and cleanup stays a manual,
+post-merge or post-QA decision. --no-worktree runs keep them in the checkout.
+
+DECIDED: resume migrates both earlier layouts into the worktree — tracked on
+the branch (pre-0017: untracked in one commit) or kept in the checkout (0017's
+first cut: moved in).
+
 ## Acceptance criteria
 
 - AC-1: after a run, `git status` in checkout and worktree shows no spec files;
@@ -84,8 +95,8 @@ same exclude line and spec repo apply. A spec folder already tracked there
   checkpoint commit. (unit)
 - AC-5: the merge-request stage has no Bash; code pushes without force and
   opens or updates the MR; no origin → PUSH-SKIPPED, run still completes.
-- AC-6: resuming a pre-0017 run moves its spec folder out of the branch with one
-  commit and a fast-forward push.
+- AC-6: resuming a pre-0017 run untracks its spec folder with one commit and a
+  fast-forward push; a checkout-layout folder moves into the worktree. (unit)
 - AC-7: full eval harness passes.
 
 ## Out of scope
@@ -106,4 +117,4 @@ pushed fast-forward and updated the PR — its only specs/ file is the
 summary; checkout and worktree status clean. The never-force refusal fired
 live too: the branch had been force-pushed by hand mid-migration, and the
 push was skipped with the pull-and-resume message. Untested: glab/Bitbucket
-MR creation (no credentials), the human-edit notice in a real halt/resume.
+MR creation, the human-edit notice in a real halt/resume. Amendment: unit only.

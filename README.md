@@ -11,8 +11,8 @@ Two ideas drive the design:
 
 - **Specs are the memory.** Stages never share transcripts. They communicate
   only through markdown artifacts in `specs/NNNN-slug/` — working documents
-  that stay in your checkout, outside the project's history, in their own git
-  repository. What ships with the code is one summary, `specs/NNNN-slug.md`.
+  that live in the run's worktree beside the change, outside the project's
+  history, in their own git repository. What ships with the code is one summary, `specs/NNNN-slug.md`.
   Anything decided is written to a file; anything in a file is never
   re-derived in context.
 - **Deterministic orchestration.** Sequencing, gates, retries, model
@@ -28,10 +28,13 @@ Two ideas drive the design:
    tier picks each stage's model from the table in `src/router.ts` and is
    recorded as `complexity.md` — edit that file before a resume to override.
 2. **Isolate** — the run gets branch `devpipe/NNNN-slug` and a git worktree
-   under `~/.devpipe/worktrees/`. Every stage, hook, and code change operates
-   there; in your checkout devpipe only writes the run's working spec folder
-   (`specs/NNNN-slug/`, excluded via `.git/info/exclude`, never tracked), so
-   you can read and edit specs at any halt. `--no-worktree` opts out.
+   under `~/.devpipe/worktrees/`. Every stage, hook, code change, and working
+   spec lives there (specs excluded via `.git/info/exclude`, never tracked);
+   your checkout is never touched. Open the worktree folder to read or edit
+   specs at a halt and to run the change — a branch can be checked out in only
+   one worktree, so don't switch your checkout to it. Once the MR merges,
+   `git worktree remove` it (that deletes its working specs; the committed
+   summary remains). `--no-worktree` opts out.
 3. **Plan** — writes `requirements.md`. Interactive in a TTY: the agent
    drafts, you adjust in conversation, type `approve` to end the stage.
    Unresolved `OPEN:` lines halt the run for you to answer in the file.

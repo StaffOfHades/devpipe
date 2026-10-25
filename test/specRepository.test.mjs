@@ -9,7 +9,7 @@ import {
   collectHumanSpecEdits,
   ensureSpecRepository,
   humanEditNotice,
-  migrateWorktreeSpecDirectory,
+  migrateLegacySpecLayout,
   specDirectoryPath,
   writeSpecFile,
 } from "../dist/specRepository.js";
@@ -121,23 +121,40 @@ test("a long hand edit is named but its diff is left out of the notice", () => {
   assert.match(notice, /too long to include; re-read the files/);
 });
 
-test("a pre-0017 spec folder moves out of the worktree branch in one commit, keeping its contents", () => {
-  const worktreeDirectory = mkdtempSync(join(tmpdir(), "devpipe-legacy-worktree-"));
-  git(worktreeDirectory, "init", "-q", "-b", "devpipe/0002-add-thing");
-  git(worktreeDirectory, "config", "user.name", "devpipe-test");
-  git(worktreeDirectory, "config", "user.email", "devpipe-test@example.com");
-  mkdirSync(join(worktreeDirectory, "specs", specDirectoryName), { recursive: true });
-  writeFileSync(join(worktreeDirectory, "specs", specDirectoryName, "requirements.md"), "reqs\n");
+function legacyRunWorktree({ trackSpecs }) {
+  const checkoutDirectory = mkdtempSync(join(tmpdir(), "devpipe-legacy-checkout-"));
+  git(checkoutDirectory, "init", "-q", "-b", "main");
+  git(checkoutDirectory, "config", "user.name", "devpipe-test");
+  git(checkoutDirectory, "config", "user.email", "devpipe-test@example.com");
+  git(checkoutDirectory, "commit", "-q", "--allow-empty", "-m", "base");
+  const worktreeDirectory = join(mkdtempSync(join(tmpdir(), "devpipe-legacy-worktrees-")), specDirectoryName);
+  git(checkoutDirectory, "worktree", "add", "-q", "-b", `devpipe/${specDirectoryName}`, worktreeDirectory);
+  const legacySpecRoot = trackSpecs ? worktreeDirectory : checkoutDirectory;
+  mkdirSync(join(legacySpecRoot, "specs", specDirectoryName), { recursive: true });
+  writeFileSync(join(legacySpecRoot, "specs", specDirectoryName, "requirements.md"), "reqs\n");
   writeFileSync(join(worktreeDirectory, "thing.js"), "thing\n");
   git(worktreeDirectory, "add", "-A");
   git(worktreeDirectory, "commit", "-q", "-m", "agent(implement): checkpoint thing.js");
-  const checkoutSpecDirectory = join(mkdtempSync(join(tmpdir(), "devpipe-legacy-checkout-")), "specs", specDirectoryName);
+  return { checkoutDirectory, worktreeDirectory };
+}
 
-  assert.equal(migrateWorktreeSpecDirectory(worktreeDirectory, checkoutSpecDirectory), true);
-  assert.equal(readFileSync(join(checkoutSpecDirectory, "requirements.md"), "utf8"), "reqs\n");
-  assert.equal(existsSync(join(worktreeDirectory, "specs", specDirectoryName)), false);
-  assert.equal(git(worktreeDirectory, "log", "-1", "--format=%s"), "devpipe: move working specs out of the branch (specs/0017)");
+test("a pre-0017 spec folder tracked on the branch is untracked in one commit and stays in the worktree", () => {
+  const { checkoutDirectory, worktreeDirectory } = legacyRunWorktree({ trackSpecs: true });
+  assert.equal(migrateLegacySpecLayout(checkoutDirectory, worktreeDirectory, specDirectoryName), "untracked-on-branch");
+  assert.equal(readFileSync(join(worktreeDirectory, "specs", specDirectoryName, "requirements.md"), "utf8"), "reqs\n");
+  assert.equal(git(worktreeDirectory, "log", "-1", "--format=%s"), "devpipe: stop tracking working specs (specs/0017)");
   assert.deepEqual(git(worktreeDirectory, "ls-files").split("\n"), ["thing.js"]);
-  assert.equal(git(worktreeDirectory, "rev-list", "--count", "HEAD"), "2");
-  assert.equal(migrateWorktreeSpecDirectory(worktreeDirectory, checkoutSpecDirectory), false);
+  ensureSpecRepository(worktreeDirectory, specDirectoryPath(worktreeDirectory, specDirectoryName));
+  assert.equal(git(worktreeDirectory, "status", "--short"), "");
+  assert.equal(migrateLegacySpecLayout(checkoutDirectory, worktreeDirectory, specDirectoryName), undefined);
+});
+
+test("a spec folder from 0017's checkout layout moves into the worktree", () => {
+  const { checkoutDirectory, worktreeDirectory } = legacyRunWorktree({ trackSpecs: false });
+  assert.equal(migrateLegacySpecLayout(checkoutDirectory, worktreeDirectory, specDirectoryName), "moved-from-checkout");
+  assert.equal(readFileSync(join(worktreeDirectory, "specs", specDirectoryName, "requirements.md"), "utf8"), "reqs\n");
+  assert.equal(existsSync(join(checkoutDirectory, "specs", specDirectoryName)), false);
+  ensureSpecRepository(worktreeDirectory, specDirectoryPath(worktreeDirectory, specDirectoryName));
+  assert.equal(git(worktreeDirectory, "status", "--short"), "");
+  assert.equal(git(checkoutDirectory, "status", "--short"), "");
 });
