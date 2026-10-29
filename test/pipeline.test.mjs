@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractUnresolvedMarkerLines, reviewVerdict } from "../dist/pipeline.js";
+import { extractUnresolvedMarkerLines, parseBaseCommitSha, reviewVerdict } from "../dist/pipeline.js";
 
 const unresolvedCount = (documentText) => extractUnresolvedMarkerLines(documentText, "OPEN:").length;
 
@@ -64,4 +64,18 @@ test("reviewVerdict reads APPROVE and REQUEST_CHANGES, missing otherwise", () =>
 
 test("reviewVerdict favors REQUEST_CHANGES when both verdicts appear", () => {
   assert.equal(reviewVerdict("VERDICT: APPROVE\nsuperseded by\nVERDICT: REQUEST_CHANGES\n"), "REQUEST_CHANGES");
+});
+
+test("reviewVerdict counts only lines that start with the marker, decoration tolerated", () => {
+  assert.equal(reviewVerdict("**VERDICT: APPROVE**\n"), "APPROVE");
+  assert.equal(reviewVerdict("- VERDICT: REQUEST_CHANGES\n"), "REQUEST_CHANGES");
+  assert.equal(reviewVerdict("A missing VERDICT: REQUEST_CHANGES line would halt.\nVERDICT: APPROVE\n"), "APPROVE");
+  assert.equal(reviewVerdict("The reviewer wrote VERDICT: APPROVE last time.\n"), "MISSING");
+});
+
+test("parseBaseCommitSha reads the BASE-COMMIT marker and rejects anything else", () => {
+  assert.equal(parseBaseCommitSha("BASE-COMMIT: 0123abcd\n"), "0123abcd");
+  assert.equal(parseBaseCommitSha("# notes\n\nBASE-COMMIT: 0123abcd0123abcd0123abcd0123abcd0123abcd\n"), "0123abcd0123abcd0123abcd0123abcd0123abcd");
+  assert.equal(parseBaseCommitSha("BASE-COMMIT: not-a-sha\n"), undefined);
+  assert.equal(parseBaseCommitSha(""), undefined);
 });

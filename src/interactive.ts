@@ -1,7 +1,7 @@
 import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { createInterface } from "node:readline/promises";
 import { join } from "node:path";
-import type { PipelineStageDefinition } from "./stages.js";
+import { stageToolSet, type PipelineStageDefinition } from "./stages.js";
 import type { StageRunResult } from "./pipeline.js";
 import { buildStageHooks } from "./hooks.js";
 import { paint, StageProgress } from "./terminal.js";
@@ -105,12 +105,14 @@ export async function runInteractiveStage(
         allowedTools: stageDefinition.allowedTools,
         disallowedTools: stageDefinition.disallowedTools,
         mcpServers: stageDefinition.mcpServers,
+        tools: stageToolSet(stageDefinition),
         permissionMode: "acceptEdits",
         settingSources: ["project"],
         hooks: buildStageHooks(
           stageDefinition.stageName,
           workingDirectory,
           specDirectory,
+          stageDefinition.writeScope,
           gitCheckpointEnabled,
         ),
       },

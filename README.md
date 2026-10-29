@@ -57,8 +57,9 @@ Two ideas drive the design:
    the printed resume command's `--implement-model` flag is the approval.
    Retries are capped at 2.
 8. **Review** — adversarial by prompt: treats a green suite as a claim to
-   verify, audits tests for weakened assertions, probes uncovered edges. No
-   Edit tool by design — it reports, never fixes. Writes `review.md` ending
+   verify, audits tests for weakened assertions, probes uncovered edges. Its
+   Write/Edit reach only the spec folder (a code guardrail) — it reports,
+   never fixes. Writes `review.md` ending
    in `VERDICT: APPROVE` or `VERDICT: REQUEST_CHANGES`; code parses the
    verdict. REQUEST_CHANGES feeds back to implement (also escalating),
    capped at 2 iterations.
@@ -147,7 +148,8 @@ Search CLIs used by the research stage (via the code-search skill):
 brew install ripgrep ast-grep universal-ctags
 ```
 
-Semantic search (optional; research degrades gracefully to rg/ast-grep):
+Semantic search (optional; the claude-context server starts only when
+`MILVUS_ADDRESS` is set, and research degrades gracefully to rg/ast-grep):
 
 ```bash
 docker run -d --name milvus -p 19530:19530 milvusdb/milvus:latest standalone
@@ -185,6 +187,14 @@ stage tools (Bash/Read/Edit/Write/Glob/Grep). Stages load settings and
 skills from the run directory only, never from `~/.claude`; devpipe installs its
 own `spec-authoring` and `code-search` skills there each run (excluded from
 commits). A skill of the same name that the repo has committed takes precedence.
+
+On top of the repo's settings, devpipe enforces its own guardrails in code on
+every stage (specs/0018): no `git push`, no network clients or forge write
+verbs, no `rm` outside the worktree, and `.claude/`, `.devpipe.json`, `.git`
+unwritable. Each stage's Write/Edit is scoped — spec-writing stages to the
+spec folder, implement to the worktree — and each headless stage has a turn
+cap. A denied call returns the reason to the model; the repo's own deny rules
+still apply first.
 
 ## Evals
 
