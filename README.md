@@ -63,11 +63,14 @@ Two ideas drive the design:
    in `VERDICT: APPROVE` or `VERDICT: REQUEST_CHANGES`; code parses the
    verdict. REQUEST_CHANGES feeds back to implement (also escalating),
    capped at 2 iterations.
-9. **Merge request** — Haiku (Read/Write only) writes the feature summary
+9. **Merge request** — Haiku (Read/Write/Edit, spec folder and summary only) writes the feature summary
    `specs/NNNN-slug.md` into the branch and `merge-request.md` from the spec
    docs (never the diff — that is why Haiku suffices), distilling their
-   decisions as design notes rather than linking them. Deterministic code then
-   pushes the branch (never forced) and opens or updates the MR via the forge
+   decisions as design notes rather than linking them. The summary carries
+   Open Knowledge Format frontmatter (`type: feature-summary`, title,
+   description, tags); deterministic code then stamps its provenance
+   (`generated`, `sources`), refreshes `specs/index.md` so the summaries
+   form an OKF 0.2 bundle any agent can read, pushes the branch (never forced) and opens or updates the MR via the forge
    CLI, recording the outcome in `publish.md`. On `--issue` runs the stage also
    writes `ticket-note.md`, a watcher-facing summary for the source ticket.
 10. **Ticket note** — deterministic code posts `ticket-note.md` + the MR
@@ -187,6 +190,9 @@ stage tools (Bash/Read/Edit/Write/Glob/Grep). Stages load settings and
 skills from the run directory only, never from `~/.claude`; devpipe installs its
 own `spec-authoring` and `code-search` skills there each run (excluded from
 commits). A skill of the same name that the repo has committed takes precedence.
+Project instructions are read from the repo's `AGENTS.md` (the vendor-neutral
+convention) or `CLAUDE.md`; devpipe's own repo keeps `AGENTS.md` as the source
+with `CLAUDE.md` importing it.
 
 On top of the repo's settings, devpipe enforces its own guardrails in code on
 every stage (specs/0018): no `git push`, no network clients or forge write

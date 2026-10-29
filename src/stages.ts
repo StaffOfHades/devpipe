@@ -187,9 +187,11 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `review.md — and issue.md if it exists. Write two files. First, the feature summary at ` +
       `specs/${basename(specDirectory)}.md inside your current working directory (the repository): ` +
       `it is committed and merged with the code, the lasting record of this change once the ` +
-      `working spec documents are gone. Under 60 lines, following the spec-authoring skill: ` +
-      `goal, the decisions that shaped the change as DECIDED: lines, the chosen solution and ` +
-      `why, deferred items and follow-ups, how it was verified. Second, the merge request ` +
+      `working spec documents are gone. Under 60 lines, following the spec-authoring skill's ` +
+      `committed-summary rules: YAML frontmatter first (type: feature-summary, title, a ` +
+      `one-line description, tags), then goal, the decisions that shaped the change as ` +
+      `DECIDED: lines, the chosen solution and why, deferred items and follow-ups, how it was ` +
+      `verified. Second, the merge request ` +
       `description at ${specDirectory}/merge-request.md, whose first line is '# <MR title>'. ` +
       `If ${specDirectory}/issue.md exists, also write ` +
       `${specDirectory}/ticket-note.md: a 3-6 sentence update for the ticket's watchers — ` +

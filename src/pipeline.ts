@@ -19,6 +19,7 @@ import {
 } from "./router.js";
 import { runInteractiveStage } from "./interactive.js";
 import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
+import { finalizeKnowledgeBundle } from "./knowledgeBundle.js";
 import {
   collectHumanSpecEdits,
   ensureSpecRepository,
@@ -320,9 +321,28 @@ function stageRunsInteractively(stageDefinition: PipelineStageDefinition, intera
   return interactiveEnabled && stageDefinition.interactive === true && process.stdin.isTTY === true;
 }
 
+// The issue reference is recovered from issue.md rather than threaded through every
+// caller: the manual --stages path has no other record of it.
+function issueReferenceFromSpec(specDirectory: string): string | undefined {
+  return /^# (?:Issue|Ticket) (\S+)/.exec(readSpecArtifact(specDirectory, "issue.md"))?.[1];
+}
+
 // Runs after the merge-request stage has written the summary (committed by the checkpoint
-// hook) and merge-request.md: push and MR creation are deterministic, never agent actions.
+// hook) and merge-request.md: the summary's provenance frontmatter and the specs index are
+// stamped by code, then push and MR creation follow — deterministic, never agent actions.
 function publishAfterMergeRequest(specDirectory: string, executionDirectory: string): void {
+  const bundleOutcome = finalizeKnowledgeBundle(
+    executionDirectory,
+    basename(specDirectory),
+    issueReferenceFromSpec(specDirectory),
+  );
+  console.log(
+    bundleOutcome.committed
+      ? `specs: summary frontmatter stamped, specs/index.md refreshed`
+      : bundleOutcome.summaryStamped || bundleOutcome.indexRefreshed
+        ? `specs: summary frontmatter and index updated (not committed — check git status)`
+        : `specs: summary frontmatter and index already current`,
+  );
   const currentBranchName = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: executionDirectory })
     .toString()
     .trim();
