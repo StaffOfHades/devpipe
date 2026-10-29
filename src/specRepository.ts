@@ -120,6 +120,28 @@ export function commitAllSpecChanges(specDirectory: string, commitMessage: strin
   } catch {}
 }
 
+// Commits only the named paths of the project repository — devpipe-authored files that
+// must ride the same push as the agent's checkpoint commits. Nothing staged → false.
+export function commitRepositoryPaths(repositoryDirectory: string, relativePaths: string[], commitMessage: string): boolean {
+  try {
+    git(repositoryDirectory, ["add", "--", ...relativePaths]);
+    if (!hasStagedChanges(repositoryDirectory)) return false;
+    git(repositoryDirectory, [
+      ...identityArguments(repositoryDirectory),
+      "commit",
+      "--quiet",
+      "--no-verify",
+      "-m",
+      commitMessage,
+      "--",
+      ...relativePaths,
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function isInsideDirectory(absoluteFilePath: string, directory: string): boolean {
   const relativePath = relative(canonicalPath(directory), canonicalPath(absoluteFilePath));
   return relativePath !== "" && !relativePath.startsWith("..") && !relativePath.startsWith("/");

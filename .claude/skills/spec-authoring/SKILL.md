@@ -32,3 +32,23 @@ Each unit of work gets `specs/NNNN-slug/` containing:
 5. Reference code as `path/to/file.ts:123`, never by pasting code blocks into specs.
 6. Check earlier specs in `specs/` for conflicting or related decisions before writing new ones.
 7. Hard cap 120 lines per document. If you exceed it, you are narrating instead of specifying.
+
+## Committed summary
+
+`specs/NNNN-slug.md` is the one document that ships with the code; the folder above is discarded.
+The summaries form an Open Knowledge Format bundle (OKF 0.2) rooted at `specs/`: each file is one
+concept, its path its identity, `specs/index.md` the reserved listing. Start the summary with YAML
+frontmatter and nothing else before it:
+
+```yaml
+---
+type: feature-summary
+title: <the change, as a noun phrase>
+description: <one line: what changed and why>
+tags: [<3-6 short lowercase strings>]
+---
+```
+
+Then the body: goal, the DECIDED: lines that shaped the change, the chosen solution and why, deferred
+items, how it was verified. Under 60 lines. Provenance fields (`generated`, `sources`) are added by
+devpipe afterwards — never write them yourself. Link related summaries as `[title](./NNNN-slug.md)`.
