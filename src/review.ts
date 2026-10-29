@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { detectForge, fetchForgeIssue, forgeIssueMarkdown, type ForgeName } from "./forge.js";
+import { installStageSkillsAnnounced } from "./stageSkills.js";
 import { formatStageBanner, formatStageDone } from "./terminal.js";
 import { resolveComplexityTier, reviewVerdict, runStage, type StageRunResult } from "./pipeline.js";
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
@@ -220,6 +221,7 @@ export async function runStandaloneReview(
   );
 
   const worktreePath = ensureReviewWorktree(repositoryDirectory, mergeRequest);
+  installStageSkillsAnnounced(worktreePath);
   const baseReference = `origin/${mergeRequest.baseRefName}`;
   const diffStat = gitInDirectory(worktreePath, ["diff", "--stat", `${baseReference}...HEAD`]);
   console.log(`review: worktree ${worktreePath} (detached at ${mergeRequest.headSha.slice(0, 8)})`);

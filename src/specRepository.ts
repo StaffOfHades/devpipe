@@ -55,10 +55,9 @@ export function summaryFileRelativePath(specDirectoryName: string): string {
 
 // info/exclude lives in the common git directory, so one line covers the checkout and
 // every worktree of the repository.
-function excludeWorkingSpecsFromProject(repositoryDirectory: string, specDirectoryName: string): void {
+export function excludeFromProject(repositoryDirectory: string, excludeLine: string): void {
   const commonGitDirectory = git(repositoryDirectory, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
   const excludeFilePath = join(commonGitDirectory, "info", "exclude");
-  const excludeLine = `/specs/${specDirectoryName}/`;
   const existingExcludes = existsSync(excludeFilePath) ? readFileSync(excludeFilePath, "utf8") : "";
   if (existingExcludes.split("\n").includes(excludeLine)) return;
   mkdirSync(dirname(excludeFilePath), { recursive: true });
@@ -71,7 +70,7 @@ function excludeWorkingSpecsFromProject(repositoryDirectory: string, specDirecto
 // — a pre-baked eval spec or a pre-0017 folder just untracked — as the baseline.
 export function ensureSpecRepository(repositoryDirectory: string, specDirectory: string): void {
   mkdirSync(specDirectory, { recursive: true });
-  excludeWorkingSpecsFromProject(repositoryDirectory, basename(specDirectory));
+  excludeFromProject(repositoryDirectory, `/specs/${basename(specDirectory)}/`);
   if (existsSync(join(specDirectory, ".git"))) return;
   git(specDirectory, ["init", "--quiet"]);
   writeFileSync(join(specDirectory, ".gitignore"), "audit.log\n");
