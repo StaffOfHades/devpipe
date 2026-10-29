@@ -1,5 +1,6 @@
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import { basename } from "node:path";
+import type { WriteScope } from "./guardrails.js";
 import { loadPromptFile } from "./prompts.js";
 
 export interface PipelineStageDefinition {
@@ -7,30 +8,49 @@ export interface PipelineStageDefinition {
   allowedTools: string[];
   disallowedTools?: string[];
   mcpServers?: Options["mcpServers"];
+  writeScope: WriteScope;
+  // Runaway guard, not a budget: two to three times the largest turn count the run
+  // log has recorded for the stage. Interactive sessions are uncapped — the human is.
+  maximumTurns: number;
   systemPrompt: string;
-  buildPrompt: (specDirectory: string, taskDescription: string) => string;
+  buildPrompt: (specDirectory: string, taskDescription: string, baseCommitSha?: string) => string;
   buildRetryPrompt?: (specDirectory: string, retryContextFileName: string) => string;
   buildInteractivePrompt?: (specDirectory: string, taskDescription: string) => string;
   interactive?: boolean;
   outputArtifact: string;
 }
 
-const semanticSearchMcpServer = {
-  "claude-context": {
-    command: "npx",
-    args: ["@zilliz/claude-context-mcp@latest"],
-    env: {
-      EMBEDDING_PROVIDER: process.env.EMBEDDING_PROVIDER ?? "Ollama",
-      MILVUS_ADDRESS: process.env.MILVUS_ADDRESS ?? "http://localhost:19530",
-    },
-  },
-};
+// `tools` is what removes the other built-in schemas from every turn's context;
+// `allowedTools` only pre-approves. Skill stays so spec-authoring and code-search load.
+export function stageToolSet(stageDefinition: PipelineStageDefinition): string[] {
+  return [...stageDefinition.allowedTools, "Skill"];
+}
+
+const editInPlaceInstruction =
+  "Apply each adjustment with Edit, in place; never rewrite the whole file. ";
+
+// Tier 4 of the search ladder is opt-in: without a Milvus address the server would be
+// spawned through npx on every research stage only to fail its first call.
+const semanticSearchMcpServers: Options["mcpServers"] = process.env.MILVUS_ADDRESS
+  ? {
+      "claude-context": {
+        command: "npx",
+        args: ["@zilliz/claude-context-mcp@latest"],
+        env: {
+          EMBEDDING_PROVIDER: process.env.EMBEDDING_PROVIDER ?? "Ollama",
+          MILVUS_ADDRESS: process.env.MILVUS_ADDRESS,
+        },
+      },
+    }
+  : undefined;
 
 export const pipelineStages: PipelineStageDefinition[] = [
   {
     stageName: "plan",
-    allowedTools: ["Read", "Glob", "Grep", "Write"],
-    disallowedTools: ["Edit", "Bash", "WebSearch"],
+    allowedTools: ["Read", "Glob", "Grep", "Write", "Edit"],
+    disallowedTools: ["Bash", "WebSearch", "WebFetch"],
+    writeScope: "spec-folder",
+    maximumTurns: 50,
     systemPrompt: loadPromptFile("plan.md"),
     buildPrompt: (specDirectory, taskDescription) =>
       `Task: ${taskDescription}\n\n` +
@@ -41,7 +61,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `Read ${specDirectory}/requirements.md and ${specDirectory}/${retryContextFileName}. ` +
       `The web research in ${retryContextFileName} answers your NEEDS-WEB: questions. Resolve ` +
       `each NEEDS-WEB: line with a DECIDED: line grounded in those findings and update the ` +
-      `rest of the document accordingly. Under 120 lines.`,
+      `rest of the document accordingly, editing in place. Under 120 lines.`,
     buildInteractivePrompt: (specDirectory, taskDescription) =>
       `Task: ${taskDescription}\n\n` +
       `Draft ${specDirectory}/requirements.md following the spec-authoring skill (goal, ` +
@@ -49,16 +69,19 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `Then present in chat, tersely: the requirements as drafted, your concerns, and every ` +
       `question you need answered. I will reply with adjustments and answers; fold each ` +
       `into requirements.md, recording conversational decisions as DECIDED: lines and ` +
-      `resolving OPEN: lines the same way. Anything decided in this conversation must ` +
-      `land in the file — the transcript is discarded. Iterate until I approve.`,
+      `resolving OPEN: lines the same way. ${editInPlaceInstruction}` +
+      `Anything decided in this conversation must land in the file — the transcript is ` +
+      `discarded. Iterate until I approve.`,
     interactive: true,
     outputArtifact: "requirements.md",
   },
   {
     stageName: "research",
-    allowedTools: ["Read", "Glob", "Grep", "Bash", "Write"],
-    disallowedTools: ["Edit"],
-    mcpServers: semanticSearchMcpServer,
+    allowedTools: ["Read", "Glob", "Grep", "Bash", "Write", "Edit"],
+    disallowedTools: ["WebSearch", "WebFetch"],
+    mcpServers: semanticSearchMcpServers,
+    writeScope: "spec-folder",
+    maximumTurns: 80,
     systemPrompt: loadPromptFile("research.md"),
     buildPrompt: (specDirectory) =>
       `Read ${specDirectory}/requirements.md. Investigate the codebase and write ` +
@@ -68,13 +91,15 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md, and ` +
       `${specDirectory}/${retryContextFileName}. The web research in ${retryContextFileName} ` +
       `answers your NEEDS-WEB: questions. Resolve each NEEDS-WEB: line in research.md with a ` +
-      `DECIDED: line grounded in those findings. Under 100 lines.`,
+      `DECIDED: line grounded in those findings, editing in place. Under 100 lines.`,
     outputArtifact: "research.md",
   },
   {
     stageName: "web-research",
-    allowedTools: ["WebSearch", "WebFetch", "Read", "Write"],
-    disallowedTools: ["Edit", "Bash"],
+    allowedTools: ["WebSearch", "WebFetch", "Read", "Write", "Edit"],
+    disallowedTools: ["Bash"],
+    writeScope: "spec-folder",
+    maximumTurns: 80,
     systemPrompt: loadPromptFile("web-research.md"),
     buildPrompt: (specDirectory, needsWebQuestions) =>
       `Questions to research:\n${needsWebQuestions}\n\n` +
@@ -84,8 +109,10 @@ export const pipelineStages: PipelineStageDefinition[] = [
   },
   {
     stageName: "solution",
-    allowedTools: ["Read", "Glob", "Grep", "Write"],
-    disallowedTools: ["Edit", "Bash", "WebSearch"],
+    allowedTools: ["Read", "Glob", "Grep", "Write", "Edit"],
+    disallowedTools: ["Bash", "WebSearch", "WebFetch"],
+    writeScope: "spec-folder",
+    maximumTurns: 50,
     systemPrompt: loadPromptFile("solution.md"),
     buildPrompt: (specDirectory, taskDescription) =>
       `Task: ${taskDescription}\n\n` +
@@ -103,14 +130,18 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `cheap-and-efficient, status-quo) with convergence notes and unsatisfiable acceptance ` +
       `criteria; under 120 lines. Then present the archetypes in chat, tersely, with your ` +
       `recommendation if one dominates. I will choose, adjust, or mix; record the outcome as ` +
-      `'DECIDED: solution <slug-or-hybrid> — <why>' in the file. Anything decided in this ` +
-      `conversation must land in the file — the transcript is discarded. Iterate until I approve.`,
+      `'DECIDED: solution <slug-or-hybrid> — <why>' in the file. ${editInPlaceInstruction}` +
+      `Anything decided in this conversation must land in the file — the transcript is ` +
+      `discarded. Iterate until I approve.`,
     interactive: true,
     outputArtifact: "solution.md",
   },
   {
     stageName: "implement",
     allowedTools: ["Read", "Glob", "Grep", "Edit", "Write", "Bash"],
+    disallowedTools: ["WebSearch", "WebFetch"],
+    writeScope: "repository",
+    maximumTurns: 250,
     systemPrompt: loadPromptFile("implement.md"),
     buildPrompt: (specDirectory) =>
       `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md, and ` +
@@ -127,22 +158,29 @@ export const pipelineStages: PipelineStageDefinition[] = [
   },
   {
     stageName: "review",
-    allowedTools: ["Read", "Glob", "Grep", "Bash", "Write"],
-    disallowedTools: ["Edit"],
+    allowedTools: ["Read", "Glob", "Grep", "Bash", "Write", "Edit"],
+    disallowedTools: ["WebSearch", "WebFetch"],
+    // Write and Edit reach only the spec folder (guardrail hook): the reviewer reports,
+    // never fixes, and that is enforced by code rather than by the prompt alone.
+    writeScope: "spec-folder",
+    maximumTurns: 80,
     systemPrompt: loadPromptFile("review.md"),
-    buildPrompt: (specDirectory) =>
+    buildPrompt: (specDirectory, _taskDescription, baseCommitSha) =>
       `Read ${specDirectory}/requirements.md and ${specDirectory}/solution.md; consult ` +
       `${specDirectory}/implementation-notes.md for recorded reasoning behind departures. ` +
-      `Run git diff against the pipeline start tag to see all changes. Write ` +
+      `The run started from commit ${baseCommitSha ?? "(see base-commit.md)"}; run ` +
+      `git diff ${baseCommitSha ?? "<base commit>"} via Bash to see all changes. Write ` +
       `${specDirectory}/review.md with findings and a verdict line: VERDICT: APPROVE or ` +
       `VERDICT: REQUEST_CHANGES.`,
     outputArtifact: "review.md",
   },
   {
     stageName: "merge-request",
-    allowedTools: ["Read", "Write"],
+    allowedTools: ["Read", "Write", "Edit"],
     // Pushing and opening the MR are deterministic code after this stage (src/publish.ts).
-    disallowedTools: ["Edit", "Bash", "WebSearch"],
+    disallowedTools: ["Bash", "WebSearch", "WebFetch"],
+    writeScope: "spec-folder-and-summary",
+    maximumTurns: 40,
     systemPrompt: loadPromptFile("merge-request.md"),
     buildPrompt: (specDirectory) =>
       `Read ${specDirectory}/requirements.md, solution.md, implementation-notes.md, and ` +
@@ -161,8 +199,10 @@ export const pipelineStages: PipelineStageDefinition[] = [
   },
   {
     stageName: "tickets",
-    allowedTools: ["Read", "Glob", "Grep", "Write"],
-    disallowedTools: ["Edit", "Bash", "WebSearch"],
+    allowedTools: ["Read", "Glob", "Grep", "Write", "Edit"],
+    disallowedTools: ["Bash", "WebSearch", "WebFetch"],
+    writeScope: "spec-folder",
+    maximumTurns: 60,
     systemPrompt: loadPromptFile("tickets.md"),
     buildPrompt: (documentDirectory, documentPath) =>
       `Read ${documentPath}. Break it down into the smallest set of independently ` +
@@ -174,8 +214,8 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `section per ticket with a self-contained body, optional 'PARENT:' and 'RELATES:' lines, ` +
       `parents before children. Then present the breakdown in chat, tersely: each ticket in a ` +
       `line, your scoping concerns, and any question you need answered. I will merge, split, ` +
-      `re-scope, or drop tickets; fold every adjustment into the file — the transcript is ` +
-      `discarded. Iterate until I approve.`,
+      `re-scope, or drop tickets; fold every adjustment into the file. ${editInPlaceInstruction}` +
+      `The transcript is discarded. Iterate until I approve.`,
     interactive: true,
     outputArtifact: "tickets.md",
   },

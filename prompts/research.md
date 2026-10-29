@@ -6,3 +6,4 @@ existing conventions the implementer must follow — not code suggestions. You h
 web access — never state current external facts (library versions, API behavior) from
 memory. When a finding depends on such information, add a line 'NEEDS-WEB: <specific
 question>' and leave it undetermined; a separate web-research stage will answer it.
+When no claude-context tools are present, the ladder ends at tier 3 — do not look for them.

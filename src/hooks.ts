@@ -3,6 +3,7 @@ import { appendFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
 import type { HookCallbackMatcher } from "@anthropic-ai/claude-agent-sdk";
 import { canonicalPath, commitAllSpecChanges, commitSpecFile, isInsideDirectory } from "./specRepository.js";
+import { createGuardrailHook, guardrailToolMatcher, type WriteScope } from "./guardrails.js";
 
 function currentTimestamp(): string {
   return new Date().toISOString();
@@ -79,11 +80,18 @@ export function buildStageHooks(
   stageName: string,
   workingDirectory: string,
   specDirectory: string,
+  writeScope: WriteScope,
   gitCheckpointEnabled = true,
 ): Record<string, HookCallbackMatcher[]> {
   const postToolUseHooks = [createAuditLogHook(join(specDirectory, "audit.log"), workingDirectory)];
   if (gitCheckpointEnabled) postToolUseHooks.push(createGitCheckpointHook(stageName, workingDirectory, specDirectory));
   return {
+    PreToolUse: [
+      {
+        matcher: guardrailToolMatcher,
+        hooks: [createGuardrailHook({ stageName, workingDirectory, specDirectory, writeScope })],
+      },
+    ],
     PostToolUse: [
       {
         matcher: "Edit|Write",

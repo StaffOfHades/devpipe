@@ -3,7 +3,7 @@ import { execFileSync, execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { pipelineStages, type PipelineStageDefinition } from "./stages.js";
+import { pipelineStages, stageToolSet, type PipelineStageDefinition } from "./stages.js";
 import { buildStageHooks } from "./hooks.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
 import { formatStageBanner, formatStageDone, paint, StageProgress, type StagePosition } from "./terminal.js";
@@ -114,10 +114,66 @@ export function extractUnresolvedMarkerLines(documentText: string, marker: strin
   return unresolvedQuestions;
 }
 
+// Only a line that starts with the marker counts — leading markdown decoration
+// tolerated — so a review quoting a verdict inside a finding cannot flip the gate.
+// REQUEST_CHANGES wins when both appear.
+const verdictLinePattern = /^[\s*_#>`-]*VERDICT(?:-\d+)?:\s*(APPROVE|REQUEST_CHANGES)\b/i;
+
 export function reviewVerdict(reviewDocument: string): "APPROVE" | "REQUEST_CHANGES" | "MISSING" {
-  if (reviewDocument.includes("VERDICT: REQUEST_CHANGES")) return "REQUEST_CHANGES";
-  if (reviewDocument.includes("VERDICT: APPROVE")) return "APPROVE";
+  const verdicts = reviewDocument
+    .split("\n")
+    .map((line) => verdictLinePattern.exec(line)?.[1]?.toUpperCase())
+    .filter((verdict): verdict is string => verdict !== undefined);
+  if (verdicts.includes("REQUEST_CHANGES")) return "REQUEST_CHANGES";
+  if (verdicts.includes("APPROVE")) return "APPROVE";
   return "MISSING";
+}
+
+const baseCommitFileName = "base-commit.md";
+
+export function parseBaseCommitSha(documentText: string): string | undefined {
+  const shaCandidate = extractMarkerLines(documentText, "BASE-COMMIT:")[0]?.replace(/^\s*BASE-COMMIT:\s*/, "").trim();
+  return shaCandidate && /^[0-9a-f]{7,40}$/i.test(shaCandidate) ? shaCandidate : undefined;
+}
+
+// The run's base is a commit recorded in the spec folder, not a repository tag: tags
+// are shared by every worktree of a repository, so a tag would be clobbered by the next
+// concurrent run and the reviewer would diff against a stranger's start.
+function recordBaseCommit(specDirectory: string, executionDirectory: string): void {
+  const headSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: executionDirectory }).toString().trim();
+  writeSpecFile(specDirectory, baseCommitFileName, `BASE-COMMIT: ${headSha}\n`);
+}
+
+// Runs started before base-commit.md existed carry a pipeline-start tag; adopt it once.
+export function readBaseCommitSha(specDirectory: string, executionDirectory: string): string {
+  const recordedSha = parseBaseCommitSha(readSpecArtifact(specDirectory, baseCommitFileName));
+  if (recordedSha) return recordedSha;
+  try {
+    const legacyTagSha = execFileSync("git", ["rev-parse", "pipeline-start^{commit}"], {
+      cwd: executionDirectory,
+      stdio: "pipe",
+    })
+      .toString()
+      .trim();
+    writeSpecFile(specDirectory, baseCommitFileName, `BASE-COMMIT: ${legacyTagSha}\n`);
+    return legacyTagSha;
+  } catch {
+    throw new Error(
+      `base commit unknown: write ${join(specDirectory, baseCommitFileName)} with ` +
+        `'BASE-COMMIT: <sha>' (the commit the run started from)`,
+    );
+  }
+}
+
+function defaultStagePrompt(
+  stageDefinition: PipelineStageDefinition,
+  specDirectory: string,
+  taskDescription: string,
+  executionDirectory: string,
+): string {
+  const baseCommitSha =
+    stageDefinition.stageName === "review" ? readBaseCommitSha(specDirectory, executionDirectory) : undefined;
+  return stageDefinition.buildPrompt(specDirectory, taskDescription, baseCommitSha);
 }
 
 function stageDefinitionByName(stageName: string): PipelineStageDefinition {
@@ -216,12 +272,15 @@ export async function runStage(
         allowedTools: stageDefinition.allowedTools,
         disallowedTools: stageDefinition.disallowedTools,
         mcpServers: stageDefinition.mcpServers,
+        tools: stageToolSet(stageDefinition),
+        maxTurns: stageDefinition.maximumTurns,
         permissionMode: "acceptEdits",
         settingSources: ["project"],
         hooks: buildStageHooks(
           stageDefinition.stageName,
           workingDirectory,
           specDirectory,
+          stageDefinition.writeScope,
           gitCheckpointEnabled,
         ),
       },
@@ -232,6 +291,11 @@ export async function runStage(
         resultText = "result" in message ? String(message.result ?? "") : "";
         costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
         numTurns = "num_turns" in message ? Number(message.num_turns ?? 0) : 0;
+        // A capped or errored stage still falls through to its gate, which reads the
+        // artifact it managed to write; the notice says why that gate may now halt.
+        if (message.subtype !== "success") {
+          stageProgress.print(paint(`  ■ stage ended early: ${message.subtype}`, "yellow", "bold"));
+        }
       }
     }
   } catch (sessionError) {
@@ -384,6 +448,7 @@ export async function runPipeline(
     );
     if (runWorktree.worktreeAdded) runWorktreeSetupCommands(runWorktree.worktreePath);
   }
+  installStageSkillsAnnounced(executionDirectory);
 
   // Working specs live next to the change they describe, in the run worktree, excluded
   // from the project and versioned in their own repository: they never reach the branch
@@ -402,7 +467,7 @@ export async function runPipeline(
   ensureSpecRepository(executionDirectory, specDirectory);
   if (!resumeSpecDirectoryName) {
     if (issueMarkdown) writeSpecFile(specDirectory, "issue.md", issueMarkdown);
-    execFileSync("git", ["tag", "-f", "pipeline-start"], { cwd: executionDirectory });
+    recordBaseCommit(specDirectory, executionDirectory);
   }
 
   const runStartedAt = new Date();
@@ -448,7 +513,6 @@ export async function runPipeline(
     let currentNode: PipelineNodeName = startNode ?? "plan";
     let validationRetryCount = 0;
     let reviewIterationCount = 0;
-  installStageSkillsAnnounced(executionDirectory);
     let retryContextFileName: string | undefined = resumeRetryContextFileName;
     const webResearchCompletedStages = new Set<PipelineNodeName>();
     const startingImplementModelIdentifier =
@@ -547,7 +611,7 @@ export async function runPipeline(
         ? stageDefinition.buildRetryPrompt(specDirectory, retryContextFileName)
         : runInteractively && stageDefinition.buildInteractivePrompt
           ? stageDefinition.buildInteractivePrompt(specDirectory, taskDescription)
-          : stageDefinition.buildPrompt(specDirectory, taskDescription);
+          : defaultStagePrompt(stageDefinition, specDirectory, taskDescription, executionDirectory);
     usageLimitResumeNode = currentNode;
     usageLimitResumeFlags =
       currentNode === "implement"
@@ -829,7 +893,7 @@ async function runManualStageSequence(
       modelForStageAtTier(stageDefinition.stageName, complexityTier),
       runInteractively && stageDefinition.buildInteractivePrompt
         ? stageDefinition.buildInteractivePrompt(specDirectory, taskDescription)
-        : stageDefinition.buildPrompt(specDirectory, taskDescription),
+        : defaultStagePrompt(stageDefinition, specDirectory, taskDescription, workingDirectory),
       specDirectory,
       workingDirectory,
       stageResults,
