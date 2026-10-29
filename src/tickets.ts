@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { runInteractiveStage } from "./interactive.js";
+import { installStageSkillsAnnounced } from "./stageSkills.js";
 import { formatStageBanner, formatStageDone } from "./terminal.js";
 import { resolveComplexityTier, runStage, type StageRunResult } from "./pipeline.js";
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
@@ -147,6 +148,7 @@ export async function runTicketBreakdown(
   if (!ticketsStageDefinition) throw new Error("tickets stage definition missing");
 
   const runStartedAt = new Date();
+  installStageSkillsAnnounced(repositoryDirectory);
   const stageResults: StageRunResult[] = [];
   let breakdownOutcome = "error: unknown";
   let complexityTier: ComplexityTier | undefined;

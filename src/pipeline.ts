@@ -5,6 +5,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pipelineStages, type PipelineStageDefinition } from "./stages.js";
 import { buildStageHooks } from "./hooks.js";
+import { installStageSkillsAnnounced } from "./stageSkills.js";
 import { formatStageBanner, formatStageDone, paint, StageProgress, type StagePosition } from "./terminal.js";
 import { claudeExecutableOptions, UsageLimitReachedError, UsageLimitWatcher } from "./claudeCli.js";
 import {
@@ -447,6 +448,7 @@ export async function runPipeline(
     let currentNode: PipelineNodeName = startNode ?? "plan";
     let validationRetryCount = 0;
     let reviewIterationCount = 0;
+  installStageSkillsAnnounced(executionDirectory);
     let retryContextFileName: string | undefined = resumeRetryContextFileName;
     const webResearchCompletedStages = new Set<PipelineNodeName>();
     const startingImplementModelIdentifier =

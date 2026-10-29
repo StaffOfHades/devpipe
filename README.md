@@ -181,8 +181,10 @@ works), unset `publishOnMergeRequest` means manual publish. Jira needs
 Bitbucket uses `BITBUCKET_USERNAME`/`BITBUCKET_APP_PASSWORD`.
 
 The target repo must also provide `.claude/settings.json` allowlisting the
-stage tools (Bash/Read/Edit/Write/Glob/Grep) — stages load settings and
-skills from the target repo only.
+stage tools (Bash/Read/Edit/Write/Glob/Grep). Stages load settings and
+skills from the run directory only, never from `~/.claude`; devpipe installs its
+own `spec-authoring` and `code-search` skills there each run (excluded from
+commits). A skill of the same name that the repo has committed takes precedence.
 
 ## Evals
 
