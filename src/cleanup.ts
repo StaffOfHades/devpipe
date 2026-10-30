@@ -3,6 +3,13 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { bitbucketAuthenticationArguments, bitbucketRepositoryPath, detectForge } from "./forge.js";
 import { parseMergeRequestNumber } from "./review.js";
+import {
+  devpipeCommit,
+  formatSpecFormatFinding,
+  lintSpecFolder,
+  parseSpecFormatVersion,
+  type SpecFormatFinding,
+} from "./specFormat.js";
 import { canonicalPath, collectHumanSpecEdits, specDirectoryPath, writeSpecFile } from "./specRepository.js";
 import { archiveRootForRepository, specDirectoryNameFromRunBranch, worktreesRootForRepository } from "./worktree.js";
 
@@ -21,7 +28,13 @@ export interface RunWorkspace {
 }
 
 export type CleanupDecision =
-  | { specDirectoryName: string; action: "removed" | "would-remove"; reason: string; archivePath: string }
+  | {
+      specDirectoryName: string;
+      action: "removed" | "would-remove";
+      reason: string;
+      archivePath: string;
+      formatFindings: SpecFormatFinding[];
+    }
   | { specDirectoryName: string; action: "kept"; reason: string };
 
 export interface CleanupOptions {
@@ -135,12 +148,23 @@ function keepReason(
   return undefined;
 }
 
+// Pre-0019 runs wrote no stamp; "unknown" tells the reader to fall back to inspection.
+function recordedSpecFormatVersion(specDirectory: string): string {
+  const baseCommitPath = join(specDirectory, "base-commit.md");
+  const recordedVersion = existsSync(baseCommitPath)
+    ? parseSpecFormatVersion(readFileSync(baseCommitPath, "utf8"))
+    : undefined;
+  return recordedVersion === undefined ? "unknown" : String(recordedVersion);
+}
+
 function cleanupMarkdown(
   workspace: RunWorkspace,
+  specDirectory: string,
   mergeRequestStatus: MergeRequestStatus | undefined,
   branchHead: string,
   archivedAt: string,
   forced: boolean,
+  formatFindings: SpecFormatFinding[],
 ): string {
   const mergeRequestLines =
     mergeRequestStatus === undefined
@@ -157,7 +181,12 @@ function cleanupMarkdown(
     `BRANCH: ${workspace.branchName}\n` +
     `BRANCH-HEAD: ${branchHead}\n` +
     `WORKTREE: ${workspace.worktreePath}\n` +
-    (forced ? `FORCED: removed regardless of MR state and worktree status\n` : "")
+    (forced ? `FORCED: removed regardless of MR state and worktree status\n` : "") +
+    `SPEC-FORMAT: ${recordedSpecFormatVersion(specDirectory)}\n` +
+    `DEVPIPE-COMMIT: ${devpipeCommit()}\n` +
+    (formatFindings.length === 0
+      ? "FORMAT-LINT: clean\n"
+      : formatFindings.map((finding) => `FORMAT-LINT: ${formatSpecFormatFinding(finding)}\n`).join(""))
   );
 }
 
@@ -181,13 +210,18 @@ function archiveAndRemove(
   archivePath: string,
   forced: boolean,
   archivedAt: string,
+  formatFindings: SpecFormatFinding[],
 ): void {
   if (existsSync(specDirectory) && !existsSync(archivePath)) {
     collectHumanSpecEdits(specDirectory);
     mkdirSync(dirname(archivePath), { recursive: true });
     cpSync(specDirectory, archivePath, { recursive: true });
     const branchHead = git(workspace.worktreePath, ["rev-parse", "HEAD"]);
-    writeSpecFile(archivePath, "cleanup.md", cleanupMarkdown(workspace, mergeRequestStatus, branchHead, archivedAt, forced));
+    writeSpecFile(
+      archivePath,
+      "cleanup.md",
+      cleanupMarkdown(workspace, specDirectory, mergeRequestStatus, branchHead, archivedAt, forced, formatFindings),
+    );
   }
   git(repositoryDirectory, ["worktree", "remove", "--force", workspace.worktreePath]);
   git(repositoryDirectory, ["branch", "-D", workspace.branchName]);
@@ -232,10 +266,26 @@ export function cleanupRuns(repositoryDirectory: string, cleanupOptions: Cleanup
     const reason = force
       ? "forced"
       : `MR merged${mergeRequestStatus?.mergedAt ? ` ${mergeRequestStatus.mergedAt.slice(0, 10)}` : ""}: ${mergeRequestStatus?.url}`;
+    const formatFindings = existsSync(specDirectory) ? lintSpecFolder(specDirectory) : [];
     if (!dryRun) {
-      archiveAndRemove(repositoryDirectory, workspace, specDirectory, mergeRequestStatus, archivePath, force, now().toISOString());
+      archiveAndRemove(
+        repositoryDirectory,
+        workspace,
+        specDirectory,
+        mergeRequestStatus,
+        archivePath,
+        force,
+        now().toISOString(),
+        formatFindings,
+      );
     }
-    decisions.push({ specDirectoryName: workspace.specDirectoryName, action: dryRun ? "would-remove" : "removed", reason, archivePath });
+    decisions.push({
+      specDirectoryName: workspace.specDirectoryName,
+      action: dryRun ? "would-remove" : "removed",
+      reason,
+      archivePath,
+      formatFindings,
+    });
   }
   return decisions;
 }
@@ -243,5 +293,6 @@ export function cleanupRuns(repositoryDirectory: string, cleanupOptions: Cleanup
 export function formatCleanupDecision(decision: CleanupDecision): string {
   if (decision.action === "kept") return `cleanup: ${decision.specDirectoryName} — kept: ${decision.reason}`;
   const verb = decision.action === "removed" ? "archived and removed" : "would archive and remove";
-  return `cleanup: ${decision.specDirectoryName} — ${verb} (${decision.reason}); archive ${decision.archivePath}`;
+  const findingLines = decision.formatFindings.map((finding) => `\n  format: ${formatSpecFormatFinding(finding)}`).join("");
+  return `cleanup: ${decision.specDirectoryName} — ${verb} (${decision.reason}); archive ${decision.archivePath}${findingLines}`;
 }

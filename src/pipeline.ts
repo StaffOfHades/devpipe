@@ -29,6 +29,13 @@ import {
   writeSpecFile,
 } from "./specRepository.js";
 import { appendRunLogEntry } from "./runLog.js";
+import {
+  extractMarkerLines,
+  extractUnresolvedMarkerLines,
+  reviewVerdict,
+  specFormatStampLines,
+} from "./specFormat.js";
+export { extractMarkerLines, extractUnresolvedMarkerLines, reviewVerdict } from "./specFormat.js";
 import { publishMergeRequestTicketNote, readTrackerConfig } from "./tracker.js";
 import {
   ensureRunWorktree,
@@ -71,66 +78,6 @@ export const pipelineNodeNames: PipelineNodeName[] = [
 const maximumValidationRetries = 2;
 const maximumReviewIterations = 2;
 
-function markerLinePattern(marker: string): RegExp {
-  const markerWord = marker.endsWith(":") ? marker.slice(0, -1) : marker;
-  return new RegExp(`^${markerWord}(?:-\\d+)?:`);
-}
-
-const decidedLinePattern = markerLinePattern("DECIDED:");
-
-export function extractMarkerLines(documentText: string, marker: string): string[] {
-  const linePattern = markerLinePattern(marker);
-  return documentText.split("\n").filter((line) => linePattern.test(line.trimStart()));
-}
-
-// An OPEN: (or NEEDS-WEB:) marker counts as resolved when its question block
-// is answered by a DECIDED: line — answering directly under the question is
-// the resolution convention taught by the spec-authoring skill. Questions may
-// wrap across lines: the block extends through continuation lines until a
-// blank line, heading, or another marker, and the DECIDED: must be the block's
-// terminator or the first content after its trailing blank gap. A DECIDED:
-// anywhere else in the document does not clear the gate.
-export function extractUnresolvedMarkerLines(documentText: string, marker: string): string[] {
-  const linePattern = markerLinePattern(marker);
-  const documentLines = documentText.split("\n");
-  const unresolvedQuestions: string[] = [];
-  for (let lineIndex = 0; lineIndex < documentLines.length; lineIndex += 1) {
-    if (!linePattern.test(documentLines[lineIndex].trimStart())) continue;
-    let scanIndex = lineIndex + 1;
-    while (
-      scanIndex < documentLines.length &&
-      documentLines[scanIndex].trim() !== "" &&
-      !documentLines[scanIndex].trimStart().startsWith("#") &&
-      !linePattern.test(documentLines[scanIndex].trimStart()) &&
-      !decidedLinePattern.test(documentLines[scanIndex].trimStart())
-    ) {
-      scanIndex += 1;
-    }
-    while (scanIndex < documentLines.length && documentLines[scanIndex].trim() === "") {
-      scanIndex += 1;
-    }
-    const resolvedByDecidedLine =
-      scanIndex < documentLines.length && decidedLinePattern.test(documentLines[scanIndex].trimStart());
-    if (!resolvedByDecidedLine) unresolvedQuestions.push(documentLines[lineIndex].trim());
-  }
-  return unresolvedQuestions;
-}
-
-// Only a line that starts with the marker counts — leading markdown decoration
-// tolerated — so a review quoting a verdict inside a finding cannot flip the gate.
-// REQUEST_CHANGES wins when both appear.
-const verdictLinePattern = /^[\s*_#>`-]*VERDICT(?:-\d+)?:\s*(APPROVE|REQUEST_CHANGES)\b/i;
-
-export function reviewVerdict(reviewDocument: string): "APPROVE" | "REQUEST_CHANGES" | "MISSING" {
-  const verdicts = reviewDocument
-    .split("\n")
-    .map((line) => verdictLinePattern.exec(line)?.[1]?.toUpperCase())
-    .filter((verdict): verdict is string => verdict !== undefined);
-  if (verdicts.includes("REQUEST_CHANGES")) return "REQUEST_CHANGES";
-  if (verdicts.includes("APPROVE")) return "APPROVE";
-  return "MISSING";
-}
-
 const baseCommitFileName = "base-commit.md";
 
 export function parseBaseCommitSha(documentText: string): string | undefined {
@@ -143,7 +90,7 @@ export function parseBaseCommitSha(documentText: string): string | undefined {
 // concurrent run and the reviewer would diff against a stranger's start.
 function recordBaseCommit(specDirectory: string, executionDirectory: string): void {
   const headSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: executionDirectory }).toString().trim();
-  writeSpecFile(specDirectory, baseCommitFileName, `BASE-COMMIT: ${headSha}\n`);
+  writeSpecFile(specDirectory, baseCommitFileName, `BASE-COMMIT: ${headSha}\n${specFormatStampLines()}`);
 }
 
 // Runs started before base-commit.md existed carry a pipeline-start tag; adopt it once.
@@ -157,7 +104,7 @@ export function readBaseCommitSha(specDirectory: string, executionDirectory: str
     })
       .toString()
       .trim();
-    writeSpecFile(specDirectory, baseCommitFileName, `BASE-COMMIT: ${legacyTagSha}\n`);
+    writeSpecFile(specDirectory, baseCommitFileName, `BASE-COMMIT: ${legacyTagSha}\n${specFormatStampLines()}`);
     return legacyTagSha;
   } catch {
     throw new Error(
