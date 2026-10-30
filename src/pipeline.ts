@@ -32,6 +32,7 @@ import { appendRunLogEntry } from "./runLog.js";
 import { publishMergeRequestTicketNote, readTrackerConfig } from "./tracker.js";
 import {
   ensureRunWorktree,
+  archivedRunNumbers,
   existingRunBranchNumbers,
   runBranchName,
   runWorktreeSetupCommands,
@@ -196,7 +197,12 @@ function nextSpecDirectoryName(workingDirectory: string, taskDescription: string
         .filter((sequenceDigits): sequenceDigits is string => sequenceDigits !== undefined)
         .map(Number)
     : [];
-  const highestExistingNumber = Math.max(0, ...checkoutSpecNumbers, ...existingRunBranchNumbers(workingDirectory));
+  const highestExistingNumber = Math.max(
+    0,
+    ...checkoutSpecNumbers,
+    ...existingRunBranchNumbers(workingDirectory),
+    ...archivedRunNumbers(workingDirectory),
+  );
   const sequenceNumber = String(highestExistingNumber + 1).padStart(4, "0");
   const slug = taskDescription
     .toLowerCase()

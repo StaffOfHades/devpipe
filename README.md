@@ -33,8 +33,10 @@ Two ideas drive the design:
    your checkout is never touched. Open the worktree folder to read or edit
    specs at a halt and to run the change — a branch can be checked out in only
    one worktree, so don't switch your checkout to it. Once the MR merges,
-   `git worktree remove` it (that deletes its working specs; the committed
-   summary remains). `--no-worktree` opts out.
+   `devpipe cleanup` archives the working specs (with their git history) to
+   `~/.devpipe/archive/` and removes the worktree and branch; runs with an
+   open MR, uncommitted changes or unpushed commits are kept and the reason
+   printed. `--no-worktree` opts out.
 3. **Plan** — writes `requirements.md`. Interactive in a TTY: the agent
    drafts, you adjust in conversation, type `approve` to end the stage.
    Unresolved `OPEN:` lines halt the run for you to answer in the file.
@@ -94,12 +96,13 @@ told which files changed and shown the diff.
 
 | File | Role |
 |---|---|
-| `src/index.ts` | CLI: flag parsing, subcommand dispatch (`review`, `tickets`, `ticket-note`, `eval`, default pipeline run), `--issue` ticket fetch into `issue.md` + the task description |
+| `src/index.ts` | CLI: flag parsing, subcommand dispatch (`review`, `tickets`, `ticket-note`, `cleanup`, `eval`, default pipeline run), `--issue` ticket fetch into `issue.md` + the task description |
 | `src/pipeline.ts` | The orchestrator: `runPipeline`'s transition loop over nodes, gate checks (`OPEN:`, `DECIDED:`, `VERDICT:`), the validate node, retry caps, model escalation, halt/resume messages, the ticket-note terminal node, run-log emission; `runStage` wraps one headless `query()` call |
 | `src/stages.ts` | Declarative stage table: per stage the tool allowlist, MCP servers, system-prompt file, prompt builders (initial / retry / interactive), and output artifact |
 | `src/router.ts` | Complexity classification (Haiku, `COMPLEXITY:` line parse), the (stage × tier) → model table, the escalation ladder |
 | `src/interactive.ts` | Conversational stage session over a streaming-input `query()`: readline loop, your replies become agent turns, `approve` ends the stage; requires a TTY, falls back to headless |
-| `src/worktree.ts` | Run isolation: branch + worktree creation/reuse under `~/.devpipe/worktrees/<repo>-<hash>/`, `.devpipe.json` `setupCommands` on creation, reviews root under `~/.devpipe/reviews/` |
+| `src/worktree.ts` | Run isolation: branch + worktree creation/reuse under `~/.devpipe/worktrees/<repo>-<hash>/`, `.devpipe.json` `setupCommands` on creation, reviews root under `~/.devpipe/reviews/`, archive root under `~/.devpipe/archive/`; `DEVPIPE_HOME` moves all three |
+| `src/cleanup.ts` | `devpipe cleanup`: for each run worktree, reads the MR from `publish.md`, asks the forge whether it merged, archives the spec folder (git history + `cleanup.md`) and removes worktree, branch and exclude line; keeps open, dirty, unpushed or unpublished runs with a reason; `--dry-run`, `--force` by name |
 | `src/hooks.ts` | PostToolUse hooks on Edit\|Write: audit-log line + git checkpoint commit to the repository owning the file (spec folder or run branch); checkpointing is disabled for read-mostly entries (standalone review, tickets) |
 | `src/specRepository.ts` | Working spec folders (specs/0017): exclude line, per-folder git repo, commit-on-write for code-written specs, human-edit detection + prompt notice, pre-0017 migration out of the worktree |
 | `src/publish.ts` | After the merge-request stage: plain push of the run branch, then create-or-update the MR (gh / glab / Bitbucket REST); writes `publish.md` |
@@ -125,6 +128,7 @@ devpipe "<task>"  [--issue <ref>] [--stages plan,research,...] [--spec NNNN-slug
 devpipe review <MR-ref> [--post [--formal]]
 devpipe tickets <doc-path> [--post]
 devpipe ticket-note <ticket-ref> --spec <NNNN-slug>
+devpipe cleanup [NNNN-slug ...] [--dry-run] [--force]
 devpipe eval [--only <name>]
 ```
 

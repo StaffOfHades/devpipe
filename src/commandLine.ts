@@ -8,6 +8,7 @@ export const devpipeUsageText =
   "       devpipe review <MR-ref> [--post [--formal]]\n" +
   "       devpipe tickets <doc-path> [--post]\n" +
   "       devpipe ticket-note <ticket-ref> --spec <NNNN-slug>\n" +
+  "       devpipe cleanup [NNNN-slug ...] [--dry-run] [--force]\n" +
   "       devpipe eval [--only <name>]\n" +
   "       devpipe --help";
 
