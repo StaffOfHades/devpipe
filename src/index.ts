@@ -9,6 +9,7 @@ import {
   takeBooleanFlag,
   takeFlagValue,
 } from "./commandLine.js";
+import { cleanupRuns, formatCleanupDecision } from "./cleanup.js";
 import { runEvalHarness } from "./evals.js";
 import { pipelineNodeNames, runPipeline, type PipelineNodeName } from "./pipeline.js";
 import { postStandaloneReview, runStandaloneReview } from "./review.js";
@@ -29,6 +30,17 @@ async function main(): Promise<void> {
     rejectUnrecognizedFlags(evalArguments);
     const allEvalsPassed = await runEvalHarness(onlyEvalName);
     process.exit(allEvalsPassed ? 0 : 1);
+  }
+
+  if (commandLineArguments[0] === "cleanup") {
+    const cleanupArguments = commandLineArguments.slice(1);
+    const dryRunFlag = takeBooleanFlag(cleanupArguments, "--dry-run");
+    const forceFlag = takeBooleanFlag(cleanupArguments, "--force");
+    rejectUnrecognizedFlags(cleanupArguments);
+    const decisions = cleanupRuns(process.cwd(), { runNames: cleanupArguments, dryRun: dryRunFlag, force: forceFlag });
+    if (decisions.length === 0) console.log("cleanup: no run worktrees for this repository");
+    for (const decision of decisions) console.log(formatCleanupDecision(decision));
+    return;
   }
 
   if (commandLineArguments[0] === "review") {

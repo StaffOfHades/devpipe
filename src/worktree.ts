@@ -1,6 +1,6 @@
 import { execFileSync, execSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -16,14 +16,36 @@ export function runBranchName(specDirectoryName: string): string {
   return `${runBranchPrefix}${specDirectoryName}`;
 }
 
-export function worktreesRootForRepository(repositoryRoot: string): string {
+export function specDirectoryNameFromRunBranch(branchName: string): string | undefined {
+  return branchName.startsWith(runBranchPrefix) ? branchName.slice(runBranchPrefix.length) : undefined;
+}
+
+// Everything devpipe keeps outside target repositories lives here; the unit suite points
+// DEVPIPE_HOME at a temp directory so worktrees and archives never land under ~/.devpipe.
+export function devpipeHomeDirectory(): string {
+  return process.env.DEVPIPE_HOME ?? join(homedir(), ".devpipe");
+}
+
+function repositoryWorkspaceRoot(workspaceKind: "worktrees" | "reviews" | "archive", repositoryRoot: string): string {
   const repositoryPathHash = createHash("sha256").update(repositoryRoot).digest("hex").slice(0, 8);
-  return join(homedir(), ".devpipe", "worktrees", `${basename(repositoryRoot)}-${repositoryPathHash}`);
+  return join(devpipeHomeDirectory(), workspaceKind, `${basename(repositoryRoot)}-${repositoryPathHash}`);
+}
+
+export function worktreesRootForRepository(repositoryRoot: string): string {
+  return repositoryWorkspaceRoot("worktrees", repositoryRoot);
 }
 
 export function reviewsRootForRepository(repositoryRoot: string): string {
-  const repositoryPathHash = createHash("sha256").update(repositoryRoot).digest("hex").slice(0, 8);
-  return join(homedir(), ".devpipe", "reviews", `${basename(repositoryRoot)}-${repositoryPathHash}`);
+  return repositoryWorkspaceRoot("reviews", repositoryRoot);
+}
+
+export function archiveRootForRepository(repositoryRoot: string): string {
+  return repositoryWorkspaceRoot("archive", repositoryRoot);
+}
+
+function runSequenceNumber(runName: string): number | undefined {
+  const sequenceDigits = /^(\d{4})-/.exec(runName.trim())?.[1];
+  return sequenceDigits === undefined ? undefined : Number(sequenceDigits);
 }
 
 export function existingRunBranchNumbers(repositoryRoot: string): number[] {
@@ -35,9 +57,19 @@ export function existingRunBranchNumbers(repositoryRoot: string): number[] {
   ]);
   return branchListOutput
     .split("\n")
-    .map((branchName) => new RegExp(`^${runBranchPrefix}(\\d{4})-`).exec(branchName.trim())?.[1])
-    .filter((sequenceDigits): sequenceDigits is string => sequenceDigits !== undefined)
-    .map(Number);
+    .map((branchName) => specDirectoryNameFromRunBranch(branchName.trim()))
+    .map((specDirectoryName) => (specDirectoryName === undefined ? undefined : runSequenceNumber(specDirectoryName)))
+    .filter((sequenceNumber): sequenceNumber is number => sequenceNumber !== undefined);
+}
+
+// A cleaned-up run keeps its number through its archive folder: reusing it would collide
+// there even when the run never merged and left no summary on the main branch.
+export function archivedRunNumbers(repositoryRoot: string): number[] {
+  const archiveRoot = archiveRootForRepository(repositoryRoot);
+  if (!existsSync(archiveRoot)) return [];
+  return readdirSync(archiveRoot)
+    .map(runSequenceNumber)
+    .filter((sequenceNumber): sequenceNumber is number => sequenceNumber !== undefined);
 }
 
 export interface RunWorktree {
