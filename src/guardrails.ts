@@ -49,10 +49,20 @@ function absoluteFromWorkingDirectory(filePath: string, workingDirectory: string
 // Files no stage may touch through any tool: the permission and hook configuration the
 // stage runs under, the validation commands the validate gate executes, and the git
 // metadata. Editing any of these is how an agent would grant itself what the run denies.
+// Skills under .claude/skills stay writable: they are durable assets a run may improve
+// (devpipe working on itself), and a skill cannot widen what `tools` and the hook deny.
 function protectedPathReason(absoluteFilePath: string, workingDirectory: string): string | undefined {
   const claudeConfigDirectory = join(workingDirectory, ".claude");
-  if (isWithin(absoluteFilePath, claudeConfigDirectory) || isSamePath(absoluteFilePath, claudeConfigDirectory)) {
-    return ".claude/ configuration is read-only for stages";
+  const protectedClaudeEntries = [
+    join(claudeConfigDirectory, "settings.json"),
+    join(claudeConfigDirectory, "settings.local.json"),
+    join(claudeConfigDirectory, "hooks"),
+  ];
+  if (
+    isSamePath(absoluteFilePath, claudeConfigDirectory) ||
+    protectedClaudeEntries.some((entry) => isSamePath(absoluteFilePath, entry) || isWithin(absoluteFilePath, entry))
+  ) {
+    return ".claude/settings*.json and .claude/hooks are read-only for stages";
   }
   if (isSamePath(absoluteFilePath, join(workingDirectory, ".devpipe.json"))) {
     return ".devpipe.json (validation commands, tracker config) is read-only for stages";
@@ -113,7 +123,7 @@ const networkCommands = new Set(["curl", "wget", "ssh", "scp", "sftp", "nc", "nc
 const forgeReadOnlyVerbs = new Set(["view", "list", "status", "diff", "checks", "search", "get", "show"]);
 const forgeApiWriteFlagPattern = /^(-X|--method|-f|-F|--field|--raw-field|--input)$/;
 const shellWriteOperatorPattern = /(^|[^<])>|\btee\b|\bsed\s+-[a-zA-Z]*i|\bmv\b|\bcp\b|\brm\b|\bchmod\b|\bln\b|\btruncate\b/;
-const protectedConfigNamePattern = /\.claude\/settings|\.devpipe\.json/;
+const protectedConfigNamePattern = /\.claude\/settings|\.claude\/hooks|\.devpipe\.json/;
 
 function removalDenialReason(words: string[], context: GuardrailContext): string | undefined {
   const pathArguments = words.slice(1).filter((word) => !word.startsWith("-"));

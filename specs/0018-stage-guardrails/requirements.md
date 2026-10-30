@@ -73,6 +73,12 @@ DECIDED: `reviewVerdict` reads only lines that start with `VERDICT:` (leading
 markdown decoration tolerated); a verdict quoted inside a finding no longer
 flips the gate. REQUEST_CHANGES still wins when both appear.
 
+DECIDED (2026-10-30, supersedes AC-3's `.claude/` wording): only
+`.claude/settings*.json` and `.claude/hooks` are protected; `.claude/skills` stays
+writable because skills are durable assets a run may improve — devpipe working
+on itself must be able to edit them — and a skill cannot widen what `tools:`
+and the hook deny. src/guardrails.ts:protectedPathReason.
+
 DECIDED: claude-context spawns only when MILVUS_ADDRESS is set — it had been
 started through npx on every research stage since July to fail its first call.
 

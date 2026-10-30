@@ -100,10 +100,17 @@ test("write scope: stage configuration and git metadata are read-only for every 
   for (const writeScope of ["spec-folder", "spec-folder-and-summary", "repository"]) {
     const context = runLayout(writeScope);
     denied(fileWriteDenialReason(".claude/settings.json", context));
-    denied(fileWriteDenialReason(".claude/skills/spec-authoring/SKILL.md", context));
+    denied(fileWriteDenialReason(".claude/settings.local.json", context));
+    denied(fileWriteDenialReason(".claude/hooks/guard.sh", context));
     denied(fileWriteDenialReason(".devpipe.json", context));
     denied(fileWriteDenialReason(".git/config", context));
   }
+});
+
+test("write scope: skills stay writable so a run can improve the harness's own assets", () => {
+  allowed(fileWriteDenialReason(".claude/skills/spec-authoring/SKILL.md", runLayout("repository")));
+  denied(fileWriteDenialReason(".claude/skills/spec-authoring/SKILL.md", runLayout("spec-folder")));
+  denied(bashDenialReason("echo x > .claude/hooks/pre.sh", runLayout("repository")));
 });
 
 test("hook: returns a PreToolUse deny for a blocked call and nothing otherwise", async () => {
