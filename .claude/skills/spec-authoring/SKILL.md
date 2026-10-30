@@ -24,7 +24,9 @@ Each unit of work gets `specs/NNNN-slug/` containing:
 3. Decisions are appended with a one-line rationale: `DECIDED: <what> — <why>`. Never silently revise a prior decision; supersede it with a new DECIDED line.
 4. Open questions are explicit: `OPEN: <question>`. Resolve them with DECIDED lines, never by deletion.
    Marker lines (`OPEN:`, `DECIDED:`, `NEEDS-WEB:`, `VERDICT:`) are machine-parsed gates: the bare marker
-   starts the line. A numbered suffix (`OPEN-1:`) is tolerated but not preferred. A question or decision
+   starts the line, colon attached. `DECIDED (2026-10-30):`, `OPEN -`, `NEEDS_WEB` are not markers to
+   the code, only to a human reader; the archive lint flags them as drift. A numbered suffix
+   (`OPEN-1:`) is tolerated but not preferred. A question or decision
    may wrap across lines, but the resolving `DECIDED:` must directly follow its question's block (at most
    one blank gap) — a DECIDED elsewhere in the document does not resolve it. The converse binds too: a
    `DECIDED:` placed directly under a question is read as its answer, so never put an unrelated decision
@@ -35,7 +37,10 @@ Each unit of work gets `specs/NNNN-slug/` containing:
 
 ## Committed summary
 
-`specs/NNNN-slug.md` is the one document that ships with the code; the folder above is discarded.
+`specs/NNNN-slug.md` is the one document that ships with the code. The folder above never reaches the
+branch, but it is not thrown away: once the MR merges, `devpipe cleanup` archives it with its git history
+and lints it against the rules above (warn-only), and later tooling mines the archive for lessons — so
+write the working documents as the record they are.
 The summaries form an Open Knowledge Format bundle (OKF 0.2) rooted at `specs/`: each file is one
 concept, its path its identity, `specs/index.md` the reserved listing. Start the summary with YAML
 frontmatter and nothing else before it:

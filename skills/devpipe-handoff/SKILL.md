@@ -16,8 +16,9 @@ You are the translation layer between a free-form conversation and devpipe's inp
 | Review someone's MR | `devpipe review <MR-ref>` (publishing is a separate `--post [--formal]` call, after the human reads review.md) |
 | Big doc/spec to split into tickets | `devpipe tickets <doc-path>`, then `--post` after reading tickets.md |
 | Resume a halted run | use the resume command devpipe printed; do not reconstruct it |
+| Tidy up finished runs (worktrees piling up, "the MR merged") | `devpipe cleanup --dry-run` first, then `devpipe cleanup`; it archives each merged run's working specs to `~/.devpipe/archive/` and removes worktree + branch. Add `<NNNN-slug> --force` only when the user names the run and says its unmerged or uncommitted work is scrap |
 
-If it is one of the last three, give the command and stop; the rest of this skill is for the first two.
+If it is one of the last four, give the command and stop; the rest of this skill is for the first two.
 
 ## Task string = a title line plus a short brief
 
@@ -69,4 +70,4 @@ If the conversation is too thin to fill Goal and Acceptance, ask the one or two 
 
 ## After the run
 
-Pointers for the user: working specs live in the worktree under `~/.devpipe/worktrees/<repo>-<hash>/specs/NNNN-slug/`; the MR carries the summary `specs/NNNN-slug.md`; every halt prints its resume command. If a run needed repeated nudging on the same point, that knowledge belongs in a devpipe prompt or skill — mention it.
+Pointers for the user: working specs live in the worktree under `~/.devpipe/worktrees/<repo>-<hash>/NNNN-slug/specs/NNNN-slug/` while the run is open, and under `~/.devpipe/archive/<repo>-<hash>/NNNN-slug/` (git history plus a `cleanup.md` with MR state and format findings) once `devpipe cleanup` has run after the merge; the MR carries the summary `specs/NNNN-slug.md`; every halt prints its resume command. If a run needed repeated nudging on the same point, or cleanup keeps reporting the same format finding, that knowledge belongs in a devpipe prompt or skill — mention it.
