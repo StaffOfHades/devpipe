@@ -90,6 +90,10 @@ test("a merged, clean run is archived with its history and cleanup.md, then work
   assert.match(cleanupMarkdown, /^BRANCH: devpipe\/0002-add-thing$/m);
   assert.match(cleanupMarkdown, /^BRANCH-HEAD: [0-9a-f]{40}$/m);
   assert.doesNotMatch(cleanupMarkdown, /FORCED/);
+  assert.match(cleanupMarkdown, /^SPEC-FORMAT: unknown$/m);
+  assert.match(cleanupMarkdown, /^DEVPIPE-COMMIT: ([0-9a-f]{7,}|unknown)$/m);
+  assert.match(cleanupMarkdown, /^FORMAT-LINT: clean$/m);
+  assert.deepEqual(decisions[0].formatFindings, []);
 
   assert.ok(!existsSync(worktreePath));
   assert.equal(git(checkoutDirectory, "branch", "--list", "devpipe/*"), "");
@@ -143,6 +147,22 @@ test("--dry-run reports the decision and changes nothing", () => {
   assert.equal(git(checkoutDirectory, "branch", "--list", "devpipe/*"), "+ devpipe/0002-add-thing");
   assert.ok(!existsSync(archiveRootForRepository(checkoutDirectory)));
   assert.match(formatCleanupDecision(decisions[0]), /would archive and remove/);
+});
+
+test("cleanup.md records the run's format version and lint findings, printed under the decision", () => {
+  const checkoutDirectory = checkoutWithOrigin();
+  const { specDirectory } = finishedRun(checkoutDirectory, "0002-add-thing");
+  writeSpecFile(specDirectory, "base-commit.md", "BASE-COMMIT: 0123abcd\nSPEC-FORMAT: 1\nDEVPIPE-COMMIT: abc1234\n");
+  writeSpecFile(specDirectory, "review.md", "# Review\n\nno verdict here\n");
+
+  const decisions = cleanupRuns(checkoutDirectory, { mergeRequestStatusLookup: mergedLookup });
+
+  const cleanupMarkdown = readFileSync(join(decisions[0].archivePath, "cleanup.md"), "utf8");
+  assert.match(cleanupMarkdown, /^SPEC-FORMAT: 1$/m);
+  assert.match(cleanupMarkdown, /^FORMAT-LINT: review\.md — no VERDICT: line$/m);
+  assert.doesNotMatch(cleanupMarkdown, /FORMAT-LINT: clean/);
+  assert.deepEqual(decisions[0].formatFindings, [{ fileName: "review.md", finding: "no VERDICT: line" }]);
+  assert.match(formatCleanupDecision(decisions[0]), /\n  format: review\.md — no VERDICT: line$/);
 });
 
 test("--force removes only a named run regardless of MR state and dirty worktree, and records FORCED", () => {

@@ -1,9 +1,7 @@
 # 0019 — Run cleanup with spec-folder archive
 
-Roadmap item 19. Closes the gap specs/0017 opened: `git worktree remove`
-deletes the working spec folder silently, and that folder — `human: edit`
-commits, verdicts, escalations — is the input for the per-repo lessons file
-(roadmap 17). Cleanup has been manual since specs/0006.
+Roadmap item 19. `git worktree remove` deletes the working spec folder silently
+(specs/0017), and that folder is the input for the lessons file (roadmap 17).
 
 ## Goal
 
@@ -33,6 +31,13 @@ zero tokens, no network write.
   regardless of MR state and worktree status; `--force` without a name is a
   usage error.
 - AC-7 Spec numbering never reuses an archived run's number.
+- AC-8 Every spec folder records the spec format version and devpipe commit it
+  was written under; `cleanup.md` repeats the run's version and adds the
+  cleanup-time devpipe commit, so a reader never has to guess the format.
+- AC-9 Cleanup lints the archived documents against the mechanical rules of
+  the spec-authoring skill and the gate parsers; findings are printed and
+  recorded in `cleanup.md` as `FORMAT-LINT:` lines, and never block the
+  cleanup.
 
 ## Decisions
 
@@ -41,17 +46,14 @@ REST), read from publish.md's `MR:` line — the MR is the merge-back and the
 only record that the run's work landed; a ticket's state is not (one ticket,
 many MRs). Ticket-closed eligibility waits for a run that needs it.
 
-DECIDED: the archive is a copy of the folder, `.git` included, under a root
-that mirrors the worktrees root — the lessons extractor (roadmap 17) reads
-git history, so the history is the asset, and `cp` of a repo is simpler and
-more robust than a bundle or a bare push. audit.log rides along: it is the
-unfiltered audit trail.
+DECIDED: the archive is a copy of the folder, `.git` and audit.log included,
+under a root mirroring the worktrees root — the history is the asset the
+lessons extractor reads, and `cp` beats a bundle or bare push for simplicity.
 
-DECIDED: `cleanup.md` is committed into the archived spec repo through the
-same commit-on-write path as publish.md (src/specRepository.ts:writeSpecFile),
-with marker lines (`ARCHIVED-AT:`, `MR:`, `MR-STATE:`, `MERGED-AT:`,
-`BRANCH:`, `BRANCH-HEAD:`) so a reader needs no forge call to know how the run
-ended.
+DECIDED: `cleanup.md` is committed into the archived spec repo via the same
+commit-on-write path as publish.md (src/specRepository.ts:writeSpecFile), with
+marker lines (`ARCHIVED-AT:`, `MR:`, `MR-STATE:`, `MERGED-AT:`, `BRANCH:`,
+`BRANCH-HEAD:`) so a reader needs no forge call to know how the run ended.
 
 DECIDED: the branch is deleted with `-D` — a squash merge leaves the branch
 unmerged in git's eyes; the forge's merged state is the evidence. The remote
@@ -74,6 +76,26 @@ DECIDED: nextSpecDirectoryName counts archived run numbers alongside checkout
 specs and run branches — a force-cleaned run has no summary on main, and
 reusing its number would collide with its archive folder.
 
+DECIDED: the spec format has an explicit version, `specFormatVersion` in
+src/specFormat.ts, stamped as `SPEC-FORMAT:` + `DEVPIPE-COMMIT:` lines into
+base-commit.md at run start (the run is what wrote the documents) and echoed
+in cleanup.md — a version only means something if bumping it is a rule, so
+AGENTS.md names the bump alongside the eval rule for prompt and skill changes.
+
+DECIDED: the marker-line parsers move from src/pipeline.ts to
+src/specFormat.ts (re-exported for the gates) so the format has one owner:
+version, parsers and lint change together.
+
+DECIDED: the archive is never rewritten to a newer format — a rewrite would
+show in its history as if the run had written it, and a model rewrite would
+alter what reviewer and human actually said. Readers (the lessons extractor)
+adapt on `SPEC-FORMAT:`; a normalized view, if ever needed, sits beside it.
+
+DECIDED: the lint is warn-only and mechanical — line cap, code fences,
+marker words opening a line without the `MARKER:` shape, unresolved `OPEN:`,
+verdict count, MR title line, requirements.md present. Content judgement stays
+with the reviewer; the lint tells us a prompt change bent the format.
+
 ## Out of scope
 
 - Review workspaces under `~/.devpipe/reviews/` — detached, no spec, cheap to
@@ -81,15 +103,17 @@ reusing its number would collide with its archive folder.
 - `--no-worktree` runs: their spec folder lives in the checkout and has no
   branch to remove; archive by hand.
 - Lessons extraction from the archive (roadmap 17) and the archive's own
-  retention.
+  retention; format migration of archived documents (reader-side by design).
+- Linting the working folder during a run (a gate on format would stop runs
+  over a stray fence); the lint runs once, at archive time.
 
 ## Verification
 
-Unit suite: test/cleanup.test.mjs on a temp checkout with a bare origin and a
-real run worktree, MR state injected — merged-and-clean removes and archives
-(history, cleanup.md, exclude line, branch, worktree all checked); open, dirty,
-ahead-of-origin and unpublished runs are kept with reasons; dry-run changes
-nothing; `--force` by name removes a dirty open run; numbering honors the
-archive. Live 2026-10-30: `--dry-run` on the AegleReWrite checkout classified
-0003 (merged, clean) as removable and kept 0002 (merged, dirty worktree) and
-0004 (MR open) with the expected reasons; the real removal is the owner's call.
+Unit suite: test/specFormat.test.mjs (stamp, version parse, every lint rule on
+clean and drifted documents); test/cleanup.test.mjs on a temp checkout with a
+bare origin and real run worktrees, MR state injected — merged-and-clean
+archives (history, cleanup.md with stamp and lint lines, exclude line, branch,
+worktree checked); open, dirty, ahead and unpublished runs kept with reasons;
+dry-run inert; `--force` by name; numbering honors the archive. Live
+2026-10-30: `--dry-run` on AegleReWrite classified 0003 removable, 0002 dirty,
+0004 open as expected; the real removal is the owner's call.
