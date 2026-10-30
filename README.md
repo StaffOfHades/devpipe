@@ -196,8 +196,8 @@ with `CLAUDE.md` importing it.
 
 On top of the repo's settings, devpipe enforces its own guardrails in code on
 every stage (specs/0018): no `git push`, no network clients or forge write
-verbs, no `rm` outside the worktree, and `.claude/`, `.devpipe.json`, `.git`
-unwritable. Each stage's Write/Edit is scoped — spec-writing stages to the
+verbs, no `rm` outside the worktree, and `.claude/settings*.json`,
+`.claude/hooks`, `.devpipe.json`, `.git` unwritable (skills stay editable). Each stage's Write/Edit is scoped — spec-writing stages to the
 spec folder, implement to the worktree — and each headless stage has a turn
 cap. A denied call returns the reason to the model; the repo's own deny rules
 still apply first.
