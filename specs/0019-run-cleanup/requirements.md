@@ -5,10 +5,9 @@ Roadmap item 19. `git worktree remove` deletes the working spec folder silently
 
 ## Goal
 
-`devpipe cleanup` run in a target repo's checkout removes the worktree and
-branch of every run whose MR has merged, archiving the working spec folder
-first, and tells the human why each other run was kept. Deterministic code,
-zero tokens, no network write.
+`devpipe cleanup`, run in a target repo's checkout, archives the working spec
+folder of every run whose MR merged, removes its worktree and branch, and says
+why each other run was kept. Deterministic code, zero tokens, no network write.
 
 ## Acceptance criteria
 
@@ -36,8 +35,7 @@ zero tokens, no network write.
   cleanup-time devpipe commit, so a reader never has to guess the format.
 - AC-9 Cleanup lints the archived documents against the mechanical rules of
   the spec-authoring skill and the gate parsers; findings are printed and
-  recorded in `cleanup.md` as `FORMAT-LINT:` lines, and never block the
-  cleanup.
+  recorded in `cleanup.md` as `FORMAT-LINT:` lines, never blocking.
 
 ## Decisions
 
@@ -91,17 +89,19 @@ show in its history as if the run had written it, and a model rewrite would
 alter what reviewer and human actually said. Readers (the lessons extractor)
 adapt on `SPEC-FORMAT:`; a normalized view, if ever needed, sits beside it.
 
-DECIDED: the lint is warn-only and mechanical — line cap, code fences,
-marker words opening a line without the `MARKER:` shape, unresolved `OPEN:`,
-verdict count, MR title line, requirements.md present. Content judgement stays
-with the reviewer; the lint tells us a prompt change bent the format.
+DECIDED: the lint is warn-only and mechanical — line cap, code fences, marker
+words without the `MARKER:` shape, unresolved `OPEN:`, verdict count, MR title,
+requirements.md present. Content judgement stays with the reviewer.
+
+DECIDED: the spec-authoring skill stops calling the folder "discarded" and
+names colon-less marker words as lint drift; the devpipe-handoff skill gains a
+cleanup row and the archive path. No regression eval: neither edit changes
+what a stage does — one is a factual correction, the other is user-level.
 
 ## Out of scope
 
-- Review workspaces under `~/.devpipe/reviews/` — detached, no spec, cheap to
-  recreate; a `cleanup --reviews` flag if they ever pile up.
-- `--no-worktree` runs: their spec folder lives in the checkout and has no
-  branch to remove; archive by hand.
+- Review workspaces (`~/.devpipe/reviews/`, detached, no spec) and
+  `--no-worktree` runs (spec folder in the checkout, no branch): by hand.
 - Lessons extraction from the archive (roadmap 17) and the archive's own
   retention; format migration of archived documents (reader-side by design).
 - Linting the working folder during a run (a gate on format would stop runs
