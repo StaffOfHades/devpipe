@@ -1,5 +1,6 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { isAbsolute, relative } from "node:path";
+import { formatSpecFormatFinding, type SpecFormatFinding } from "./specFormat.js";
 
 const ansiCodes = {
   bold: "\x1b[1m",
