@@ -6,7 +6,14 @@ import { basename, join } from "node:path";
 import { pipelineStages, stageToolSet, type PipelineStageDefinition } from "./stages.js";
 import { buildStageHooks } from "./hooks.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
-import { formatStageBanner, formatStageDone, paint, StageProgress, type StagePosition } from "./terminal.js";
+import {
+  formatStageBanner,
+  formatStageDone,
+  formatStageLintReport,
+  paint,
+  StageProgress,
+  type StagePosition,
+} from "./terminal.js";
 import { claudeExecutableOptions, UsageLimitReachedError, UsageLimitWatcher } from "./claudeCli.js";
 import {
   classifyTaskComplexity,
