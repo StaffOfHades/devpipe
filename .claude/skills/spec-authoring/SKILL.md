@@ -14,7 +14,7 @@ Each unit of work gets `specs/NNNN-slug/` containing:
 - `requirements.md` — goal, acceptance criteria, constraints, out-of-scope, open questions
 - `research.md` — relevant files with line refs, existing patterns, integration points, risks
 - `solution.md` — build verdict, archetype solutions each committed to its priority ordering, and the DECIDED choice
-- `implementation-notes.md` — running decision log written during implementation (named plan.md before specs/0010)
+- `implementation-notes.md` — decision log of implementation: decisions and departures as DECIDED: lines, no narration (named plan.md before specs/0010)
 - `review.md` — findings and a VERDICT line
 
 ## Rules
@@ -25,13 +25,16 @@ Each unit of work gets `specs/NNNN-slug/` containing:
 4. Open questions are explicit: `OPEN: <question>`. Resolve them with DECIDED lines, never by deletion.
    Marker lines (`OPEN:`, `DECIDED:`, `NEEDS-WEB:`, `VERDICT:`) are machine-parsed gates: the bare marker
    starts the line, colon attached. `DECIDED (2026-10-30):`, `OPEN -`, `NEEDS_WEB` are not markers to
-   the code, only to a human reader; the archive lint flags them as drift. A numbered suffix
+   the code, only to a human reader; the format lint (after every stage, again at archive) flags them. A numbered suffix
    (`OPEN-1:`) is tolerated but not preferred. A question or decision
    may wrap across lines, but the resolving `DECIDED:` must directly follow its question's block (at most
    one blank gap) — a DECIDED elsewhere in the document does not resolve it. The converse binds too: a
    `DECIDED:` placed directly under a question is read as its answer, so never put an unrelated decision
    there. Keep decisions in their own section and open questions in a final section of their own.
-5. Reference code as `path/to/file.ts:123`, never by pasting code blocks into specs.
+   A marker word never opens a wrapped continuation line: the lint reads every line start, indented or
+   not, so a wrap beginning `DECIDED supersedes` is flagged as a malformed marker — reflow the wrap.
+5. Reference code as `path/to/file.ts:123`. No fenced blocks of any kind in working spec documents —
+   not code, not command output, not logs: summarize what output showed in a line instead.
 6. Check earlier specs in `specs/` for conflicting or related decisions before writing new ones.
 7. Hard cap 120 lines per document. If you exceed it, you are narrating instead of specifying.
 
