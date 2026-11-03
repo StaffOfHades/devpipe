@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 // instead of guessing (specs/0019). The archive itself is never rewritten.
 export const specFormatVersion = 1;
 
-const specDocumentLineCap = 120;
-const lintedSpecDocuments = [
+export const specDocumentLineCap = 120;
+export const lintedSpecDocuments = [
   "requirements.md",
   "research.md",
   "solution.md",
