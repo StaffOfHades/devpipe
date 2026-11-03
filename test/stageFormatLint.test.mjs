@@ -58,13 +58,11 @@ test("a stage that touched nothing reprints only the condensed earlier line", ()
   ]);
 });
 
-test("stage-end lint never throws: an unreadable folder prints a dim failure line", () => {
+test("stage-end lint never throws: an unreadable document prints a failure line instead", () => {
   const specDirectory = specFolder({ "requirements.md": cleanRequirements });
   const snapshotBefore = snapshotSpecDocuments(specDirectory);
-  rmSync(specDirectory, { recursive: true });
-  writeFileSync(specDirectory, "a file where the folder was");
-  const report = withoutAnsi(stageEndFormatLintReport(specDirectory, snapshotBefore));
-  assert.match(report, /^format: /);
+  mkdirSync(join(specDirectory, "research.md"));
+  assert.match(withoutAnsi(stageEndFormatLintReport(specDirectory, snapshotBefore)), /^format: lint failed — /);
 });
 
 test("lint report formatter: singular earlier finding, own findings first", () => {
