@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { reviewVerdict, runPipeline } from "./pipeline.js";
+import { formatSpecFormatFinding, lintSpecFolder } from "./specFormat.js";
 import type { RunLogEntry } from "./runLog.js";
 
 const devpipeRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -20,6 +21,7 @@ interface EvalDefinition {
   setupCommands?: string[];
   manualStages?: string[];
   specDirectoryName?: string;
+  expectedLintClean?: boolean;
 }
 
 interface EvalResult {
@@ -31,6 +33,8 @@ interface EvalResult {
   verdictMatched: boolean | null;
   failedCheckCommands: string[];
   errorMessage: string | null;
+  // Absent on results recorded before specs/0020; null when the eval does not expect a clean lint.
+  formatLintFindings?: string[] | null;
   repositoryCopyPath: string;
   runLog: RunLogEntry | null;
 }
@@ -75,6 +79,16 @@ function prepareFixtureCopy(fixtureName: string): string {
   return copyDirectory;
 }
 
+// Null when the eval sets no expectation, so a result records the lint only where it is scored.
+export function lintExpectationFindings(
+  specDirectory: string | undefined,
+  expectedLintClean: boolean | undefined,
+): string[] | null {
+  if (!expectedLintClean) return null;
+  if (specDirectory === undefined) return ["no run log — the spec folder to lint is unknown"];
+  return lintSpecFolder(specDirectory).map(formatSpecFormatFinding);
+}
+
 function readCapturedRunLogEntry(runLogCapturePath: string): RunLogEntry | null {
   if (!existsSync(runLogCapturePath)) return null;
   const runLogLines = readFileSync(runLogCapturePath, "utf8").trim().split("\n");
@@ -115,6 +129,11 @@ async function runSingleEval(
     verdictMatched = reviewVerdict(reviewDocument) === evalDefinition.expectedVerdict;
   }
 
+  const formatLintFindings = lintExpectationFindings(
+    runLog ? join(repositoryCopyPath, "specs", runLog.specDirectoryName) : undefined,
+    evalDefinition.expectedLintClean,
+  );
+
   const failedCheckCommands: string[] = [];
   for (const checkCommand of evalDefinition.checkCommands ?? []) {
     try {
@@ -128,11 +147,17 @@ async function runSingleEval(
     harnessRunId,
     devpipeVersion: harnessDevpipeVersion,
     evalName: evalDefinition.evalName,
-    passed: outcomeMatched && verdictMatched !== false && failedCheckCommands.length === 0 && errorMessage === null,
+    passed:
+      outcomeMatched &&
+      verdictMatched !== false &&
+      failedCheckCommands.length === 0 &&
+      (formatLintFindings ?? []).length === 0 &&
+      errorMessage === null,
     outcomeMatched,
     verdictMatched,
     failedCheckCommands,
     errorMessage,
+    formatLintFindings,
     repositoryCopyPath,
     runLog,
   };
@@ -167,6 +192,7 @@ function reportEvalResult(evalResult: EvalResult, previousResult: EvalResult | u
     if (!evalResult.outcomeMatched) console.log(`  outcome mismatch (expected prefix not matched)`);
     if (evalResult.verdictMatched === false) console.log(`  verdict mismatch`);
     for (const failedCommand of evalResult.failedCheckCommands) console.log(`  check failed: ${failedCommand}`);
+    for (const lintFinding of evalResult.formatLintFindings ?? []) console.log(`  format lint: ${lintFinding}`);
     if (evalResult.errorMessage) console.log(`  error: ${evalResult.errorMessage}`);
     console.log(`  repo copy kept at: ${evalResult.repositoryCopyPath}`);
   }
