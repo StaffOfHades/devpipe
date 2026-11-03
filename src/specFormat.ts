@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 export const specFormatVersion = 1;
 
 export const specDocumentLineCap = 120;
-export const lintedSpecDocuments = [
+const lintedSpecDocuments = [
   "requirements.md",
   "research.md",
   "solution.md",
