@@ -3,6 +3,9 @@ type: feature-summary
 title: Spec format drift fixed at the source
 description: Spec-writing stages name the spec-authoring skill, implementation notes become a bounded decision log, and a print-only format lint reports drift at the stage that caused it.
 tags: [specs, prompts, lint, evals]
+generated:
+  by: devpipe/merge-request
+  at: "2026-11-03T21:55:25.387Z"
 ---
 
 # Spec format drift fixed at the source
