@@ -30,10 +30,14 @@ import {
 } from "./specRepository.js";
 import { appendRunLogEntry } from "./runLog.js";
 import {
+  changedSpecDocuments,
   extractMarkerLines,
   extractUnresolvedMarkerLines,
+  lintSpecFolder,
   reviewVerdict,
+  snapshotSpecDocuments,
   specFormatStampLines,
+  type SpecDocumentSnapshot,
 } from "./specFormat.js";
 export { extractMarkerLines, extractUnresolvedMarkerLines, reviewVerdict } from "./specFormat.js";
 import { publishMergeRequestTicketNote, readTrackerConfig } from "./tracker.js";
