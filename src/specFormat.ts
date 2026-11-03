@@ -157,6 +157,27 @@ export function lintSpecFolder(specDirectory: string): SpecFormatFinding[] {
   return findings;
 }
 
+// Every document lintSpecFolder reads, merge-request.md included. A content snapshot rather
+// than the spec repo's history attributes files to a stage: a failed checkpoint commit or an
+// uncommitted in-session human edit would hide a change from a git diff.
+const snapshottedSpecDocuments = [...lintedSpecDocuments, "merge-request.md"];
+
+export type SpecDocumentSnapshot = Map<string, string | undefined>;
+
+export function snapshotSpecDocuments(specDirectory: string): SpecDocumentSnapshot {
+  const snapshot: SpecDocumentSnapshot = new Map();
+  for (const fileName of snapshottedSpecDocuments) {
+    const documentPath = join(specDirectory, fileName);
+    snapshot.set(fileName, existsSync(documentPath) ? readFileSync(documentPath, "utf8") : undefined);
+  }
+  return snapshot;
+}
+
+export function changedSpecDocuments(snapshotBefore: SpecDocumentSnapshot, specDirectory: string): string[] {
+  const snapshotAfter = snapshotSpecDocuments(specDirectory);
+  return snapshottedSpecDocuments.filter((fileName) => snapshotBefore.get(fileName) !== snapshotAfter.get(fileName));
+}
+
 export function formatSpecFormatFinding(specFormatFinding: SpecFormatFinding): string {
   return `${specFormatFinding.fileName} — ${specFormatFinding.finding}`;
 }
