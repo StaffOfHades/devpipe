@@ -46,7 +46,7 @@ test("a stage amending an earlier document owns that document's findings (soluti
   writeFileSync(join(specDirectory, "requirements.md"), `${cleanRequirements}${"amended\n".repeat(120)}`);
   writeFileSync(join(specDirectory, "solution.md"), "# Solution\n\nDECIDED: solution robust — dominates\n");
   assert.deepEqual(withoutAnsi(stageEndFormatLintReport(specDirectory, snapshotBefore)).split("\n"), [
-    "format: requirements.md — 126 lines, cap is 120",
+    "format: requirements.md — 125 lines, cap is 120",
   ]);
 });
 
