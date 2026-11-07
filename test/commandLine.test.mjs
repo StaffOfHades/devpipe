@@ -26,6 +26,15 @@ test("takeFlagValue rejects a missing value and a swallowed following flag", () 
   assert.throws(() => takeFlagValue(["--stages", "--no-worktree"], "--stages"), /--stages requires a value/);
 });
 
+test("takeEvalKindFlag accepts router and stage, rejects anything else", () => {
+  const evalArguments = ["--kind", "router", "--only", "x"];
+  assert.equal(takeEvalKindFlag(evalArguments), "router");
+  assert.deepEqual(evalArguments, ["--only", "x"]);
+  assert.equal(takeEvalKindFlag(["--kind", "stage"]), "stage");
+  assert.equal(takeEvalKindFlag([]), undefined);
+  assert.throws(() => takeEvalKindFlag(["--kind", "routers"]), /--kind must be router or stage, got routers/);
+});
+
 test("takeBooleanFlag removes only the named flag", () => {
   const commandLineArguments = ["--post", "12"];
   assert.equal(takeBooleanFlag(commandLineArguments, "--post"), true);
