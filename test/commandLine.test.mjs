@@ -5,6 +5,7 @@ import {
   isHelpRequested,
   rejectUnrecognizedFlags,
   takeBooleanFlag,
+  takeEvalKindFlag,
   takeFlagValue,
 } from "../dist/commandLine.js";
 
