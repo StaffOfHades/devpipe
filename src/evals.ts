@@ -1,9 +1,10 @@
 import { execFileSync, execSync } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { reviewVerdict, runPipeline } from "./pipeline.js";
+import { reviewVerdict, runPipeline, type RunPipelineOptions } from "./pipeline.js";
+import { askRouter, complexityTiers, isComplexityTier, parseComplexityAnswer, type ComplexityTier } from "./router.js";
 import { formatSpecFormatFinding, lintSpecFolder } from "./specFormat.js";
 import type { RunLogEntry } from "./runLog.js";
 
@@ -11,23 +12,54 @@ const devpipeRoot = fileURLToPath(new URL("..", import.meta.url));
 const evalsRoot = join(devpipeRoot, "evals");
 const resultsFilePath = join(evalsRoot, "results.jsonl");
 
-interface EvalDefinition {
+export type EvalKind = "stage" | "router";
+
+export interface EvalDefinition {
   evalName: string;
+  kind: EvalKind;
   fixture: string;
   taskDescription: string;
-  expectedOutcomePrefix: string;
+  // Stage evals only; required there.
+  expectedOutcomePrefix?: string;
+  // Stage evals only; absent means the router picks the tier, as in a real run.
+  complexityTier?: ComplexityTier;
+  // Router evals only; required there.
+  expectedTier?: ComplexityTier;
   expectedVerdict?: string;
   checkCommands?: string[];
   setupCommands?: string[];
   manualStages?: string[];
   specDirectoryName?: string;
   expectedLintClean?: boolean;
+  notes?: string;
 }
 
-interface EvalResult {
+export interface EvalSelection {
+  onlyEvalName?: string;
+  kind?: EvalKind;
+}
+
+export interface RouterEvaluation {
+  expectedTier: ComplexityTier;
+  pickedTier: ComplexityTier | null;
+  // Picked minus expected in tier rungs; null when the answer did not parse.
+  rungDistance: number | null;
+  answerParsed: boolean;
+  complexityLineCount: number;
+  routerCostUsd: number;
+  answerText: string;
+}
+
+export interface EvalResult {
   harnessRunId: string;
   devpipeVersion: string;
   evalName: string;
+  // Absent on results recorded before specs/0021 — those are all stage evals.
+  kind?: EvalKind;
+  // Absent before specs/0021; null when a routed run errored before the tier was known.
+  complexityTier?: ComplexityTier | null;
+  tierSource?: "pinned" | "routed";
+  routerEvaluation?: RouterEvaluation;
   passed: boolean;
   outcomeMatched: boolean;
   verdictMatched: boolean | null;
@@ -39,20 +71,105 @@ interface EvalResult {
   runLog: RunLogEntry | null;
 }
 
-function loadEvalDefinitions(onlyEvalName?: string): EvalDefinition[] {
-  const tasksRoot = join(evalsRoot, "tasks");
-  const definitions = readdirSync(tasksRoot)
-    .filter((entry) => entry.endsWith(".json"))
-    .map((entry) => ({
-      evalName: basename(entry, ".json"),
-      ...JSON.parse(readFileSync(join(tasksRoot, entry), "utf8")),
-    }));
-  if (!onlyEvalName) return definitions;
-  const selected = definitions.filter((definition) => definition.evalName === onlyEvalName);
-  if (selected.length === 0) {
-    throw new Error(`no eval named ${onlyEvalName}; available: ${definitions.map((d) => d.evalName).join(", ")}`);
+const sharedTaskKeys = ["kind", "fixture", "taskDescription", "notes"];
+const stageTaskKeys = [
+  "expectedOutcomePrefix",
+  "complexityTier",
+  "expectedVerdict",
+  "checkCommands",
+  "setupCommands",
+  "manualStages",
+  "specDirectoryName",
+  "expectedLintClean",
+];
+const routerTaskKeys = ["expectedTier"];
+
+// Hand-written on purpose (no schema dependency for two task shapes). Unknown keys are
+// rejected because a misspelled pin key would otherwise route silently — the exact
+// nondeterminism the pin exists to remove.
+function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefinition {
+  const fail = (problem: string): never => {
+    throw new Error(`eval task ${taskFileName}: ${problem}`);
+  };
+  if (typeof parsedTask !== "object" || parsedTask === null || Array.isArray(parsedTask)) {
+    fail("must be a JSON object");
   }
-  return selected;
+  const task = parsedTask as Record<string, unknown>;
+  const describe = (value: unknown) => JSON.stringify(value);
+  if (task.kind !== undefined && task.kind !== "stage" && task.kind !== "router") {
+    fail(`kind must be "stage" or "router", got ${describe(task.kind)}`);
+  }
+  const kind: EvalKind = task.kind === "router" ? "router" : "stage";
+  const allowedKeys = [...sharedTaskKeys, ...(kind === "router" ? routerTaskKeys : stageTaskKeys)];
+  for (const key of Object.keys(task)) {
+    if (!allowedKeys.includes(key)) fail(`unknown key ${describe(key)} for a ${kind} task`);
+  }
+  const requireNonEmptyString = (key: string) => {
+    if (typeof task[key] !== "string" || task[key] === "") fail(`${key} must be a non-empty string, got ${describe(task[key])}`);
+  };
+  const optionalOfType = (key: string, isExpectedType: (value: unknown) => boolean, typeName: string) => {
+    if (task[key] !== undefined && !isExpectedType(task[key])) fail(`${key} must be ${typeName}, got ${describe(task[key])}`);
+  };
+  const isString = (value: unknown) => typeof value === "string";
+  const isStringArray = (value: unknown) => Array.isArray(value) && value.every(isString);
+  const tierNames = complexityTiers.join("/");
+
+  requireNonEmptyString("fixture");
+  requireNonEmptyString("taskDescription");
+  optionalOfType("notes", isString, "a string");
+  if (kind === "router") {
+    if (!isComplexityTier(task.expectedTier)) fail(`expectedTier must be one of ${tierNames}, got ${describe(task.expectedTier)}`);
+  } else {
+    requireNonEmptyString("expectedOutcomePrefix");
+    optionalOfType("complexityTier", isComplexityTier, `one of ${tierNames}`);
+    optionalOfType("expectedVerdict", isString, "a string");
+    optionalOfType("specDirectoryName", isString, "a string");
+    optionalOfType("expectedLintClean", (value) => typeof value === "boolean", "a boolean");
+    for (const key of ["checkCommands", "setupCommands", "manualStages"]) optionalOfType(key, isStringArray, "an array of strings");
+  }
+  return { evalName: basename(taskFileName, ".json"), ...(task as object), kind } as EvalDefinition;
+}
+
+// Order matters for AC-5: filter by name first (no parse), then parse, filter by kind and
+// validate, so a broken unselected task never blocks --only and a broken selected one
+// fails before any paid call. A file that does not parse cannot be classified by kind.
+export function loadEvalDefinitions(
+  tasksDirectory: string,
+  selection: EvalSelection = {},
+  fixturesDirectory: string = join(dirname(tasksDirectory), "fixtures"),
+): EvalDefinition[] {
+  const taskFileNames = readdirSync(tasksDirectory).filter((entry) => entry.endsWith(".json")).sort();
+  const availableEvalNames = taskFileNames.map((fileName) => basename(fileName, ".json"));
+  let candidateFileNames = taskFileNames;
+  if (selection.onlyEvalName !== undefined) {
+    candidateFileNames = taskFileNames.filter((fileName) => basename(fileName, ".json") === selection.onlyEvalName);
+    if (candidateFileNames.length === 0) {
+      throw new Error(`no eval named ${selection.onlyEvalName}; available: ${availableEvalNames.join(", ")}`);
+    }
+  }
+  const selectedDefinitions: EvalDefinition[] = [];
+  for (const taskFileName of candidateFileNames) {
+    let parsedTask: unknown;
+    try {
+      parsedTask = JSON.parse(readFileSync(join(tasksDirectory, taskFileName), "utf8"));
+    } catch (parseError) {
+      const parseMessage = parseError instanceof Error ? parseError.message : String(parseError);
+      throw new Error(`eval task ${taskFileName}: not valid JSON — ${parseMessage}`);
+    }
+    const declaredKind = (parsedTask as { kind?: unknown } | null)?.kind === "router" ? "router" : "stage";
+    if (selection.kind !== undefined && declaredKind !== selection.kind) {
+      if (selection.onlyEvalName !== undefined) {
+        throw new Error(`eval ${selection.onlyEvalName} is a ${declaredKind} eval, excluded by --kind ${selection.kind}`);
+      }
+      continue;
+    }
+    const definition = validateEvalTask(taskFileName, parsedTask);
+    if (!existsSync(join(fixturesDirectory, definition.fixture))) {
+      throw new Error(`eval task ${taskFileName}: fixture ${JSON.stringify(definition.fixture)} not found in ${fixturesDirectory}`);
+    }
+    selectedDefinitions.push(definition);
+  }
+  return selectedDefinitions;
 }
 
 function devpipeVersion(): string {
@@ -95,6 +212,16 @@ function readCapturedRunLogEntry(runLogCapturePath: string): RunLogEntry | null 
   return JSON.parse(runLogLines[runLogLines.length - 1]);
 }
 
+export function evalPipelineOptions(evalDefinition: EvalDefinition): RunPipelineOptions {
+  return {
+    interactiveEnabled: false,
+    worktreeEnabled: false,
+    onlyStages: evalDefinition.manualStages,
+    resumeSpecDirectoryName: evalDefinition.specDirectoryName,
+    pinnedComplexityTier: evalDefinition.complexityTier,
+  };
+}
+
 async function runSingleEval(
   evalDefinition: EvalDefinition,
   harnessRunId: string,
@@ -109,18 +236,14 @@ async function runSingleEval(
 
   let errorMessage: string | null = null;
   try {
-    await runPipeline(evalDefinition.taskDescription, repositoryCopyPath, {
-      interactiveEnabled: false,
-      worktreeEnabled: false,
-      onlyStages: evalDefinition.manualStages,
-      resumeSpecDirectoryName: evalDefinition.specDirectoryName,
-    });
+    await runPipeline(evalDefinition.taskDescription, repositoryCopyPath, evalPipelineOptions(evalDefinition));
   } catch (pipelineError) {
     errorMessage = pipelineError instanceof Error ? pipelineError.message : String(pipelineError);
   }
 
   const runLog = readCapturedRunLogEntry(runLogCapturePath);
-  const outcomeMatched = runLog !== null && runLog.outcome.startsWith(evalDefinition.expectedOutcomePrefix);
+  const outcomeMatched =
+    runLog !== null && runLog.outcome.startsWith(evalDefinition.expectedOutcomePrefix ?? "");
 
   let verdictMatched: boolean | null = null;
   if (evalDefinition.expectedVerdict && runLog) {
@@ -143,10 +266,14 @@ async function runSingleEval(
     }
   }
 
+  const tierPinned = evalDefinition.complexityTier !== undefined;
   return {
     harnessRunId,
     devpipeVersion: harnessDevpipeVersion,
     evalName: evalDefinition.evalName,
+    kind: "stage",
+    complexityTier: evalDefinition.complexityTier ?? (runLog?.complexityTier as ComplexityTier | null) ?? null,
+    tierSource: tierPinned ? "pinned" : "routed",
     passed:
       outcomeMatched &&
       verdictMatched !== false &&
@@ -163,33 +290,169 @@ async function runSingleEval(
   };
 }
 
-function previousResultsByEvalName(currentHarnessRunId: string): Map<string, EvalResult> {
-  const previousResults = new Map<string, EvalResult>();
-  if (!existsSync(resultsFilePath)) return previousResults;
-  for (const resultLine of readFileSync(resultsFilePath, "utf8").trim().split("\n")) {
-    if (resultLine === "") continue;
-    const parsedResult = JSON.parse(resultLine) as EvalResult;
-    if (parsedResult.harnessRunId !== currentHarnessRunId) previousResults.set(parsedResult.evalName, parsedResult);
-  }
-  return previousResults;
+export interface RouterAnswerScore {
+  passed: boolean;
+  pickedTier: ComplexityTier | null;
+  rungDistance: number | null;
+  answerParsed: boolean;
+  complexityLineCount: number;
 }
 
-function reportEvalResult(evalResult: EvalResult, previousResult: EvalResult | undefined): void {
-  const totalCostUsd = evalResult.runLog?.totalCostUsd ?? 0;
+// The router is biased upward by design, so one rung over still passes; two rungs over,
+// any rung under, or an unparseable/ambiguous answer fails (AC-4, AC-4b). Over-shoot
+// that passes is tracked in the track record instead.
+export function scoreRouterAnswer(answerText: string, expectedTier: ComplexityTier): RouterAnswerScore {
+  const { complexityTier: pickedTier, complexityLineCount } = parseComplexityAnswer(answerText);
+  if (pickedTier === null) {
+    return { passed: false, pickedTier: null, rungDistance: null, answerParsed: false, complexityLineCount };
+  }
+  const rungDistance = complexityTiers.indexOf(pickedTier) - complexityTiers.indexOf(expectedTier);
+  return { passed: rungDistance === 0 || rungDistance === 1, pickedTier, rungDistance, answerParsed: true, complexityLineCount };
+}
+
+async function runRouterEval(
+  evalDefinition: EvalDefinition,
+  harnessRunId: string,
+  harnessDevpipeVersion: string,
+): Promise<EvalResult> {
+  const expectedTier = evalDefinition.expectedTier as ComplexityTier;
+  const repositoryCopyPath = prepareFixtureCopy(evalDefinition.fixture);
+  let errorMessage: string | null = null;
+  let answerText = "";
+  let routerCostUsd = 0;
+  try {
+    const routerAnswer = await askRouter(evalDefinition.taskDescription, repositoryCopyPath);
+    answerText = routerAnswer.answerText;
+    routerCostUsd = routerAnswer.costUsd;
+  } catch (routerError) {
+    errorMessage = routerError instanceof Error ? routerError.message : String(routerError);
+  }
+  const { passed, ...answerScore } = scoreRouterAnswer(answerText, expectedTier);
+  return {
+    harnessRunId,
+    devpipeVersion: harnessDevpipeVersion,
+    evalName: evalDefinition.evalName,
+    kind: "router",
+    routerEvaluation: { expectedTier, ...answerScore, routerCostUsd, answerText },
+    passed: passed && errorMessage === null,
+    outcomeMatched: passed,
+    verdictMatched: null,
+    failedCheckCommands: [],
+    errorMessage,
+    repositoryCopyPath,
+    runLog: null,
+  };
+}
+
+// Lines recorded before specs/0021 carry no kind or tier fields: they are stage evals whose
+// tier is whatever the router picked, read from the run log; an errored run's tier is unknown.
+export function normalizeResultLine(parsedLine: EvalResult): EvalResult {
+  if (parsedLine.kind !== undefined) return parsedLine;
+  const routedTier = (parsedLine.runLog?.complexityTier ?? null) as ComplexityTier | null;
+  return {
+    ...parsedLine,
+    kind: "stage",
+    complexityTier: routedTier,
+    ...(parsedLine.runLog !== null ? { tierSource: "routed" as const } : {}),
+  };
+}
+
+export function readRecordedResults(resultsPath: string = resultsFilePath): EvalResult[] {
+  if (!existsSync(resultsPath)) return [];
+  return readFileSync(resultsPath, "utf8")
+    .split("\n")
+    .filter((resultLine) => resultLine.trim() !== "")
+    .map((resultLine) => normalizeResultLine(JSON.parse(resultLine) as EvalResult));
+}
+
+export interface ComparisonResults {
+  sameTier?: EvalResult;
+  newerDifferentTier?: EvalResult;
+}
+
+// Router results carry no tier (null), so they compare among themselves by name alone.
+export function selectComparisonResults(
+  previousResults: EvalResult[],
+  evalName: string,
+  complexityTier: ComplexityTier | null,
+): ComparisonResults {
+  let sameTier: EvalResult | undefined;
+  let newerDifferentTier: EvalResult | undefined;
+  for (const previousResult of previousResults) {
+    if (previousResult.evalName !== evalName) continue;
+    if ((previousResult.complexityTier ?? null) === complexityTier) {
+      sameTier = previousResult;
+      newerDifferentTier = undefined;
+    } else {
+      newerDifferentTier = previousResult;
+    }
+  }
+  return { sameTier, newerDifferentTier };
+}
+
+export interface RouterTrackRecord {
+  recordedCount: number;
+  exactCount: number;
+  overshootCount: number;
+}
+
+export function routerTrackRecord(recordedResults: EvalResult[], evalName: string): RouterTrackRecord {
+  const routerEvaluations = recordedResults
+    .filter((recordedResult) => recordedResult.evalName === evalName && recordedResult.routerEvaluation !== undefined)
+    .map((recordedResult) => recordedResult.routerEvaluation as RouterEvaluation);
+  return {
+    recordedCount: routerEvaluations.length,
+    exactCount: routerEvaluations.filter((evaluation) => evaluation.rungDistance === 0).length,
+    overshootCount: routerEvaluations.filter((evaluation) => (evaluation.rungDistance ?? 0) > 0).length,
+  };
+}
+
+function evalResultCostUsd(evalResult: EvalResult): number {
+  return evalResult.runLog?.totalCostUsd ?? evalResult.routerEvaluation?.routerCostUsd ?? 0;
+}
+
+function tierLabel(evalResult: EvalResult): string {
+  return `tier ${evalResult.complexityTier ?? "unknown"}${evalResult.tierSource ? ` (${evalResult.tierSource})` : ""}`;
+}
+
+function routerPickLabel(routerEvaluation: RouterEvaluation): string {
+  if (!routerEvaluation.answerParsed) {
+    return `unparseable answer (${routerEvaluation.complexityLineCount} COMPLEXITY: line(s)), expected ${routerEvaluation.expectedTier}`;
+  }
+  const distance = routerEvaluation.rungDistance ?? 0;
+  const distanceLabel = distance === 0 ? "exact" : distance > 0 ? `over by ${distance}` : `under by ${-distance}`;
+  return `picked ${routerEvaluation.pickedTier}, expected ${routerEvaluation.expectedTier} (${distanceLabel})`;
+}
+
+function reportEvalResult(evalResult: EvalResult, comparison: ComparisonResults): void {
+  const previousResult = comparison.sameTier;
+  const totalCostUsd = evalResultCostUsd(evalResult);
   const costDelta =
-    previousResult?.runLog != null ? ` (Δ $${(totalCostUsd - previousResult.runLog.totalCostUsd).toFixed(4)})` : "";
+    previousResult !== undefined && (previousResult.runLog !== null || previousResult.routerEvaluation !== undefined)
+      ? ` (Δ $${(totalCostUsd - evalResultCostUsd(previousResult)).toFixed(4)})`
+      : "";
   const transition =
     previousResult !== undefined && previousResult.passed !== evalResult.passed
       ? previousResult.passed
         ? " [REGRESSION: passed previously]"
         : " [recovered: failed previously]"
       : "";
+  const subject = evalResult.routerEvaluation
+    ? routerPickLabel(evalResult.routerEvaluation)
+    : `${tierLabel(evalResult)} | outcome ${evalResult.runLog?.outcome ?? "n/a"}`;
   console.log(
     `${evalResult.passed ? "PASS" : "FAIL"} ${evalResult.evalName} | $${totalCostUsd.toFixed(4)}${costDelta}` +
-      ` | outcome ${evalResult.runLog?.outcome ?? "n/a"}${transition}`,
+      ` | ${subject}${transition}`,
   );
+  const differentTierResult = comparison.newerDifferentTier;
+  if (differentTierResult !== undefined) {
+    console.log(
+      `  newer result at ${tierLabel(differentTierResult)}: ${differentTierResult.passed ? "PASS" : "FAIL"}` +
+        ` $${evalResultCostUsd(differentTierResult).toFixed(4)} (devpipe ${differentTierResult.devpipeVersion})`,
+    );
+  }
   if (!evalResult.passed) {
-    if (!evalResult.outcomeMatched) console.log(`  outcome mismatch (expected prefix not matched)`);
+    if (!evalResult.routerEvaluation && !evalResult.outcomeMatched) console.log(`  outcome mismatch (expected prefix not matched)`);
     if (evalResult.verdictMatched === false) console.log(`  verdict mismatch`);
     for (const failedCommand of evalResult.failedCheckCommands) console.log(`  check failed: ${failedCommand}`);
     for (const lintFinding of evalResult.formatLintFindings ?? []) console.log(`  format lint: ${lintFinding}`);
@@ -198,30 +461,62 @@ function reportEvalResult(evalResult: EvalResult, previousResult: EvalResult | u
   }
 }
 
-export async function runEvalHarness(onlyEvalName?: string): Promise<boolean> {
-  const evalDefinitions = loadEvalDefinitions(onlyEvalName);
+function percentage(count: number, total: number): string {
+  return total === 0 ? "n/a" : `${Math.round((count / total) * 100)}%`;
+}
+
+function reportRouterEvals(currentRouterResults: EvalResult[]): void {
+  if (currentRouterResults.length === 0) return;
+  const distances = currentRouterResults.map((routerResult) => routerResult.routerEvaluation?.rungDistance);
+  const exactCount = currentRouterResults.filter((routerResult, index) => routerResult.passed && distances[index] === 0).length;
+  const overByOneCount = currentRouterResults.filter((routerResult, index) => routerResult.passed && distances[index] === 1).length;
+  const failedCount = currentRouterResults.filter((routerResult) => !routerResult.passed).length;
+  console.log(`router evals: ${exactCount} exact / ${overByOneCount} over-by-one / ${failedCount} failed`);
+  const recordedResults = readRecordedResults();
+  for (const routerResult of currentRouterResults) {
+    const trackRecord = routerTrackRecord(recordedResults, routerResult.evalName);
+    console.log(
+      `  ${routerResult.evalName}: ${trackRecord.recordedCount} recorded, ` +
+        `exact ${percentage(trackRecord.exactCount, trackRecord.recordedCount)}, ` +
+        `over-shoot ${percentage(trackRecord.overshootCount, trackRecord.recordedCount)}`,
+    );
+  }
+  console.log("");
+}
+
+export async function runEvalHarness(selection: EvalSelection = {}): Promise<boolean> {
+  const evalDefinitions = loadEvalDefinitions(join(evalsRoot, "tasks"), selection);
   const harnessRunId = new Date().toISOString();
   const harnessDevpipeVersion = devpipeVersion();
-  const previousResults = previousResultsByEvalName(harnessRunId);
+  const previousResults = readRecordedResults();
   const originalRunLogOverride = process.env.DEVPIPE_RUN_LOG;
 
   console.log(`eval harness: ${evalDefinitions.length} eval(s), devpipe ${harnessDevpipeVersion}\n`);
   let allPassed = true;
   let totalHarnessCostUsd = 0;
+  const currentRouterResults: EvalResult[] = [];
   try {
     for (const evalDefinition of evalDefinitions) {
       console.log(`=== eval: ${evalDefinition.evalName} ===`);
-      const evalResult = await runSingleEval(evalDefinition, harnessRunId, harnessDevpipeVersion);
+      const evalResult =
+        evalDefinition.kind === "router"
+          ? await runRouterEval(evalDefinition, harnessRunId, harnessDevpipeVersion)
+          : await runSingleEval(evalDefinition, harnessRunId, harnessDevpipeVersion);
       appendFileSync(resultsFilePath, `${JSON.stringify(evalResult)}\n`);
-      reportEvalResult(evalResult, previousResults.get(evalDefinition.evalName));
+      reportEvalResult(
+        evalResult,
+        selectComparisonResults(previousResults, evalResult.evalName, evalResult.complexityTier ?? null),
+      );
+      if (evalResult.kind === "router") currentRouterResults.push(evalResult);
       allPassed = allPassed && evalResult.passed;
-      totalHarnessCostUsd += evalResult.runLog?.totalCostUsd ?? 0;
+      totalHarnessCostUsd += evalResultCostUsd(evalResult);
       console.log("");
     }
   } finally {
     if (originalRunLogOverride === undefined) delete process.env.DEVPIPE_RUN_LOG;
     else process.env.DEVPIPE_RUN_LOG = originalRunLogOverride;
   }
+  reportRouterEvals(currentRouterResults);
   console.log(`eval harness ${allPassed ? "PASS" : "FAIL"} | total $${totalHarnessCostUsd.toFixed(4)}`);
   return allPassed;
 }

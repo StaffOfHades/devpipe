@@ -418,6 +418,9 @@ export interface RunPipelineOptions {
   publishTicketOverride?: boolean;
   implementModelOverride?: string;
   retryContextFileName?: string;
+  // Set only by the eval harness (specs/0021): a stage eval runs at one fixed tier so a
+  // failure points at the stage, never at the router's choice that run.
+  pinnedComplexityTier?: ComplexityTier;
 }
 
 export async function runPipeline(
@@ -436,6 +439,7 @@ export async function runPipeline(
     publishTicketOverride,
     implementModelOverride,
     retryContextFileName: resumeRetryContextFileName,
+    pinnedComplexityTier,
   } = runOptions;
   const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, taskDescription);
 
@@ -495,6 +499,7 @@ export async function runPipeline(
       executionDirectory,
       specDirectory,
       stageResults,
+      pinnedComplexityTier,
     );
 
     if (onlyStages) {
@@ -848,14 +853,23 @@ export async function resolveComplexityTier(
   workingDirectory: string,
   specDirectory: string,
   stageResults: StageRunResult[],
+  pinnedComplexityTier?: ComplexityTier,
+  classifyTask: typeof classifyTaskComplexity = classifyTaskComplexity,
 ): Promise<ComplexityTier> {
   const complexityFilePath = join(specDirectory, "complexity.md");
+  // The pin beats a recorded complexity.md, or a stale file in a resumed spec folder
+  // would silently defeat it; complexity.md is rewritten so the folder tells the truth.
+  if (pinnedComplexityTier !== undefined) {
+    writeSpecFile(specDirectory, "complexity.md", `COMPLEXITY: ${pinnedComplexityTier}\n`);
+    console.log(`route: ${pinnedComplexityTier} (pinned)`);
+    return pinnedComplexityTier;
+  }
   if (existsSync(complexityFilePath)) {
     const recordedTier = parseComplexityTier(readFileSync(complexityFilePath, "utf8"));
     console.log(`route: ${recordedTier} (from complexity.md)`);
     return recordedTier;
   }
-  const classification = await classifyTaskComplexity(taskDescription, workingDirectory);
+  const classification = await classifyTask(taskDescription, workingDirectory);
   writeSpecFile(specDirectory, "complexity.md", `COMPLEXITY: ${classification.complexityTier}\n`);
   stageResults.push({
     stageName: "route",

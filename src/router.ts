@@ -114,6 +114,27 @@ export function parseComplexityTier(routerOutput: string): ComplexityTier {
     : "standard";
 }
 
+// The eval harness's strict reading of a router answer: unlike parseComplexityTier
+// it reports an unparseable or ambiguous answer instead of hiding it behind the
+// standard fallback, so a router eval cannot pass by luck when standard is expected.
+export interface ComplexityAnswerReading {
+  complexityTier: ComplexityTier | null;
+  complexityLineCount: number;
+}
+
+export function isComplexityTier(candidate: unknown): candidate is ComplexityTier {
+  return complexityTiers.includes(candidate as ComplexityTier);
+}
+
+export function parseComplexityAnswer(answerText: string): ComplexityAnswerReading {
+  const complexityLines = answerText.split("\n").filter((line) => line.trimStart().startsWith("COMPLEXITY:"));
+  const tierCandidate = complexityLines[0]?.split(":")[1]?.trim().toLowerCase();
+  return {
+    complexityTier: complexityLines.length === 1 && isComplexityTier(tierCandidate) ? tierCandidate : null,
+    complexityLineCount: complexityLines.length,
+  };
+}
+
 const routerSystemPrompt = loadPromptFile("router.md");
 
 export interface ComplexityClassification {
@@ -122,12 +143,15 @@ export interface ComplexityClassification {
   durationMs: number;
 }
 
-export async function classifyTaskComplexity(
-  taskDescription: string,
-  workingDirectory: string,
-): Promise<ComplexityClassification> {
+export interface RouterAnswer {
+  answerText: string;
+  costUsd: number;
+  durationMs: number;
+}
+
+export async function askRouter(taskDescription: string, workingDirectory: string): Promise<RouterAnswer> {
   const routerStartTime = Date.now();
-  let resultText = "";
+  let answerText = "";
   let costUsd = 0;
   const usageLimitWatcher = new UsageLimitWatcher();
   const routerProgress = new StageProgress("route", workingDirectory);
@@ -148,7 +172,7 @@ export async function classifyTaskComplexity(
     })) {
       usageLimitWatcher.observe(message);
       if (message.type === "result") {
-        resultText = "result" in message ? String(message.result ?? "") : "";
+        answerText = "result" in message ? String(message.result ?? "") : "";
         costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
       }
     }
@@ -159,9 +183,17 @@ export async function classifyTaskComplexity(
   // default and the run would carry on into the same limit at the plan stage.
   if (usageLimitWatcher.limitReached) throw usageLimitWatcher.limitError("route", routerModelIdentifier, costUsd);
 
+  return { answerText, costUsd, durationMs: Date.now() - routerStartTime };
+}
+
+export async function classifyTaskComplexity(
+  taskDescription: string,
+  workingDirectory: string,
+): Promise<ComplexityClassification> {
+  const routerAnswer = await askRouter(taskDescription, workingDirectory);
   return {
-    complexityTier: parseComplexityTier(resultText),
-    costUsd,
-    durationMs: Date.now() - routerStartTime,
+    complexityTier: parseComplexityTier(routerAnswer.answerText),
+    costUsd: routerAnswer.costUsd,
+    durationMs: routerAnswer.durationMs,
   };
 }

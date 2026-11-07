@@ -9,7 +9,7 @@ export const devpipeUsageText =
   "       devpipe tickets <doc-path> [--post]\n" +
   "       devpipe ticket-note <ticket-ref> --spec <NNNN-slug>\n" +
   "       devpipe cleanup [NNNN-slug ...] [--dry-run] [--force]\n" +
-  "       devpipe eval [--only <name>]\n" +
+  "       devpipe eval [--only <name>] [--kind router|stage]\n" +
   "       devpipe --help";
 
 export function isHelpRequested(commandLineArguments: string[]): boolean {
@@ -26,6 +26,12 @@ export function takeFlagValue(commandLineArguments: string[], flagName: string):
   }
   commandLineArguments.splice(flagIndex, 2);
   return flagValue;
+}
+
+export function takeEvalKindFlag(commandLineArguments: string[]): "router" | "stage" | undefined {
+  const evalKind = takeFlagValue(commandLineArguments, "--kind");
+  if (evalKind === undefined || evalKind === "router" || evalKind === "stage") return evalKind;
+  throw new CommandLineUsageError(`--kind must be router or stage, got ${evalKind}`);
 }
 
 export function takeBooleanFlag(commandLineArguments: string[], flagName: string): boolean {

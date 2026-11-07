@@ -1,0 +1,7 @@
+{
+  "kind": "router",
+  "fixture": "calculator",
+  "taskDescription": "Add an average function computing the arithmetic mean of an array of numbers, with tests. Decide all details yourself; do not leave OPEN questions.",
+  "expectedTier": "trivial",
+  "notes": "Router regression: the add-average-function task string. Expected is the correct rating, not the stage eval's standard pin."
+}
