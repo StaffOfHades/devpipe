@@ -56,4 +56,6 @@ prompt and freezes the track record).
 - Unit suite: 130 tests pass (npm test), re-run by the reviewer. Zero tokens.
 - Not run: devpipe eval, any router eval, the pinned stage evals, the console report in a real terminal,
   and whether the plan rule stops the halt-on-divergent-solutions drift.
-- Review verdict: APPROVE, with four non-blocking nits, all recorded above or in the pin-forwarding item.
+- Review verdict: APPROVE. Non-blocking nits: the pin-forwarding gap above; lenient parsing of a
+  COMPLEXITY line with trailing reason text (same as the tier parser); the pin test relies on a non-repo
+  temp directory, fragile if TMPDIR moves inside a repo; the test-directory entry in AGENTS.md.
