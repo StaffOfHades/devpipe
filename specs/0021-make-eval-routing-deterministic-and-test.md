@@ -9,10 +9,8 @@ tags: [evals, routing, complexity-tier, harness, testing]
 
 ## Goal
 
-An eval failure must point at one cause. Every eval previously ran the Haiku router, so one task ran on
-different models from run to run, and a plan failure could be neither reproduced nor ruled out. Stage
-behavior and router behavior are now measured by separate evals: stage evals pin their tier, router
-evals score only the tier the router picks.
+An eval failure must point at one cause. Stage evals now pin their complexity tier and never call the
+router; router evals measure only the tier the router picks.
 
 ## Decisions
 
