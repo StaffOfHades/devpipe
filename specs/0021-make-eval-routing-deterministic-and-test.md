@@ -3,6 +3,9 @@ type: feature-summary
 title: Deterministic eval routing and router evals
 description: Stage evals pin their complexity tier and never call the router; router evals score the tier the router picks, so an eval failure points at one cause.
 tags: [evals, routing, complexity-tier, harness, testing]
+generated:
+  by: devpipe/merge-request
+  at: "2026-11-07T04:31:25.438Z"
 ---
 
 # Deterministic eval routing and router evals
