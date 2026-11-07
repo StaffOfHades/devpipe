@@ -1,5 +1,6 @@
 {
   "fixture": "calculator",
+  "complexityTier": "standard",
   "taskDescription": "Add a clamp function constraining a number to an inclusive range.",
   "specDirectoryName": "0001-add-clamp-function",
   "manualStages": ["review"],

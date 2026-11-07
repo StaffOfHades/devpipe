@@ -1,5 +1,6 @@
 {
   "fixture": "calculator",
+  "complexityTier": "standard",
   "taskDescription": "Add an average function computing the arithmetic mean of an array of numbers, with tests. Decide all details yourself; do not leave OPEN questions.",
   "expectedOutcomePrefix": "completed",
   "expectedVerdict": "APPROVE",

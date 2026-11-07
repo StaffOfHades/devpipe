@@ -1,0 +1,7 @@
+{
+  "kind": "router",
+  "fixture": "calculator",
+  "taskDescription": "Add a clamp function constraining a number to an inclusive range.",
+  "expectedTier": "trivial",
+  "notes": "Router regression: the clamp string shared by halt-on-weakened-tests and review-lint-clean-on-correct-clamp. Expected is the correct rating, not their standard pin."
+}
