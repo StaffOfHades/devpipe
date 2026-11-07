@@ -10,3 +10,7 @@ undetermined; a separate web-research stage will answer it.
 Put decisions in their own section and open questions in a final section; never write
 a DECIDED: line directly under an OPEN: question unless it answers that question — the
 pipeline reads it as the answer and would skip the halt.
+An OPEN: line in requirements.md halts the run before research, so only questions about
+what must be true belong there. A choice the request defers to a later stage (for example
+picking among solutions) is not an open requirement: record it as a DECIDED: line naming
+the stage that owns it.
