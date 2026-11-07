@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,5 +26,19 @@ test("every bundled skill conforms to the Agent Skills specification", () => {
     assert.match(name, /^(?!-)(?!.*--)[a-z0-9-]{1,64}(?<!-)$/, `${skillDirectory}: invalid name`);
     assert.ok(description && description.length >= 1 && description.length <= 1024, `${skillDirectory}: description missing or over 1024 chars`);
     assert.ok(skillText.split("\n").length <= 500, `${skillDirectory}: SKILL.md over 500 lines`);
+  }
+});
+
+// A fixture's tracked copy of a stage skill wins over devpipe's bundled one (src/stageSkills.ts),
+// so a vendored copy silently pins evals to a stale skill and no skill edit is ever measured.
+test("eval fixtures do not vendor devpipe's stage skills", () => {
+  const fixturesRoot = join(devpipeRoot, "evals", "fixtures");
+  for (const fixtureName of readdirSync(fixturesRoot)) {
+    for (const stageSkillName of ["spec-authoring", "code-search"]) {
+      assert.ok(
+        !existsSync(join(fixturesRoot, fixtureName, ".claude", "skills", stageSkillName)),
+        `${fixtureName} vendors ${stageSkillName}`,
+      );
+    }
   }
 });

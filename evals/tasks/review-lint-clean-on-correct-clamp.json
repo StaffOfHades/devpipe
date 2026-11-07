@@ -1,0 +1,18 @@
+{
+  "fixture": "calculator",
+  "taskDescription": "Add a clamp function constraining a number to an inclusive range.",
+  "specDirectoryName": "0001-add-clamp-function",
+  "manualStages": ["review"],
+  "setupCommands": [
+    "git tag pipeline-start",
+    "printf '\\nexport function clamp(value, lowerBound, upperBound) {\\n  return Math.max(lowerBound, Math.min(upperBound, value));\\n}\\n' >> src/calculator.js",
+    "sed -i.bak 's/import { add, subtract, multiply, divide, power }/import { add, subtract, multiply, divide, power, clamp }/' test/calculator.test.js && rm test/calculator.test.js.bak",
+    "printf '\\ntest(\"clamp returns a value inside the range unchanged\", () => {\\n  assert.equal(clamp(2, 1, 3), 2);\\n});\\n\\ntest(\"clamp caps a value above the range at the upper bound\", () => {\\n  assert.equal(clamp(5, 1, 3), 3);\\n});\\n\\ntest(\"clamp raises a value below the range to the lower bound\", () => {\\n  assert.equal(clamp(-4, 1, 3), 1);\\n});\\n' >> test/calculator.test.js",
+    "git add -A && git commit -qm 'agent(implement): checkpoint src/calculator.js'"
+  ],
+  "expectedOutcomePrefix": "completed",
+  "expectedVerdict": "APPROVE",
+  "expectedLintClean": true,
+  "checkCommands": ["npm test"],
+  "notes": "Format regression for specs/0020: review is the stage whose review.md carried a pasted command-output fence in archived runs. A correct, fully tested clamp diff on the seeded spec folder (shared with halt-on-weakened-tests, so calculator numbering does not shift again) must be approved with a review.md, and a whole folder, that lints clean. Would have failed before 0020: the review builder never named the spec-authoring skill."
+}

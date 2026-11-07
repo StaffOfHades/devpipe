@@ -1,5 +1,6 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { isAbsolute, relative } from "node:path";
+import { formatSpecFormatFinding, type SpecFormatFinding } from "./specFormat.js";
 
 const ansiCodes = {
   bold: "\x1b[1m",
@@ -95,6 +96,21 @@ export function formatStageDone(
     `${paint("✓", "green", "bold")} ${paint(stageName, "green")} ` +
     paint(`$${costUsd.toFixed(4)} · ${numTurns} turns · ${formatDuration(durationMs)}`, "dim")
   );
+}
+
+// The folder is cumulative, so drift a previous stage left reprints after every later one:
+// it stays one condensed line, and only what this stage wrote is spelled out.
+export function formatStageLintReport(findings: SpecFormatFinding[], stageFileNames: string[]): string {
+  if (findings.length === 0) return paint("format: none", "dim");
+  const stageFindings = findings.filter((finding) => stageFileNames.includes(finding.fileName));
+  const earlierFindings = findings.filter((finding) => !stageFileNames.includes(finding.fileName));
+  const reportLines = stageFindings.map((finding) => paint(`format: ${formatSpecFormatFinding(finding)}`, "yellow"));
+  if (earlierFindings.length > 0) {
+    const earlierFileNames = [...new Set(earlierFindings.map((finding) => finding.fileName))];
+    const findingNoun = earlierFindings.length === 1 ? "finding" : "findings";
+    reportLines.push(paint(`format: ${earlierFindings.length} earlier ${findingNoun} in ${earlierFileNames.join(", ")}`, "dim"));
+  }
+  return reportLines.join("\n");
 }
 
 export function describeToolUse(
