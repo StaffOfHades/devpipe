@@ -30,30 +30,25 @@ DECIDED: prompts/plan.md states an OPEN line in requirements halts before resear
 ## Chosen solution
 
 Hybrid of the minimal and robust options. The pin is an optional argument to resolveComplexityTier, checked
-before complexity.md and the router. The router call is split into askRouter (raw answer, cost, duration)
-with classifyTaskComplexity keeping its signature, and resolveComplexityTier takes an injectable classifier,
-so a regression fails the free suite instead of spending tokens. A strict answer parser sits beside the
-unchanged tier parser. Evals stay in one file, and the run log is untouched. The loader
-rejects unknown task keys, checks the fixture exists, and validates selected tasks only. Rejected: an
-environment-variable pin (every normal run would honor it); splitting the eval harness into modules now
-(deferred to the named-workflows roadmap item); batching or caching router answers (changes the router
-prompt and freezes the track record).
+before complexity.md and the router. The router call is split into askRouter, with classifyTaskComplexity
+keeping its signature; resolveComplexityTier takes an injectable classifier, so a regression fails the free
+suite instead of spending tokens. A strict answer parser sits beside the unchanged tier parser. Evals stay
+in one file; the run log is untouched. Rejected: an environment-variable pin (every normal run would honor
+it); splitting the harness into modules now (waits for named workflows); caching router answers (freezes
+the track record).
 
 ## Deferred and follow-ups
 
-- Running devpipe eval (owner's call, about $2 for the stage tasks plus cents for router tasks).
-- src/evals.ts is 522 lines; the module split waits for named workflows.
-- The pin is forwarded by runPipeline but no unit test covers that argument. A dropped argument would pass
-  npm test and route silently while the result line still says pinned. Cross-check the recorded tier
-  against the run log.
+- Running devpipe eval (owner's call; about $2 for stage tasks plus cents for router tasks).
+- src/evals.ts is 522 lines; its module split waits for named workflows.
+- runPipeline's pin forwarding has no unit test. A dropped argument would pass npm test and route silently
+  while the result line still says pinned. Cross-check the recorded tier against the run log.
 - Pin expectations for the other stage evals are revisitable; the owner accepted them for now.
-- The test-directory entry in AGENTS.md lists parsing coverage only.
 
 ## Verification
 
 - Unit suite: 130 tests pass (npm test), re-run by the reviewer. Zero tokens.
-- Not run: devpipe eval, any router eval, the pinned stage evals, the console report in a real terminal,
-  and whether the plan rule stops the halt-on-divergent-solutions drift.
-- Review verdict: APPROVE. Non-blocking nits: the pin-forwarding gap above; lenient parsing of a
-  COMPLEXITY line with trailing reason text (same as the tier parser); the pin test relies on a non-repo
-  temp directory, fragile if TMPDIR moves inside a repo; the test-directory entry in AGENTS.md.
+- Not run: devpipe eval, router evals, pinned stage evals, the console report in a real terminal, and
+  whether the plan rule stops the halt-on-divergent-solutions drift.
+- Review verdict: APPROVE. Non-blocking nits: the forwarding gap above; lenient parsing of a COMPLEXITY
+  line with trailing reason text (as the tier parser); the pin test depends on a non-repo temp directory.
