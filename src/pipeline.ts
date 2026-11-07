@@ -6,7 +6,14 @@ import { basename, join } from "node:path";
 import { pipelineStages, stageToolSet, type PipelineStageDefinition } from "./stages.js";
 import { buildStageHooks } from "./hooks.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
-import { formatStageBanner, formatStageDone, paint, StageProgress, type StagePosition } from "./terminal.js";
+import {
+  formatStageBanner,
+  formatStageDone,
+  formatStageLintReport,
+  paint,
+  StageProgress,
+  type StagePosition,
+} from "./terminal.js";
 import { claudeExecutableOptions, UsageLimitReachedError, UsageLimitWatcher } from "./claudeCli.js";
 import {
   classifyTaskComplexity,
@@ -30,10 +37,14 @@ import {
 } from "./specRepository.js";
 import { appendRunLogEntry } from "./runLog.js";
 import {
+  changedSpecDocuments,
   extractMarkerLines,
   extractUnresolvedMarkerLines,
+  lintSpecFolder,
   reviewVerdict,
+  snapshotSpecDocuments,
   specFormatStampLines,
+  type SpecDocumentSnapshot,
 } from "./specFormat.js";
 export { extractMarkerLines, extractUnresolvedMarkerLines, reviewVerdict } from "./specFormat.js";
 import { publishMergeRequestTicketNote, readTrackerConfig } from "./tracker.js";
@@ -330,11 +341,28 @@ async function runAgentNode(
     console.log(`${paint("you", "green", "bold")} ${paint(`edited ${humanSpecEdits.changedFiles.join(", ")}`, "green")}`);
   }
   const promptWithHumanEdits = humanSpecEdits ? humanEditNotice(humanSpecEdits, specDirectory) + stagePrompt : stagePrompt;
+  const specDocumentsBeforeStage = snapshotSpecDocuments(specDirectory);
   const stageResult = interactive
     ? await runInteractiveStage(stageDefinition, modelIdentifier, promptWithHumanEdits, specDirectory, workingDirectory)
     : await runStage(stageDefinition, modelIdentifier, promptWithHumanEdits, specDirectory, workingDirectory);
   stageResults.push(stageResult);
   console.log(formatStageDone(stageResult.stageName, stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
+  console.log(stageEndFormatLintReport(specDirectory, specDocumentsBeforeStage));
+}
+
+// Print-only (specs/0020): the lint never gates, reroutes, or reaches a prompt or spec file;
+// it moves the archive-time signal to the stage that caused the drift. The snapshot is taken
+// after human edits are collected, so pre-stage edits are not attributed to the stage, while
+// edits made inside an interactive session are — that session is joint work.
+export function stageEndFormatLintReport(specDirectory: string, specDocumentsBeforeStage: SpecDocumentSnapshot): string {
+  try {
+    return formatStageLintReport(
+      lintSpecFolder(specDirectory),
+      changedSpecDocuments(specDocumentsBeforeStage, specDirectory),
+    );
+  } catch (lintError) {
+    return paint(`format: lint failed — ${lintError instanceof Error ? lintError.message : String(lintError)}`, "dim");
+  }
 }
 
 function haltPipeline(

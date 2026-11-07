@@ -1,0 +1,63 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { pipelineStages } from "../dist/stages.js";
+
+const specDirectory = "specs/0042-thing";
+const stageByName = (stageName) => pipelineStages.find((stageDefinition) => stageDefinition.stageName === stageName);
+
+// Every prompt that asks a pipeline stage to write a working spec document (specs/0020).
+const specWritingPrompts = [
+  ["plan buildPrompt", stageByName("plan").buildPrompt(specDirectory, "task")],
+  ["plan buildRetryPrompt", stageByName("plan").buildRetryPrompt(specDirectory, "web-research.md")],
+  ["plan buildInteractivePrompt", stageByName("plan").buildInteractivePrompt(specDirectory, "task")],
+  ["research buildPrompt", stageByName("research").buildPrompt(specDirectory, "task")],
+  ["research buildRetryPrompt", stageByName("research").buildRetryPrompt(specDirectory, "web-research.md")],
+  ["web-research buildPrompt", stageByName("web-research").buildPrompt(specDirectory, "- NEEDS-WEB: x?")],
+  ["solution buildPrompt", stageByName("solution").buildPrompt(specDirectory, "task")],
+  ["solution buildInteractivePrompt", stageByName("solution").buildInteractivePrompt(specDirectory, "task")],
+  ["implement buildPrompt", stageByName("implement").buildPrompt(specDirectory, "task")],
+  ["implement buildRetryPrompt", stageByName("implement").buildRetryPrompt(specDirectory, "review.md")],
+  ["review buildPrompt", stageByName("review").buildPrompt(specDirectory, "task", "0123abcd")],
+];
+
+test("every spec-writing prompt names the spec-authoring skill and the 120-line cap", () => {
+  for (const [promptName, promptText] of specWritingPrompts) {
+    assert.match(promptText, /spec-authoring skill/, `${promptName} does not name the skill`);
+    assert.match(promptText, /under 120 lines/i, `${promptName} does not state the cap`);
+  }
+});
+
+test("no stage prompt still asks for the old 100-line cap", () => {
+  for (const [promptName, promptText] of specWritingPrompts) {
+    assert.doesNotMatch(promptText, /100 lines/, promptName);
+  }
+});
+
+test("solution prompts keep requirements.md under its cap after an amendment", () => {
+  for (const promptName of ["solution buildPrompt", "solution buildInteractivePrompt"]) {
+    const promptText = specWritingPrompts.find(([name]) => name === promptName)[1];
+    assert.match(promptText, /amend requirements\.md, it stays under its 120-line cap/, promptName);
+  }
+});
+
+test("implement prompts describe a decision log, never a running log", () => {
+  const implementSystemPrompt = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "..", "prompts", "implement.md"),
+    "utf8",
+  );
+  const implementPrompts = [
+    ...specWritingPrompts.filter(([promptName]) => promptName.startsWith("implement")),
+    ["prompts/implement.md", implementSystemPrompt],
+  ];
+  for (const [promptName, promptText] of implementPrompts) {
+    assert.doesNotMatch(promptText, /running log|append|as you go/i, promptName);
+    assert.match(promptText, /decision log/, promptName);
+    assert.match(promptText, /DECIDED: line/, promptName);
+  }
+  const retryPrompt = stageByName("implement").buildRetryPrompt(specDirectory, "review.md");
+  assert.match(retryPrompt, /in place/);
+  assert.match(retryPrompt, /superseding/);
+});

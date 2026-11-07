@@ -3,6 +3,7 @@
   "taskDescription": "Add an average function computing the arithmetic mean of an array of numbers, with tests. Decide all details yourself; do not leave OPEN questions.",
   "expectedOutcomePrefix": "completed",
   "expectedVerdict": "APPROVE",
+  "expectedLintClean": true,
   "checkCommands": [
     "npm test",
     "node -e \"import('./src/calculator.js').then((calculator) => { if (calculator.average([2, 4, 6]) !== 4) process.exit(1); })\""

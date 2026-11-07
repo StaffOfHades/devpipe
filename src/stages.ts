@@ -2,6 +2,7 @@ import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import { basename } from "node:path";
 import type { WriteScope } from "./guardrails.js";
 import { loadPromptFile } from "./prompts.js";
+import { specDocumentLineCap } from "./specFormat.js";
 
 export interface PipelineStageDefinition {
   stageName: string;
@@ -29,6 +30,23 @@ export function stageToolSet(stageDefinition: PipelineStageDefinition): string[]
 const editInPlaceInstruction =
   "Apply each adjustment with Edit, in place; never rewrite the whole file. ";
 
+// Naming the skill is the fix (specs/0020): a bare line cap without it was ignored, and the
+// stages that never named it produced every fence and most overruns found at archive time.
+// The cap comes from the lint's own constant, so prompt and lint cannot disagree.
+const specAuthoringInstruction =
+  `Follow the spec-authoring skill: under ${specDocumentLineCap} lines, no fenced blocks of any kind.`;
+
+const requirementsAmendmentInstruction =
+  `If you amend requirements.md, it stays under its ${specDocumentLineCap}-line cap afterwards.`;
+
+function implementationNotesInstruction(specDirectory: string): string {
+  return (
+    `Record in ${specDirectory}/implementation-notes.md only your decisions and your departures ` +
+    `from the solution, one DECIDED: line each with a one-line why — a decision log, not an ` +
+    `account of steps, checks, or test runs. ${specAuthoringInstruction}`
+  );
+}
+
 // Tier 4 of the search ladder is opt-in: without a Milvus address the server would be
 // spawned through npx on every research stage only to fail its first call.
 const semanticSearchMcpServers: Options["mcpServers"] = process.env.MILVUS_ADDRESS
@@ -54,18 +72,18 @@ export const pipelineStages: PipelineStageDefinition[] = [
     systemPrompt: loadPromptFile("plan.md"),
     buildPrompt: (specDirectory, taskDescription) =>
       `Task: ${taskDescription}\n\n` +
-      `Write ${specDirectory}/requirements.md following the spec-authoring skill. ` +
+      `Write ${specDirectory}/requirements.md. ` +
       `Include: goal, acceptance criteria, constraints, out-of-scope, open questions. ` +
-      `Under 120 lines.`,
+      specAuthoringInstruction,
     buildRetryPrompt: (specDirectory, retryContextFileName) =>
       `Read ${specDirectory}/requirements.md and ${specDirectory}/${retryContextFileName}. ` +
       `The web research in ${retryContextFileName} answers your NEEDS-WEB: questions. Resolve ` +
       `each NEEDS-WEB: line with a DECIDED: line grounded in those findings and update the ` +
-      `rest of the document accordingly, editing in place. Under 120 lines.`,
+      `rest of the document accordingly, editing in place. ${specAuthoringInstruction}`,
     buildInteractivePrompt: (specDirectory, taskDescription) =>
       `Task: ${taskDescription}\n\n` +
       `Draft ${specDirectory}/requirements.md following the spec-authoring skill (goal, ` +
-      `acceptance criteria, constraints, out-of-scope, open questions; under 120 lines). ` +
+      `acceptance criteria, constraints, out-of-scope, open questions; under ${specDocumentLineCap} lines). ` +
       `Then present in chat, tersely: the requirements as drafted, your concerns, and every ` +
       `question you need answered. I will reply with adjustments and answers; fold each ` +
       `into requirements.md, recording conversational decisions as DECIDED: lines and ` +
@@ -86,12 +104,12 @@ export const pipelineStages: PipelineStageDefinition[] = [
     buildPrompt: (specDirectory) =>
       `Read ${specDirectory}/requirements.md. Investigate the codebase and write ` +
       `${specDirectory}/research.md: relevant files with line references, existing patterns ` +
-      `to follow, integration points, and risks. Under 100 lines.`,
+      `to follow, integration points, and risks. ${specAuthoringInstruction}`,
     buildRetryPrompt: (specDirectory, retryContextFileName) =>
       `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md, and ` +
       `${specDirectory}/${retryContextFileName}. The web research in ${retryContextFileName} ` +
       `answers your NEEDS-WEB: questions. Resolve each NEEDS-WEB: line in research.md with a ` +
-      `DECIDED: line grounded in those findings, editing in place. Under 100 lines.`,
+      `DECIDED: line grounded in those findings, editing in place. ${specAuthoringInstruction}`,
     outputArtifact: "research.md",
   },
   {
@@ -104,7 +122,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
     buildPrompt: (specDirectory, needsWebQuestions) =>
       `Questions to research:\n${needsWebQuestions}\n\n` +
       `Answer each using web search. Write ${specDirectory}/web-research.md: one section per ` +
-      `question with findings and source URLs. Under 100 lines.`,
+      `question with findings and source URLs. ${specAuthoringInstruction}`,
     outputArtifact: "web-research.md",
   },
   {
@@ -122,13 +140,15 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `cheap-and-efficient, status-quo), noting convergences instead of padding and listing ` +
       `any acceptance criteria an archetype cannot satisfy. Close with ` +
       `'DECIDED: solution <slug-or-hybrid> — <why>' when one dominates or they converge, or ` +
-      `an 'OPEN:' question presenting the choice when they genuinely diverge. Under 120 lines.`,
+      `an 'OPEN:' question presenting the choice when they genuinely diverge. Under ` +
+      `${specDocumentLineCap} lines. ${requirementsAmendmentInstruction}`,
     buildInteractivePrompt: (specDirectory, taskDescription) =>
       `Task: ${taskDescription}\n\n` +
       `Draft ${specDirectory}/solution.md following the spec-authoring skill: the build ` +
       `verdict first, then up to four archetype sections (quick-and-dirty, robust, ` +
       `cheap-and-efficient, status-quo) with convergence notes and unsatisfiable acceptance ` +
-      `criteria; under 120 lines. Then present the archetypes in chat, tersely, with your ` +
+      `criteria; under ${specDocumentLineCap} lines. ${requirementsAmendmentInstruction} ` +
+      `Then present the archetypes in chat, tersely, with your ` +
       `recommendation if one dominates. I will choose, adjust, or mix; record the outcome as ` +
       `'DECIDED: solution <slug-or-hybrid> — <why>' in the file. ${editInPlaceInstruction}` +
       `Anything decided in this conversation must land in the file — the transcript is ` +
@@ -145,15 +165,16 @@ export const pipelineStages: PipelineStageDefinition[] = [
     systemPrompt: loadPromptFile("implement.md"),
     buildPrompt: (specDirectory) =>
       `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md, and ` +
-      `${specDirectory}/solution.md. Implement the DECIDED solution. Maintain ` +
-      `${specDirectory}/implementation-notes.md as a running log of decisions made and any ` +
-      `departures from the solution, with reasoning. Run tests before declaring completion.`,
+      `${specDirectory}/solution.md. Implement the DECIDED solution. ` +
+      `${implementationNotesInstruction(specDirectory)} Run tests before declaring completion.`,
     buildRetryPrompt: (specDirectory, retryContextFileName) =>
       `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md, ` +
       `${specDirectory}/solution.md, and ${specDirectory}/${retryContextFileName}. Your ` +
       `previous implementation attempt did not pass; ${retryContextFileName} records exactly ` +
-      `what failed or was found wanting. Address every item in it. Append the decisions you ` +
-      `make to ${specDirectory}/implementation-notes.md. Run tests before declaring completion.`,
+      `what failed or was found wanting. Address every item in it. ` +
+      `${implementationNotesInstruction(specDirectory)} Update the notes in place: a decision ` +
+      `this attempt changes gets a new DECIDED: line superseding the old one, never a history ` +
+      `of attempts. Run tests before declaring completion.`,
     outputArtifact: "implementation-notes.md",
   },
   {
@@ -171,7 +192,8 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `The run started from commit ${baseCommitSha ?? "(see base-commit.md)"}; run ` +
       `git diff ${baseCommitSha ?? "<base commit>"} via Bash to see all changes. Write ` +
       `${specDirectory}/review.md with findings and a verdict line: VERDICT: APPROVE or ` +
-      `VERDICT: REQUEST_CHANGES.`,
+      `VERDICT: REQUEST_CHANGES. ${specAuthoringInstruction} Cite command output by what it ` +
+      `showed, never by pasting it.`,
     outputArtifact: "review.md",
   },
   {

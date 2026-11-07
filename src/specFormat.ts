@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 // instead of guessing (specs/0019). The archive itself is never rewritten.
 export const specFormatVersion = 1;
 
-const specDocumentLineCap = 120;
+export const specDocumentLineCap = 120;
 const lintedSpecDocuments = [
   "requirements.md",
   "research.md",
@@ -155,6 +155,27 @@ export function lintSpecFolder(specDirectory: string): SpecFormatFinding[] {
     findings.push({ fileName: "merge-request.md", finding: "no '# ' title line" });
   }
   return findings;
+}
+
+// Every document lintSpecFolder reads, merge-request.md included. A content snapshot rather
+// than the spec repo's history attributes files to a stage: a failed checkpoint commit or an
+// uncommitted in-session human edit would hide a change from a git diff.
+const snapshottedSpecDocuments = [...lintedSpecDocuments, "merge-request.md"];
+
+export type SpecDocumentSnapshot = Map<string, string | undefined>;
+
+export function snapshotSpecDocuments(specDirectory: string): SpecDocumentSnapshot {
+  const snapshot: SpecDocumentSnapshot = new Map();
+  for (const fileName of snapshottedSpecDocuments) {
+    const documentPath = join(specDirectory, fileName);
+    snapshot.set(fileName, existsSync(documentPath) ? readFileSync(documentPath, "utf8") : undefined);
+  }
+  return snapshot;
+}
+
+export function changedSpecDocuments(snapshotBefore: SpecDocumentSnapshot, specDirectory: string): string[] {
+  const snapshotAfter = snapshotSpecDocuments(specDirectory);
+  return snapshottedSpecDocuments.filter((fileName) => snapshotBefore.get(fileName) !== snapshotAfter.get(fileName));
 }
 
 export function formatSpecFormatFinding(specFormatFinding: SpecFormatFinding): string {
