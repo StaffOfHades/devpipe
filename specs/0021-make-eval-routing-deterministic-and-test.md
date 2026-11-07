@@ -35,7 +35,7 @@ Hybrid of the minimal and robust options. The pin is an optional argument to res
 before complexity.md and the router. The router call is split into askRouter (raw answer, cost, duration)
 with classifyTaskComplexity keeping its signature, and resolveComplexityTier takes an injectable classifier,
 so a regression fails the free suite instead of spending tokens. A strict answer parser sits beside the
-unchanged tier parser. Evals stay in one file; the run log is unchanged apart from nothing. The loader
+unchanged tier parser. Evals stay in one file, and the run log is untouched. The loader
 rejects unknown task keys, checks the fixture exists, and validates selected tasks only. Rejected: an
 environment-variable pin (every normal run would honor it); splitting the eval harness into modules now
 (deferred to the named-workflows roadmap item); batching or caching router answers (changes the router
