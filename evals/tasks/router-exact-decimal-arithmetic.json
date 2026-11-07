@@ -1,0 +1,7 @@
+{
+  "kind": "router",
+  "fixture": "calculator",
+  "taskDescription": "Replace the calculator's number arithmetic with exact decimal arithmetic across every function, keep the public API, and migrate all existing tests.",
+  "expectedTier": "deep",
+  "notes": "Router regression: the one deep task — a cross-cutting rewrite under an unchanged public API."
+}

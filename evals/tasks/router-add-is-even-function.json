@@ -1,0 +1,7 @@
+{
+  "kind": "router",
+  "fixture": "calculator",
+  "taskDescription": "Add an isEven function returning whether an integer is even, with tests. Decide all details yourself; do not leave OPEN questions.",
+  "expectedTier": "trivial",
+  "notes": "Router regression: the add-is-even-function task string; a one-function change with tests."
+}

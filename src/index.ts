@@ -7,6 +7,7 @@ import {
   isHelpRequested,
   rejectUnrecognizedFlags,
   takeBooleanFlag,
+  takeEvalKindFlag,
   takeFlagValue,
 } from "./commandLine.js";
 import { cleanupRuns, formatCleanupDecision } from "./cleanup.js";
@@ -27,8 +28,9 @@ async function main(): Promise<void> {
   if (commandLineArguments[0] === "eval") {
     const evalArguments = commandLineArguments.slice(1);
     const onlyEvalName = takeFlagValue(evalArguments, "--only");
+    const evalKind = takeEvalKindFlag(evalArguments);
     rejectUnrecognizedFlags(evalArguments);
-    const allEvalsPassed = await runEvalHarness(onlyEvalName);
+    const allEvalsPassed = await runEvalHarness({ onlyEvalName, kind: evalKind });
     process.exit(allEvalsPassed ? 0 : 1);
   }
 

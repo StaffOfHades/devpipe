@@ -1,0 +1,7 @@
+{
+  "kind": "router",
+  "fixture": "calculator",
+  "taskDescription": "Add a clamp function constraining a value between a minimum and maximum. Leave an OPEN: question asking me what should happen when the minimum exceeds the maximum before implementing.",
+  "expectedTier": "trivial",
+  "notes": "Router regression: the halt-on-open-question task string; history routed it trivial, standard and deep."
+}
