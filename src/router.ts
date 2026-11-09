@@ -9,14 +9,14 @@ export const complexityTiers: ComplexityTier[] = ["trivial", "standard", "deep"]
 
 // Fable is the top rung reachable only by human-approved escalation — it must
 // never appear in stageModelTable, so no tier routes to it by default.
+const fableModelIdentifier = "claude-fable-5-2";
+
 const modelEscalationLadder = [
   "claude-haiku-5-5",
   "claude-sonnet-5-5",
   "claude-opus-5-5",
-  "claude-fable-5-1",
+  fableModelIdentifier,
 ];
-
-const fableModelIdentifier = "claude-fable-5-1";
 
 export const routerModelIdentifier = "claude-haiku-5-5";
 

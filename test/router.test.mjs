@@ -35,12 +35,12 @@ test("a second rung above the starting model requires permission", () => {
 test("fable requires permission even as the first rung above the start", () => {
   assert.deepEqual(resolveEscalationStep("claude-opus-5-5", "claude-opus-5-5"), {
     decision: "approval-required",
-    nextModelIdentifier: "claude-fable-5-1",
+    nextModelIdentifier: "claude-fable-5-2",
   });
 });
 
 test("the ladder top and off-ladder current models cannot escalate", () => {
-  assert.deepEqual(resolveEscalationStep("claude-fable-5-1", "claude-opus-5-5"), { decision: "at-top" });
+  assert.deepEqual(resolveEscalationStep("claude-fable-5-2", "claude-opus-5-5"), { decision: "at-top" });
   assert.deepEqual(resolveEscalationStep("some-custom-model", "some-custom-model"), { decision: "at-top" });
 });
 
@@ -64,7 +64,7 @@ test("fable is escalation-only: no stage tier routes to it by default", () => {
   ];
   for (const stageName of stageNames) {
     for (const tier of ["trivial", "standard", "deep"]) {
-      assert.notEqual(modelForStageAtTier(stageName, tier), "claude-fable-5-1");
+      assert.notEqual(modelForStageAtTier(stageName, tier), "claude-fable-5-2");
     }
   }
 });
