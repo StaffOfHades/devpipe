@@ -29,6 +29,9 @@ import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
 import { finalizeKnowledgeBundle } from "./knowledgeBundle.js";
 import {
   collectHumanSpecEdits,
+  commitAllRepositoryChanges,
+  retirePreviousReview,
+  uncommittedRepositoryEntries,
   ensureSpecRepository,
   humanEditNotice,
   migrateLegacySpecLayout,
@@ -334,6 +337,12 @@ export function stageOutputHaltReason(
   return undefined;
 }
 
+function solutionIsDecided(solutionDocument: string): boolean {
+  return extractMarkerLines(solutionDocument, "DECIDED:").some((decidedLine) =>
+    decidedLine.toLowerCase().includes("solution"),
+  );
+}
+
 function stageRunsInteractively(stageDefinition: PipelineStageDefinition, interactiveEnabled: boolean): boolean {
   return interactiveEnabled && stageDefinition.interactive === true && process.stdin.isTTY === true;
 }
@@ -394,12 +403,33 @@ async function runAgentNode(
     console.log(`${paint("you", "green", "bold")} ${paint(`edited ${humanSpecEdits.changedFiles.join(", ")}`, "green")}`);
   }
   const promptWithHumanEdits = humanSpecEdits ? humanEditNotice(humanSpecEdits, specDirectory) + stagePrompt : stagePrompt;
+  if (nodeName === "review") {
+    const retiredReviewFileName = retirePreviousReview(specDirectory);
+    if (retiredReviewFileName) console.log(paint(`review: previous round kept as ${retiredReviewFileName}`, "dim"));
+  }
+  const uncommittedEntriesBeforeStage = uncommittedRepositoryEntries(workingDirectory);
   const specDocumentsBeforeStage = snapshotSpecDocuments(specDirectory);
   const stageResult = interactive
     ? await runInteractiveStage(stageDefinition, modelIdentifier, promptWithHumanEdits, specDirectory, workingDirectory)
     : await runStage(stageDefinition, modelIdentifier, promptWithHumanEdits, specDirectory, workingDirectory);
   stageResults.push(stageResult);
   console.log(formatStageDone(stageResult.stageName, stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
+  if (stageDefinition.writeScope === "repository") {
+    commitAllRepositoryChanges(workingDirectory, `agent(${stageDefinition.stageName}): checkpoint changes made via Bash`);
+  } else {
+    const leftoverEntries = uncommittedRepositoryEntries(workingDirectory).filter(
+      (statusEntry) => !uncommittedEntriesBeforeStage.includes(statusEntry),
+    );
+    if (leftoverEntries.length > 0) {
+      console.log(
+        paint(
+          `  ■ ${stageDefinition.stageName} left uncommitted changes in the worktree — not committed, not pushed: ` +
+            leftoverEntries.join(", "),
+          "yellow",
+        ),
+      );
+    }
+  }
   console.log(stageEndFormatLintReport(specDirectory, specDocumentsBeforeStage));
   return stageOutputHaltReason(
     stageDefinition,
@@ -764,10 +794,7 @@ export async function runPipeline(
         );
         return stageResults;
       }
-      const solutionDecided = extractMarkerLines(solutionDocument, "DECIDED:").some((decidedLine) =>
-        decidedLine.toLowerCase().includes("solution"),
-      );
-      if (!solutionDecided) {
+      if (!solutionIsDecided(solutionDocument)) {
         pipelineOutcome = haltPipeline(
           "solution.md has no DECIDED: solution line",
           [],
@@ -996,13 +1023,38 @@ async function runManualStageSequence(
       }
     }
     if (stageDefinition.stageName === "solution") {
-      const openSolutionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "solution.md"), "OPEN:");
+      const solutionDocument = readSpecArtifact(specDirectory, "solution.md");
+      const openSolutionLines = extractUnresolvedMarkerLines(solutionDocument, "OPEN:");
       if (openSolutionLines.length > 0) {
         return haltPipeline("open questions in solution.md", openSolutionLines, taskDescription, specDirectory, "implement", persistentResumeFlags);
       }
+      if (!solutionIsDecided(solutionDocument)) {
+        return haltPipeline("solution.md has no DECIDED: solution line", [], taskDescription, specDirectory, "solution", persistentResumeFlags);
+      }
+    }
+    // A hand-picked stage list picks stages, not gates: implement is still followed by the
+    // validate code gate, and a review without a verdict never reaches merge-request.
+    if (stageDefinition.stageName === "implement") {
+      console.log(formatStageBanner("validate", "code gate", "code"));
+      const validationOutcome = runValidationNode(workingDirectory);
+      if (!validationOutcome.passed) {
+        writeSpecFile(specDirectory, "validation.md", `# Validation failures\n\n${validationOutcome.failureReport}\n`);
+        return haltPipeline(
+          "validation failed",
+          [validationOutcome.failureReport],
+          taskDescription,
+          specDirectory,
+          "implement",
+          `${persistentResumeFlags} --retry-context validation.md`,
+        );
+      }
     }
     if (stageDefinition.stageName === "review") {
-      if (reviewVerdict(readSpecArtifact(specDirectory, "review.md")) === "REQUEST_CHANGES") {
+      const verdict = reviewVerdict(readSpecArtifact(specDirectory, "review.md"));
+      if (verdict === "MISSING") {
+        return haltPipeline("review.md has no VERDICT line", [], taskDescription, specDirectory, "review", persistentResumeFlags);
+      }
+      if (verdict === "REQUEST_CHANGES") {
         return haltPipeline(
           "review requested changes",
           [],

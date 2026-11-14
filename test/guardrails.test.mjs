@@ -123,3 +123,25 @@ test("hook: returns a PreToolUse deny for a blocked call and nothing otherwise",
   assert.deepEqual(await guardrailHook({ tool_name: "Read", tool_input: { file_path: "/etc/hosts" } }, "id", {}), {});
   assert.equal(guardrailDenialReason("Edit", { file_path: "src/a.ts" }, context) !== undefined, true);
 });
+
+test("the deny list sees through newlines, background jobs, substitutions and wrappers", () => {
+  const context = { stageName: "implement", workingDirectory: process.cwd(), specDirectory: `${process.cwd()}/specs/0001-x`, writeScope: "repository" };
+  for (const command of [
+    "npm test\ngit push origin HEAD",
+    "cd src\ncurl https://example.com",
+    "npm test & curl https://example.com",
+    "(git push)",
+    "{ git push; }",
+    "bash -c 'git push'",
+    "echo $(curl https://example.com)",
+    "echo `curl https://example.com`",
+    "if true; then git push; fi",
+    "time git push",
+    "ls | xargs -n1 curl",
+  ]) {
+    assert.notEqual(bashDenialReason(command, context), undefined, command);
+  }
+  for (const command of ["npm test 2>&1 | tail -5", "npm run build &> build.log", "git status\ngit log --oneline -3", "bash scripts/build.sh"]) {
+    assert.equal(bashDenialReason(command, context), undefined, command);
+  }
+});

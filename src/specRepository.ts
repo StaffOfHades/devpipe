@@ -1,5 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 
 const humanEditDiffCharacterCap = 4000;
@@ -140,6 +151,45 @@ export function commitRepositoryPaths(repositoryDirectory: string, relativePaths
   } catch {
     return false;
   }
+}
+
+// Everything the stage changed outside Edit/Write — generated files, a lockfile, renames,
+// deletions — committed at the stage boundary, so the reviewer's diff and the push carry
+// the tree that validation ran against.
+export function commitAllRepositoryChanges(repositoryDirectory: string, commitMessage: string): boolean {
+  try {
+    git(repositoryDirectory, ["add", "-A"]);
+    if (!hasStagedChanges(repositoryDirectory)) return false;
+    git(repositoryDirectory, [...identityArguments(repositoryDirectory), "commit", "--quiet", "--no-verify", "-m", commitMessage]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function uncommittedRepositoryEntries(repositoryDirectory: string): string[] {
+  try {
+    return git(repositoryDirectory, ["status", "--porcelain"])
+      .split("\n")
+      .map((statusLine) => statusLine.trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+// The verdict gate reads review.md whole and REQUEST_CHANGES wins, so a second round written
+// under the first could never approve. Each round therefore starts without a review.md: the
+// previous one is kept beside it as review-round-N.md, and a review that dies leaves no
+// verdict behind to be mistaken for its own.
+export function retirePreviousReview(specDirectory: string): string | undefined {
+  const reviewFilePath = join(specDirectory, "review.md");
+  if (!existsSync(reviewFilePath)) return undefined;
+  const retiredRoundCount = readdirSync(specDirectory).filter((fileName) => /^review-round-\d+\.md$/.test(fileName)).length;
+  const retiredFileName = `review-round-${retiredRoundCount + 1}.md`;
+  renameSync(reviewFilePath, join(specDirectory, retiredFileName));
+  commitAllSpecChanges(specDirectory, `devpipe: retire review.md as ${retiredFileName}`);
+  return retiredFileName;
 }
 
 export function isInsideDirectory(absoluteFilePath: string, directory: string): boolean {
