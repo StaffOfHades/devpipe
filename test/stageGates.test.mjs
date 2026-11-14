@@ -55,3 +55,35 @@ test("validation fails a command that outlives validationTimeoutSeconds and says
 test("an unparseable .devpipe.json is an error, never a skipped gate", () => {
   assert.throws(() => runValidationNode(repositoryWithConfig("{ not json")), /not valid JSON/);
 });
+
+test("the task is recorded once in task.md, read back on resume, and the file wins", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { readFileSync } = await import("node:fs");
+  const { resolveTaskDescription } = await import("../dist/pipeline.js");
+  const specDirectory = temporaryDirectory();
+  execFileSync("git", ["init", "--quiet"], { cwd: specDirectory });
+  assert.throws(() => resolveTaskDescription("", specDirectory), /no task recorded/);
+  const task = 'Fix `foo` so "$HOME" is quoted';
+  assert.equal(resolveTaskDescription(task, specDirectory), task);
+  assert.equal(readFileSync(join(specDirectory, "task.md"), "utf8"), `${task}\n`);
+  assert.equal(resolveTaskDescription("", specDirectory), task);
+  assert.equal(resolveTaskDescription("something else", specDirectory), task);
+});
+
+test("validation commands come from the base commit, not from a .devpipe.json rewritten during the run", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const workingDirectory = temporaryDirectory();
+  const gitHere = (...gitArguments) => execFileSync("git", gitArguments, { cwd: workingDirectory, stdio: "pipe" }).toString().trim();
+  const commit = (message) => gitHere("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "--allow-empty", "-am", message);
+  gitHere("init", "--quiet");
+  commit("no config yet");
+  const commitWithoutConfig = gitHere("rev-parse", "HEAD");
+  writeFileSync(join(workingDirectory, ".devpipe.json"), JSON.stringify({ validationCommands: [`node -e "process.exit(1)"`] }));
+  gitHere("add", "-A");
+  commit("failing gate");
+  const commitWithFailingGate = gitHere("rev-parse", "HEAD");
+  writeFileSync(join(workingDirectory, ".devpipe.json"), JSON.stringify({ validationCommands: ["true"] }));
+  assert.equal(runValidationNode(workingDirectory, commitWithFailingGate).passed, false);
+  assert.equal(runValidationNode(workingDirectory, commitWithoutConfig).passed, true);
+  assert.equal(runValidationNode(workingDirectory).passed, true);
+});

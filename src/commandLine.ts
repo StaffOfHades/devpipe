@@ -5,6 +5,7 @@ export const devpipeUsageText =
   "               [--spec NNNN-slug] [--from <node>] [--no-interactive] [--no-worktree]\n" +
   "               [--publish-ticket | --no-publish-ticket] [--implement-model <model>]\n" +
   "               [--retry-context <spec-file>]\n" +
+  "       devpipe --spec NNNN-slug --from <node>    resume; the task is read from the run's task.md\n" +
   "       devpipe review <MR-ref> [--post [--formal]]\n" +
   "       devpipe tickets <doc-path> [--post]\n" +
   "       devpipe ticket-note <ticket-ref> --spec <NNNN-slug>\n" +
