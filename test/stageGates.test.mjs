@@ -87,3 +87,27 @@ test("validation commands come from the base commit, not from a .devpipe.json re
   assert.equal(runValidationNode(workingDirectory, commitWithoutConfig).passed, true);
   assert.equal(runValidationNode(workingDirectory).passed, true);
 });
+
+test("the interactive prompt follows the document: no approval while OPEN: lines are unresolved", async () => {
+  const { documentState, humanPromptText, interpretHumanReply, unresolvedOpenQuestions } = await import("../dist/interactive.js");
+  const documentPath = join(temporaryDirectory(), "requirements.md");
+  assert.deepEqual(unresolvedOpenQuestions(documentPath), []);
+  writeFileSync(documentPath, "- OPEN: which db?\n\nOPEN: which colour?\nDECIDED: blue — owner said so\n");
+  assert.deepEqual(unresolvedOpenQuestions(documentPath), ["- OPEN: which db?"]);
+
+  assert.equal(humanPromptText("plan", "requirements.md", "not-written", 0), "[plan] reply ›");
+  assert.match(humanPromptText("plan", "requirements.md", "approvable", 0), /type "approve" to accept requirements\.md as it stands/);
+  assert.doesNotMatch(humanPromptText("plan", "requirements.md", "open-questions", 2), /approve/);
+  assert.match(humanPromptText("plan", "requirements.md", "open-questions", 2), /answer the 2 open questions .* "stop"/);
+
+  assert.equal(documentState(false, 0), "not-written");
+  assert.equal(documentState(true, 1), "open-questions");
+  assert.equal(documentState(true, 0), "approvable");
+  assert.equal(interpretHumanReply(" Approve ", "approvable"), "approve");
+  assert.equal(interpretHumanReply("approve", "open-questions"), "approve-refused");
+  assert.equal(interpretHumanReply("approve", "not-written"), "approve-refused");
+  assert.equal(interpretHumanReply("stop", "not-written"), "stop");
+  assert.equal(interpretHumanReply("stop", "approvable"), "send");
+  assert.equal(interpretHumanReply("1: postgres", "open-questions"), "send");
+  assert.equal(interpretHumanReply("  ", "open-questions"), "empty");
+});
