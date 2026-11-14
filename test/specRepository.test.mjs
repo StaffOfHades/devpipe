@@ -191,3 +191,41 @@ test("non-owning stages checkpoint only the file they wrote; each review round s
   assert.equal(retirePreviousReview(specDirectory), "review-round-2.md");
   assert.equal(readFileSync(join(specDirectory, "review-round-1.md"), "utf8"), "VERDICT: REQUEST_CHANGES\n");
 });
+
+test("what a non-owning stage left in the worktree is set aside in the spec folder and the tree restored", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, existsSync, readFileSync, mkdirSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { ensureSpecRepository, setAsideStageLeftovers, uncommittedRepositoryEntries } = await import("../dist/specRepository.js");
+  const repositoryDirectory = mkdtempSync(join(tmpdir(), "devpipe-leftovers-test-"));
+  const gitHere = (...gitArguments) => execFileSync("git", gitArguments, { cwd: repositoryDirectory, stdio: "pipe" }).toString().trim();
+  gitHere("init", "--quiet");
+  writeFileSync(join(repositoryDirectory, "calculator.js"), "export const add = (a, b) => a + b;\n");
+  writeFileSync(join(repositoryDirectory, "notes.txt"), "tracked\n");
+  gitHere("add", "-A");
+  gitHere("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "base");
+  const specDirectory = join(repositoryDirectory, "specs", "0001-x");
+  ensureSpecRepository(repositoryDirectory, specDirectory);
+  writeFileSync(join(repositoryDirectory, "coverage.out"), "left by validate, before the stage\n");
+  const entriesBeforeStage = uncommittedRepositoryEntries(repositoryDirectory);
+
+  writeFileSync(join(repositoryDirectory, "calculator.js"), "export const add = () => 0;\n");
+  rmSync(join(repositoryDirectory, "notes.txt"));
+  mkdirSync(join(repositoryDirectory, "probes"));
+  writeFileSync(join(repositoryDirectory, "probes", "edge.test.js"), "probe\n");
+  writeFileSync(join(repositoryDirectory, "staged.js"), "staged\n");
+  gitHere("add", "staged.js");
+
+  const leftoverPaths = setAsideStageLeftovers(repositoryDirectory, specDirectory, "review", entriesBeforeStage);
+  assert.deepEqual([...leftoverPaths].sort(), ["calculator.js", "notes.txt", "probes/", "staged.js"]);
+  assert.deepEqual(uncommittedRepositoryEntries(repositoryDirectory), entriesBeforeStage);
+  assert.equal(readFileSync(join(repositoryDirectory, "calculator.js"), "utf8"), "export const add = (a, b) => a + b;\n");
+  assert.equal(existsSync(join(repositoryDirectory, "notes.txt")), true);
+  const leftoversDirectory = join(specDirectory, "stage-leftovers");
+  assert.equal(readFileSync(join(leftoversDirectory, "review", "probes", "edge.test.js"), "utf8"), "probe\n");
+  assert.equal(existsSync(join(leftoversDirectory, "review", "staged.js")), true);
+  assert.match(readFileSync(join(leftoversDirectory, "review.patch"), "utf8"), /-export const add = \(a, b\) => a \+ b;/);
+  assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: specDirectory }).toString(), "");
+  assert.deepEqual(setAsideStageLeftovers(repositoryDirectory, specDirectory, "review", entriesBeforeStage), []);
+});

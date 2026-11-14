@@ -178,6 +178,62 @@ export function uncommittedRepositoryEntries(repositoryDirectory: string): strin
   }
 }
 
+export function repositoryHeadSha(repositoryDirectory: string): string | undefined {
+  try {
+    return git(repositoryDirectory, ["rev-parse", "HEAD"]);
+  } catch {
+    return undefined;
+  }
+}
+
+const stageLeftoversDirectoryName = "stage-leftovers";
+
+// The after-stage check for a stage that does not own the repository: whatever it changed
+// in the working tree — by any means, interpreters included, which no command deny list can
+// see — is moved out and the tree put back as the stage found it. Nothing is thrown away:
+// new files go to the spec folder under stage-leftovers/<stage>/, edits to tracked files
+// become <stage>.patch beside them (a reviewer's probe test is evidence worth keeping).
+// Entries already present before the stage are never touched, so a later implement
+// checkpoint has nothing of a reviewer's to sweep up, and cleanup sees a clean worktree.
+export function setAsideStageLeftovers(
+  repositoryDirectory: string,
+  specDirectory: string,
+  stageName: string,
+  entriesBeforeStage: string[],
+): string[] {
+  const statusPath = (statusEntry: string) => statusEntry.replace(/^\S+\s+/, "").replace(/^"|"$/g, "");
+  const newEntries = () =>
+    uncommittedRepositoryEntries(repositoryDirectory).filter((statusEntry) => !entriesBeforeStage.includes(statusEntry));
+  const leftoverPaths = newEntries().map(statusPath);
+  if (leftoverPaths.length === 0) return [];
+  const leftoversDirectory = join(specDirectory, stageLeftoversDirectoryName);
+  try {
+    // Unstaging first reduces every entry to one of two shapes: untracked, or a tracked
+    // file that differs from HEAD.
+    git(repositoryDirectory, ["reset", "--quiet", "--", ...leftoverPaths]);
+  } catch {}
+  const trackedPaths: string[] = [];
+  for (const statusEntry of newEntries()) {
+    const relativePath = statusPath(statusEntry);
+    if (!statusEntry.startsWith("??")) {
+      trackedPaths.push(relativePath);
+      continue;
+    }
+    const destinationPath = join(leftoversDirectory, stageName, relativePath);
+    rmSync(destinationPath, { recursive: true, force: true });
+    mkdirSync(dirname(destinationPath), { recursive: true });
+    renameSync(join(repositoryDirectory, relativePath), destinationPath);
+  }
+  if (trackedPaths.length > 0) {
+    mkdirSync(leftoversDirectory, { recursive: true });
+    const patchText = execFileSync("git", ["diff", "HEAD", "--", ...trackedPaths], { cwd: repositoryDirectory, stdio: "pipe" });
+    writeFileSync(join(leftoversDirectory, `${stageName}.patch`), patchText);
+    git(repositoryDirectory, ["checkout", "HEAD", "--", ...trackedPaths]);
+  }
+  commitAllSpecChanges(specDirectory, `devpipe: set aside what ${stageName} left in the worktree`);
+  return leftoverPaths;
+}
+
 // The verdict gate reads review.md whole and REQUEST_CHANGES wins, so a second round written
 // under the first could never approve. Each round therefore starts without a review.md: the
 // previous one is kept beside it as review-round-N.md, and a review that dies leaves no
