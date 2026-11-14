@@ -28,9 +28,12 @@ import { runInteractiveStage } from "./interactive.js";
 import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
 import { finalizeKnowledgeBundle } from "./knowledgeBundle.js";
 import {
+  canonicalPath,
   collectHumanSpecEdits,
   commitAllRepositoryChanges,
+  repositoryHeadSha,
   retirePreviousReview,
+  setAsideStageLeftovers,
   uncommittedRepositoryEntries,
   ensureSpecRepository,
   humanEditNotice,
@@ -55,6 +58,7 @@ import {
   ensureRunWorktree,
   archivedRunNumbers,
   existingRunBranchNumbers,
+  devpipeHomeDirectory,
   runBranchName,
   runWorktreeSetupCommands,
 } from "./worktree.js";
@@ -467,6 +471,7 @@ async function runAgentNode(
     if (retiredReviewFileName) console.log(paint(`review: previous round kept as ${retiredReviewFileName}`, "dim"));
   }
   const uncommittedEntriesBeforeStage = uncommittedRepositoryEntries(workingDirectory);
+  const headShaBeforeStage = repositoryHeadSha(workingDirectory);
   const specDocumentsBeforeStage = snapshotSpecDocuments(specDirectory);
   const stageResult = interactive
     ? await runInteractiveStage(stageDefinition, modelIdentifier, promptWithHumanEdits, specDirectory, workingDirectory)
@@ -475,6 +480,19 @@ async function runAgentNode(
   console.log(formatStageDone(stageResult.stageName, stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
   if (stageDefinition.writeScope === "repository") {
     commitAllRepositoryChanges(workingDirectory, `agent(${stageDefinition.stageName}): checkpoint changes made via Bash`);
+  } else if (canonicalPath(workingDirectory).startsWith(canonicalPath(devpipeHomeDirectory()))) {
+    // Only in a run worktree, where every change is the run's: in a --no-worktree checkout
+    // a file that appeared during the stage may be the human's own work in progress.
+    const leftoverPaths = setAsideStageLeftovers(workingDirectory, specDirectory, stageDefinition.stageName, uncommittedEntriesBeforeStage);
+    if (leftoverPaths.length > 0) {
+      console.log(
+        paint(
+          `  ■ ${stageDefinition.stageName} changed the worktree — moved to ${join(specDirectory, "stage-leftovers")}, tree restored: ` +
+            leftoverPaths.join(", "),
+          "yellow",
+        ),
+      );
+    }
   } else {
     const leftoverEntries = uncommittedRepositoryEntries(workingDirectory).filter(
       (statusEntry) => !uncommittedEntriesBeforeStage.includes(statusEntry),
@@ -482,7 +500,7 @@ async function runAgentNode(
     if (leftoverEntries.length > 0) {
       console.log(
         paint(
-          `  ■ ${stageDefinition.stageName} left uncommitted changes in the worktree — not committed, not pushed: ` +
+          `  ■ ${stageDefinition.stageName} left uncommitted changes in the checkout — not committed, not pushed: ` +
             leftoverEntries.join(", "),
           "yellow",
         ),
@@ -490,6 +508,15 @@ async function runAgentNode(
     }
   }
   console.log(stageEndFormatLintReport(specDirectory, specDocumentsBeforeStage));
+  // A spec-folder stage has no business committing: a moved branch head means commits no
+  // gate has seen, and only a human can say whether they stay.
+  const headShaAfterStage = repositoryHeadSha(workingDirectory);
+  if (stageDefinition.writeScope === "spec-folder" && headShaBeforeStage !== headShaAfterStage) {
+    return (
+      `${stageDefinition.stageName} moved the branch head (${headShaBeforeStage?.slice(0, 8)} → ${headShaAfterStage?.slice(0, 8)}) — ` +
+      `inspect the commits, then keep them or git reset --hard ${headShaBeforeStage?.slice(0, 8)}`
+    );
+  }
   return stageOutputHaltReason(
     stageDefinition,
     stageResult.endedEarlySubtype,
