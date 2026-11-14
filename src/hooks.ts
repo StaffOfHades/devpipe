@@ -2,7 +2,13 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
 import type { HookCallbackMatcher } from "@anthropic-ai/claude-agent-sdk";
-import { canonicalPath, commitAllSpecChanges, commitSpecFile, isInsideDirectory } from "./specRepository.js";
+import {
+  canonicalPath,
+  commitAllSpecChanges,
+  commitRepositoryPaths,
+  commitSpecFile,
+  isInsideDirectory,
+} from "./specRepository.js";
 import { createGuardrailHook, guardrailToolMatcher, type WriteScope } from "./guardrails.js";
 
 function currentTimestamp(): string {
@@ -26,7 +32,16 @@ export function createAuditLogHook(auditLogPath: string, workingDirectory: strin
 
 // Each write is committed to the repository that owns it: working spec files to the spec
 // folder's own repository (specs/0017), everything else to the run's working tree.
-export function createGitCheckpointHook(stageName: string, workingDirectory: string, specDirectory: string) {
+// Only a stage that owns the repository (implement) sweeps the working tree into its
+// checkpoint, so its Bash-made changes ride along. Every other stage commits just the file
+// it wrote: a sweep there would ship whatever an earlier stage left behind — a reviewer's
+// probe files — under the merge-request stage's name, reviewed by no one.
+export function createGitCheckpointHook(
+  stageName: string,
+  workingDirectory: string,
+  specDirectory: string,
+  sweepWorkingTree = true,
+) {
   return async (hookInput: unknown) => {
     const toolInput = (hookInput as { tool_input?: { file_path?: string } }).tool_input;
     const absoluteFilePath = toolInput?.file_path
@@ -45,6 +60,12 @@ export function createGitCheckpointHook(stageName: string, workingDirectory: str
     const modifiedFilePath = toolInput?.file_path
       ? repoRelativePath(toolInput.file_path, workingDirectory)
       : "files";
+    if (!sweepWorkingTree) {
+      if (toolInput?.file_path) {
+        commitRepositoryPaths(workingDirectory, [modifiedFilePath], `agent(${stageName}): checkpoint ${modifiedFilePath}`);
+      }
+      return {};
+    }
     // --no-verify keeps target-repo commit hooks from failing a checkpoint
     // mid-run; the swallowed catch covers git exiting non-zero when the
     // write left nothing staged (e.g. rewriting identical content).
@@ -84,7 +105,11 @@ export function buildStageHooks(
   gitCheckpointEnabled = true,
 ): Record<string, HookCallbackMatcher[]> {
   const postToolUseHooks = [createAuditLogHook(join(specDirectory, "audit.log"), workingDirectory)];
-  if (gitCheckpointEnabled) postToolUseHooks.push(createGitCheckpointHook(stageName, workingDirectory, specDirectory));
+  if (gitCheckpointEnabled) {
+    postToolUseHooks.push(
+      createGitCheckpointHook(stageName, workingDirectory, specDirectory, writeScope === "repository"),
+    );
+  }
   return {
     PreToolUse: [
       {

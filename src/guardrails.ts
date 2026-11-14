@@ -103,21 +103,38 @@ export function fileWriteDenialReason(filePath: string, context: GuardrailContex
 // list operators, each segment is judged by its first word and its arguments. The aim
 // is to catch what an agent does on purpose or by habit, not to defeat obfuscation —
 // the worktree, not this list, is the isolation boundary.
+// Newlines and a lone `&` separate commands as surely as `;` does, and a multi-line command
+// is ordinary agent habit; `$(` and backticks open a command of their own. The lookarounds
+// keep redirections (`2>&1`, `&>`) in one piece.
 function commandSegments(command: string): string[] {
   return command
-    .split(/\|\||&&|;|\|/)
+    .split(/\|\||&&|;|\||\n|\$\(|`|(?<![>&])&(?![>&])/)
     .map((segment) => segment.trim())
     .filter((segment) => segment !== "");
 }
 
 function segmentWords(segment: string): string[] {
-  const words = segment.split(/\s+/).filter((word) => word !== "");
-  while (words.length > 0 && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]) || words[0] === "sudo" || words[0] === "env")) {
-    words.shift();
+  const words = segment
+    .split(/\s+/)
+    .map((word) => word.replace(/^["'({]+|["')}]+$/g, ""))
+    .filter((word) => word !== "");
+  // The command that runs is the one behind assignments, wrappers and shell keywords; a
+  // shell or xargs wrapper also drops its own flags (`bash -c 'git push'`).
+  while (words.length > 0) {
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]) || commandPrefixWords.has(words[0])) {
+      words.shift();
+    } else if (commandRunnerWords.has(words[0])) {
+      words.shift();
+      while (words.length > 0 && words[0].startsWith("-")) words.shift();
+    } else {
+      break;
+    }
   }
-  return words.map((word) => word.replace(/^["']|["']$/g, ""));
+  return words;
 }
 
+const commandPrefixWords = new Set(["sudo", "env", "time", "nohup", "command", "exec", "then", "do", "else", "!"]);
+const commandRunnerWords = new Set(["bash", "sh", "zsh", "eval", "xargs"]);
 const fileWritingTools = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const networkCommands = new Set(["curl", "wget", "ssh", "scp", "sftp", "nc", "ncat", "telnet"]);
 const forgeReadOnlyVerbs = new Set(["view", "list", "status", "diff", "checks", "search", "get", "show"]);

@@ -158,3 +158,36 @@ test("a spec folder from 0017's checkout layout moves into the worktree", () => 
   assert.equal(git(worktreeDirectory, "status", "--short"), "");
   assert.equal(git(checkoutDirectory, "status", "--short"), "");
 });
+
+test("non-owning stages checkpoint only the file they wrote; each review round starts without review.md", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, existsSync, readFileSync, mkdirSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { createGitCheckpointHook } = await import("../dist/hooks.js");
+  const { ensureSpecRepository, retirePreviousReview, uncommittedRepositoryEntries, commitAllRepositoryChanges } = await import("../dist/specRepository.js");
+  const repositoryDirectory = mkdtempSync(join(tmpdir(), "devpipe-sweep-test-"));
+  const gitHere = (...gitArguments) => execFileSync("git", gitArguments, { cwd: repositoryDirectory, stdio: "pipe" }).toString().trim();
+  gitHere("init", "--quiet");
+  gitHere("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "--allow-empty", "-m", "base");
+  const specDirectory = join(repositoryDirectory, "specs", "0001-x");
+  ensureSpecRepository(repositoryDirectory, specDirectory);
+  mkdirSync(join(repositoryDirectory, "specs"), { recursive: true });
+  writeFileSync(join(repositoryDirectory, "scratch-probe.test.js"), "reviewer probe\n");
+  writeFileSync(join(repositoryDirectory, "specs", "0001-x.md"), "summary\n");
+  await createGitCheckpointHook("merge-request", repositoryDirectory, specDirectory, false)({
+    tool_input: { file_path: join(repositoryDirectory, "specs", "0001-x.md") },
+  });
+  assert.equal(gitHere("show", "--name-only", "--format=", "HEAD"), "specs/0001-x.md");
+  assert.deepEqual(uncommittedRepositoryEntries(repositoryDirectory), ["?? scratch-probe.test.js"]);
+  assert.equal(commitAllRepositoryChanges(repositoryDirectory, "agent(implement): checkpoint changes made via Bash"), true);
+  assert.deepEqual(uncommittedRepositoryEntries(repositoryDirectory), []);
+
+  assert.equal(retirePreviousReview(specDirectory), undefined);
+  writeFileSync(join(specDirectory, "review.md"), "VERDICT: REQUEST_CHANGES\n");
+  assert.equal(retirePreviousReview(specDirectory), "review-round-1.md");
+  assert.equal(existsSync(join(specDirectory, "review.md")), false);
+  writeFileSync(join(specDirectory, "review.md"), "VERDICT: APPROVE\n");
+  assert.equal(retirePreviousReview(specDirectory), "review-round-2.md");
+  assert.equal(readFileSync(join(specDirectory, "review-round-1.md"), "utf8"), "VERDICT: REQUEST_CHANGES\n");
+});
