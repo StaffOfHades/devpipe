@@ -111,3 +111,19 @@ test("the interactive prompt follows the document: no approval while OPEN: lines
   assert.equal(interpretHumanReply("1: postgres", "open-questions"), "send");
   assert.equal(interpretHumanReply("  ", "open-questions"), "empty");
 });
+
+test("stage token usage sums the result's per-model usage and lands in the run-log entry", async () => {
+  const { runLogStageEntries, stageTokenUsageFromResult } = await import("../dist/runLog.js");
+  assert.equal(stageTokenUsageFromResult({ type: "result" }), undefined);
+  const tokenUsage = stageTokenUsageFromResult({
+    modelUsage: {
+      "claude-opus-5-5": { inputTokens: 100, outputTokens: 40, thinkingTokens: 10, cacheReadInputTokens: 900, cacheCreationInputTokens: 300, costUSD: 1 },
+      "claude-haiku-5-5": { inputTokens: 5, outputTokens: 2, cacheReadInputTokens: 0, cacheCreationInputTokens: 50 },
+    },
+  });
+  assert.deepEqual(tokenUsage, { inputTokens: 105, outputTokens: 42, thinkingTokens: 10, cacheReadInputTokens: 900, cacheCreationInputTokens: 350 });
+  const stage = { stageName: "review", modelIdentifier: "claude-opus-5-5", interactive: false, costUsd: 1, durationMs: 5, numTurns: 3, resultText: "" };
+  assert.deepEqual(runLogStageEntries([{ ...stage, tokenUsage }])[0].tokenUsage, tokenUsage);
+  assert.equal(runLogStageEntries([stage])[0].tokenUsage, null);
+  assert.equal("resultText" in runLogStageEntries([stage])[0], false);
+});

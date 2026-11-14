@@ -41,7 +41,7 @@ import {
   specDirectoryPath,
   writeSpecFile,
 } from "./specRepository.js";
-import { appendRunLogEntry, runLogStageEntries } from "./runLog.js";
+import { appendRunLogEntry, runLogStageEntries, stageTokenUsageFromResult, type StageTokenUsage } from "./runLog.js";
 import {
   changedSpecDocuments,
   extractMarkerLines,
@@ -72,6 +72,7 @@ export interface StageRunResult {
   numTurns: number;
   resultText: string;
   endedEarlySubtype?: string;
+  tokenUsage?: StageTokenUsage;
 }
 
 export type PipelineNodeName =
@@ -310,6 +311,7 @@ export async function runStage(
   let numTurns = 0;
   let resultText = "";
   let endedEarlySubtype: string | undefined;
+  let tokenUsage: StageTokenUsage | undefined;
   const usageLimitWatcher = new UsageLimitWatcher();
   const stageProgress = new StageProgress(stageDefinition.stageName, workingDirectory);
   stageProgress.start();
@@ -345,6 +347,7 @@ export async function runStage(
         resultText = "result" in message ? String(message.result ?? "") : "";
         costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
         numTurns = "num_turns" in message ? Number(message.num_turns ?? 0) : 0;
+        tokenUsage = stageTokenUsageFromResult(message);
         // A capped or errored stage still falls through to its gate, which reads the
         // artifact it managed to write; stageOutputHaltReason stops the run when it wrote none.
         if (message.subtype !== "success") {
@@ -369,6 +372,7 @@ export async function runStage(
     numTurns,
     resultText,
     endedEarlySubtype,
+    tokenUsage,
   };
 }
 
