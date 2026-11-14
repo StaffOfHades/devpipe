@@ -1,6 +1,8 @@
 import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { createInterface } from "node:readline/promises";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { extractUnresolvedMarkerLines } from "./specFormat.js";
 import { stageToolSet, type PipelineStageDefinition } from "./stages.js";
 import type { StageRunResult } from "./pipeline.js";
 import { buildStageHooks } from "./hooks.js";
@@ -9,6 +11,47 @@ import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
 import { stageEffortLevel } from "./router.js";
 
 const approvalKeyword = "approve";
+const stopKeyword = "stop";
+
+// What the human is offered follows from the document, not from the chat. "approve" always
+// means "accept this file as it stands", so the prompt names the file and offers approval
+// only when there is one to accept: before the stage has written it, or while it holds
+// unresolved OPEN: lines, the prompt just asks for a reply and "approve" is refused without
+// a model turn. "stop" leaves such a session; the pipeline then halts with a resume command.
+export type DocumentState = "not-written" | "open-questions" | "approvable";
+export type HumanReplyAction = "approve" | "stop" | "approve-refused" | "send" | "empty";
+
+export function documentState(documentExists: boolean, openQuestionCount: number): DocumentState {
+  if (!documentExists) return "not-written";
+  return openQuestionCount > 0 ? "open-questions" : "approvable";
+}
+
+export function interpretHumanReply(humanReply: string, state: DocumentState): HumanReplyAction {
+  const normalizedReply = humanReply.trim().toLowerCase();
+  if (normalizedReply === "") return "empty";
+  if (normalizedReply === approvalKeyword) return state === "approvable" ? "approve" : "approve-refused";
+  if (normalizedReply === stopKeyword && state !== "approvable") return "stop";
+  return "send";
+}
+
+export function humanPromptText(stageName: string, documentName: string, state: DocumentState, openQuestionCount: number): string {
+  if (state === "not-written") return `[${stageName}] reply ›`;
+  if (state === "open-questions") {
+    const questionNoun = openQuestionCount === 1 ? "the open question" : `the ${openQuestionCount} open questions`;
+    return `[${stageName}] answer ${questionNoun} (by number is fine), or type "${stopKeyword}" to halt with them open ›`;
+  }
+  return `[${stageName}] reply, or type "${approvalKeyword}" to accept ${documentName} as it stands ›`;
+}
+
+export function approvalRefusalText(documentName: string, state: DocumentState, openQuestionCount: number): string {
+  return state === "not-written"
+    ? `nothing to approve yet — ${documentName} has not been written; reply, or type "${stopKeyword}" to halt`
+    : `${openQuestionCount} open question(s) remain in ${documentName} — answer them, or type "${stopKeyword}"`;
+}
+
+export function unresolvedOpenQuestions(documentPath: string): string[] {
+  return existsSync(documentPath) ? extractUnresolvedMarkerLines(readFileSync(documentPath, "utf8"), "OPEN:") : [];
+}
 
 let sdkTeardownNoiseFilterInstalled = false;
 
@@ -77,14 +120,29 @@ export async function runInteractiveStage(
       await waitForTurnCompletion();
       if (usageLimitWatcher.limitReached) return;
       let humanReply = "";
-      while (humanReply === "") {
+      let replyAction: HumanReplyAction = "empty";
+      while (replyAction === "empty" || replyAction === "approve-refused") {
+        const documentName = stageDefinition.outputArtifact;
+        const documentPath = join(specDirectory, documentName);
+        const openQuestionLines = unresolvedOpenQuestions(documentPath);
+        const state = documentState(existsSync(documentPath), openQuestionLines.length);
+        if (openQuestionLines.length > 0 && replyAction === "empty" && humanReply === "") {
+          console.log(`\n${paint(`open in ${documentName}:`, "yellow", "bold")}`);
+          openQuestionLines.forEach((openQuestionLine, questionIndex) =>
+            console.log(paint(`  ${questionIndex + 1}. ${openQuestionLine.slice(0, 160)}`, "yellow")),
+          );
+        }
         humanReply = (
           await readlineInterface.question(
-            `\n${paint("you", "green", "bold")} ${paint(`[${stageDefinition.stageName}] reply to adjust, or type "${approvalKeyword}" to accept ›`, "green")} `,
+            `\n${paint("you", "green", "bold")} ${paint(humanPromptText(stageDefinition.stageName, documentName, state, openQuestionLines.length), "green")} `,
           )
         ).trim();
+        replyAction = interpretHumanReply(humanReply, state);
+        if (replyAction === "approve-refused") {
+          console.log(paint(`  ${approvalRefusalText(documentName, state, openQuestionLines.length)}`, "yellow"));
+        }
       }
-      if (humanReply.toLowerCase() === approvalKeyword) {
+      if (replyAction === "approve" || replyAction === "stop") {
         sessionApproved = true;
         return;
       }
