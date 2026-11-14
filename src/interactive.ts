@@ -9,6 +9,7 @@ import { buildStageHooks } from "./hooks.js";
 import { paint, StageProgress } from "./terminal.js";
 import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
 import { stageEffortLevel } from "./router.js";
+import { stageTokenUsageFromResult, type StageTokenUsage } from "./runLog.js";
 
 const approvalKeyword = "approve";
 const stopKeyword = "stop";
@@ -85,6 +86,7 @@ export async function runInteractiveStage(
   let costUsd = 0;
   let numTurns = 0;
   let resultText = "";
+  let tokenUsage: StageTokenUsage | undefined;
 
   // Handshake between the SDK message stream and the readline generator: the
   // stream increments completedTurnCount when an agent turn's result message
@@ -189,6 +191,7 @@ export async function runInteractiveStage(
         resultText = "result" in message ? String(message.result ?? "") : "";
         costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
         numTurns = "num_turns" in message ? Number(message.num_turns ?? 0) : 0;
+        tokenUsage = stageTokenUsageFromResult(message) ?? tokenUsage;
         completedTurnCount += 1;
         notifyTurnCompletion?.();
       }
@@ -212,5 +215,6 @@ export async function runInteractiveStage(
     durationMs: Date.now() - stageStartTime,
     numTurns,
     resultText,
+    tokenUsage,
   };
 }
