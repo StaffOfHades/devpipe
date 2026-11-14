@@ -18,7 +18,7 @@ import { claudeExecutableOptions, UsageLimitReachedError, UsageLimitWatcher } fr
 import {
   classifyTaskComplexity,
   modelForStageAtTier,
-  resolveEscalationStep,
+  resolveRetryStep,
   parseComplexityTier,
   routerModelIdentifier,
   stageEffortLevel,
@@ -707,14 +707,24 @@ export async function runPipeline(
     // Returns true when the run halted for escalation approval; the caller
     // must stop the transition loop. An "at-top" decision retries on the same
     // model — the retry caps still bound the number of attempts.
+    let sameModelRetrySpent = false;
     const escalateImplementModel = (retryReason: string): boolean => {
-      const escalationStep = resolveEscalationStep(implementModelIdentifier, startingImplementModelIdentifier);
+      const escalationStep = resolveRetryStep(
+        implementModelIdentifier,
+        startingImplementModelIdentifier,
+        sameModelRetrySpent,
+      );
+      if (escalationStep.decision === "retry-same-model") {
+        sameModelRetrySpent = true;
+        escalationEvents.push(`implement ${implementModelIdentifier} retried on the same model (${retryReason})`);
+        return false;
+      }
       if (escalationStep.decision === "approval-required") {
         const retryContextResumeFlag = retryContextFileName ? ` --retry-context ${retryContextFileName}` : "";
         pipelineOutcome = haltPipeline(
           `escalating implement to ${escalationStep.nextModelIdentifier} requires permission (${retryReason})`,
           [
-            `Auto-escalation is capped at one rung above the starting model (${startingImplementModelIdentifier}) and never enters fable on its own.`,
+            `Auto-escalation is capped at one rung above the starting model (${startingImplementModelIdentifier}) and never enters fable on its own; the one same-model retry of this run is spent.`,
             `The resume command below approves the escalation. To decline it: set --implement-model ${implementModelIdentifier} to retry the current model, drop the flag to fall back to the routed model, or fix the failure by hand in the worktree and resume --from validate.`,
           ],
           specDirectory,

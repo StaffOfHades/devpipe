@@ -101,6 +101,23 @@ export function resolveEscalationStep(
   return { decision: "escalate", nextModelIdentifier };
 }
 
+export type RetryDecision = EscalationDecision | { decision: "retry-same-model" };
+
+// A gate failure that would need permission to climb gets one retry on the model it is
+// already on first — once per run. Without it the feedback loop never ran at standard and
+// deep tier: implement starts on opus, the next rung is fable, so the first
+// REQUEST_CHANGES halted the run even over a one-line fix the same model could make.
+export function resolveRetryStep(
+  currentModelIdentifier: string,
+  startingModelIdentifier: string,
+  sameModelRetrySpent: boolean,
+): RetryDecision {
+  const escalationStep = resolveEscalationStep(currentModelIdentifier, startingModelIdentifier);
+  return escalationStep.decision === "approval-required" && !sameModelRetrySpent
+    ? { decision: "retry-same-model" }
+    : escalationStep;
+}
+
 export function parseComplexityTier(routerOutput: string): ComplexityTier {
   const complexityLine = routerOutput
     .split("\n")
