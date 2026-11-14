@@ -35,7 +35,7 @@ import {
   specDirectoryPath,
   writeSpecFile,
 } from "./specRepository.js";
-import { appendRunLogEntry } from "./runLog.js";
+import { appendRunLogEntry, runLogStageEntries } from "./runLog.js";
 import {
   changedSpecDocuments,
   extractMarkerLines,
@@ -64,6 +64,7 @@ export interface StageRunResult {
   durationMs: number;
   numTurns: number;
   resultText: string;
+  endedEarlySubtype?: string;
 }
 
 export type PipelineNodeName =
@@ -170,16 +171,35 @@ function nextSpecDirectoryName(workingDirectory: string, taskDescription: string
   return `${sequenceNumber}-${slug}`;
 }
 
-function readValidationCommands(workingDirectory: string): string[] {
+// execSync's default 1 MB output buffer throws ENOBUFS on a passing but chatty suite, which
+// read as a validation failure no implement retry could ever fix.
+const validationOutputBufferBytes = 256 * 1024 * 1024;
+const defaultValidationTimeoutSeconds = 30 * 60;
+
+interface ValidationConfig {
+  validationCommands: string[];
+  timeoutSeconds: number;
+}
+
+// An unreadable config is an error, never an empty command list: skipping the gate would
+// pass a change nothing checked.
+function readValidationConfig(workingDirectory: string): ValidationConfig {
   const configPath = join(workingDirectory, ".devpipe.json");
-  if (!existsSync(configPath)) return [];
+  if (!existsSync(configPath)) return { validationCommands: [], timeoutSeconds: defaultValidationTimeoutSeconds };
+  let parsedConfig: { validationCommands?: unknown; validationTimeoutSeconds?: unknown };
   try {
-    const parsedConfig = JSON.parse(readFileSync(configPath, "utf8"));
-    return Array.isArray(parsedConfig.validationCommands) ? parsedConfig.validationCommands : [];
+    parsedConfig = JSON.parse(readFileSync(configPath, "utf8"));
   } catch {
-    console.log("validate: .devpipe.json is not valid JSON — skipping validation");
-    return [];
+    throw new Error(`validate: ${configPath} is not valid JSON — fix it, then resume --from validate`);
   }
+  const configuredTimeoutSeconds = parsedConfig.validationTimeoutSeconds;
+  return {
+    validationCommands: Array.isArray(parsedConfig.validationCommands) ? parsedConfig.validationCommands : [],
+    timeoutSeconds:
+      typeof configuredTimeoutSeconds === "number" && configuredTimeoutSeconds > 0
+        ? configuredTimeoutSeconds
+        : defaultValidationTimeoutSeconds,
+  };
 }
 
 interface ValidationOutcome {
@@ -187,8 +207,8 @@ interface ValidationOutcome {
   failureReport: string;
 }
 
-function runValidationNode(workingDirectory: string): ValidationOutcome {
-  const validationCommands = readValidationCommands(workingDirectory);
+export function runValidationNode(workingDirectory: string): ValidationOutcome {
+  const { validationCommands, timeoutSeconds } = readValidationConfig(workingDirectory);
   if (validationCommands.length === 0) {
     console.log("validate: no validationCommands in .devpipe.json — skipping");
     return { passed: true, failureReport: "" };
@@ -196,13 +216,22 @@ function runValidationNode(workingDirectory: string): ValidationOutcome {
   const failureReports: string[] = [];
   for (const validationCommand of validationCommands) {
     try {
-      execSync(validationCommand, { cwd: workingDirectory, stdio: "pipe" });
+      execSync(validationCommand, {
+        cwd: workingDirectory,
+        stdio: "pipe",
+        maxBuffer: validationOutputBufferBytes,
+        timeout: timeoutSeconds * 1000,
+      });
       console.log(`${paint("✓", "green", "bold")} ${paint(`validate pass — ${validationCommand}`, "green")}`);
     } catch (validationError) {
-      const executionError = validationError as { stdout?: Buffer; stderr?: Buffer };
+      const executionError = validationError as { stdout?: Buffer; stderr?: Buffer; code?: string };
       const combinedOutput = `${executionError.stdout ?? ""}\n${executionError.stderr ?? ""}`;
       const outputTail = combinedOutput.split("\n").slice(-50).join("\n");
-      failureReports.push(`FAILED: ${validationCommand}\n${outputTail}`);
+      const timeoutNote =
+        executionError.code === "ETIMEDOUT"
+          ? `\ntimed out after ${timeoutSeconds}s (validationTimeoutSeconds in .devpipe.json)`
+          : "";
+      failureReports.push(`FAILED: ${validationCommand}${timeoutNote}\n${outputTail}`);
       console.log(`${paint("✗", "red", "bold")} ${paint(`validate FAIL — ${validationCommand}`, "red")}`);
     }
   }
@@ -221,6 +250,7 @@ export async function runStage(
   let costUsd = 0;
   let numTurns = 0;
   let resultText = "";
+  let endedEarlySubtype: string | undefined;
   const usageLimitWatcher = new UsageLimitWatcher();
   const stageProgress = new StageProgress(stageDefinition.stageName, workingDirectory);
   stageProgress.start();
@@ -257,8 +287,9 @@ export async function runStage(
         costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
         numTurns = "num_turns" in message ? Number(message.num_turns ?? 0) : 0;
         // A capped or errored stage still falls through to its gate, which reads the
-        // artifact it managed to write; the notice says why that gate may now halt.
+        // artifact it managed to write; stageOutputHaltReason stops the run when it wrote none.
         if (message.subtype !== "success") {
+          endedEarlySubtype = message.subtype;
           stageProgress.print(paint(`  ■ stage ended early: ${message.subtype}`, "yellow", "bold"));
         }
       }
@@ -278,7 +309,29 @@ export async function runStage(
     durationMs: Date.now() - stageStartTime,
     numTurns,
     resultText,
+    endedEarlySubtype,
   };
+}
+
+// Gates read files, so a stage that wrote nothing must not reach its gate: a review that
+// died would be judged by the previous round's VERDICT:, and a plan that wrote no
+// requirements.md has no OPEN: lines to halt on. A missing artifact always halts; an
+// unchanged one halts only when the stage also ended early — a stage that finished and
+// left its document as it was (a resumed run) made that choice. Implement is exempt: its
+// notes are optional and the validate node is its gate.
+export function stageOutputHaltReason(
+  stageDefinition: Pick<PipelineStageDefinition, "stageName" | "outputArtifact">,
+  endedEarlySubtype: string | undefined,
+  changedDocuments: string[],
+  specDirectory: string,
+): string | undefined {
+  if (stageDefinition.stageName === "implement") return undefined;
+  const { stageName, outputArtifact } = stageDefinition;
+  if (!existsSync(join(specDirectory, outputArtifact))) return `${stageName} ended without writing ${outputArtifact}`;
+  if (endedEarlySubtype !== undefined && !changedDocuments.includes(outputArtifact)) {
+    return `${stageName} ended early (${endedEarlySubtype}) and left ${outputArtifact} unchanged`;
+  }
+  return undefined;
 }
 
 function stageRunsInteractively(stageDefinition: PipelineStageDefinition, interactiveEnabled: boolean): boolean {
@@ -333,7 +386,7 @@ async function runAgentNode(
   stageResults: StageRunResult[],
   interactive = false,
   stagePosition?: StagePosition,
-): Promise<void> {
+): Promise<string | undefined> {
   const stageDefinition = stageDefinitionByName(nodeName);
   console.log(formatStageBanner(stageDefinition.stageName, modelIdentifier, interactive ? "ai+human" : "ai", stagePosition));
   const humanSpecEdits = collectHumanSpecEdits(specDirectory);
@@ -348,6 +401,12 @@ async function runAgentNode(
   stageResults.push(stageResult);
   console.log(formatStageDone(stageResult.stageName, stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
   console.log(stageEndFormatLintReport(specDirectory, specDocumentsBeforeStage));
+  return stageOutputHaltReason(
+    stageDefinition,
+    stageResult.endedEarlySubtype,
+    changedSpecDocuments(specDocumentsBeforeStage, specDirectory),
+    specDirectory,
+  );
 }
 
 // Print-only (specs/0020): the lint never gates, reroutes, or reaches a prompt or spec file;
@@ -628,7 +687,7 @@ export async function runPipeline(
 
     const nodeModelIdentifier =
       currentNode === "implement" ? implementModelIdentifier : modelForStageAtTier(currentNode, complexityTier);
-    await runAgentNode(
+    const stageOutputHalt = await runAgentNode(
       currentNode,
       nodeModelIdentifier,
       stagePrompt,
@@ -638,6 +697,10 @@ export async function runPipeline(
       runInteractively,
       { currentIndex: pipelineNodeNames.indexOf(currentNode), totalNodes: pipelineNodeNames.length },
     );
+    if (stageOutputHalt) {
+      pipelineOutcome = haltPipeline(stageOutputHalt, [], taskDescription, specDirectory, currentNode, usageLimitResumeFlags);
+      return stageResults;
+    }
 
     if (currentNode === "plan" || currentNode === "research") {
       const emittedArtifactFileName = currentNode === "plan" ? "requirements.md" : "research.md";
@@ -653,7 +716,7 @@ export async function runPipeline(
         } else {
           webResearchCompletedStages.add(currentNode);
           const webResearchStage = stageDefinitionByName("web-research");
-          await runAgentNode(
+          const webResearchOutputHalt = await runAgentNode(
             "web-research",
             modelForStageAtTier("web-research", complexityTier),
             webResearchStage.buildPrompt(specDirectory, needsWebQuestions.join("\n")),
@@ -661,6 +724,10 @@ export async function runPipeline(
             executionDirectory,
             stageResults,
           );
+          if (webResearchOutputHalt) {
+            pipelineOutcome = haltPipeline(webResearchOutputHalt, [], taskDescription, specDirectory, currentNode, persistentResumeFlags);
+            return stageResults;
+          }
           retryContextFileName = "web-research.md";
           continue;
         }
@@ -806,14 +873,7 @@ export async function runPipeline(
       outcome: pipelineOutcome,
       escalations: escalationEvents,
       totalCostUsd: stageResults.reduce((runningTotal, stageResult) => runningTotal + stageResult.costUsd, 0),
-      stages: stageResults.map(({ stageName, modelIdentifier, interactive, costUsd, durationMs, numTurns }) => ({
-        stageName,
-        modelIdentifier,
-        interactive,
-        costUsd,
-        durationMs,
-        numTurns,
-      })),
+      stages: runLogStageEntries(stageResults),
     });
   }
 }
@@ -903,7 +963,7 @@ async function runManualStageSequence(
   for (const stageDefinition of pipelineStages) {
     if (!onlyStages.includes(stageDefinition.stageName)) continue;
     const runInteractively = stageRunsInteractively(stageDefinition, interactiveEnabled);
-    await runAgentNode(
+    const stageOutputHalt = await runAgentNode(
       stageDefinition.stageName as PipelineNodeName,
       modelForStageAtTier(stageDefinition.stageName, complexityTier),
       runInteractively && stageDefinition.buildInteractivePrompt
@@ -918,6 +978,16 @@ async function runManualStageSequence(
         totalNodes: requestedStageNames.length,
       },
     );
+    if (stageOutputHalt) {
+      return haltPipeline(
+        stageOutputHalt,
+        [],
+        taskDescription,
+        specDirectory,
+        stageDefinition.stageName as PipelineNodeName,
+        persistentResumeFlags,
+      );
+    }
 
     if (stageDefinition.stageName === "plan") {
       const openQuestionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");

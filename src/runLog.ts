@@ -9,6 +9,8 @@ export interface RunLogStageEntry {
   costUsd: number;
   durationMs: number;
   numTurns: number;
+  // The SDK result subtype when the stage did not end in success (turn cap, execution error).
+  endedEarly: string | null;
 }
 
 export interface RunLogEntry {
@@ -26,6 +28,23 @@ export interface RunLogEntry {
   escalations: string[];
   totalCostUsd: number;
   stages: RunLogStageEntry[];
+}
+
+// The one mapping from a stage result to its log line, shared by every run-log writer.
+export function runLogStageEntries(
+  stageResults: Array<Omit<RunLogStageEntry, "endedEarly"> & { endedEarlySubtype?: string }>,
+): RunLogStageEntry[] {
+  return stageResults.map(
+    ({ stageName, modelIdentifier, interactive, costUsd, durationMs, numTurns, endedEarlySubtype }) => ({
+      stageName,
+      modelIdentifier,
+      interactive,
+      costUsd,
+      durationMs,
+      numTurns,
+      endedEarly: endedEarlySubtype ?? null,
+    }),
+  );
 }
 
 export function runLogFilePath(): string {

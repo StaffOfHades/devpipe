@@ -6,7 +6,7 @@ import { installStageSkillsAnnounced } from "./stageSkills.js";
 import { formatStageBanner, formatStageDone } from "./terminal.js";
 import { resolveComplexityTier, runStage, type StageRunResult } from "./pipeline.js";
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
-import { appendRunLogEntry } from "./runLog.js";
+import { appendRunLogEntry, runLogStageEntries } from "./runLog.js";
 import { pipelineStages } from "./stages.js";
 import { createTrackerTicket, linkTrackerTickets, readTrackerConfig } from "./tracker.js";
 
@@ -210,14 +210,7 @@ export async function runTicketBreakdown(
       outcome: breakdownOutcome,
       escalations: [],
       totalCostUsd: stageResults.reduce((runningTotal, stageResult) => runningTotal + stageResult.costUsd, 0),
-      stages: stageResults.map(({ stageName, modelIdentifier, interactive, costUsd, durationMs, numTurns }) => ({
-        stageName,
-        modelIdentifier,
-        interactive,
-        costUsd,
-        durationMs,
-        numTurns,
-      })),
+      stages: runLogStageEntries(stageResults),
     });
   }
 }
