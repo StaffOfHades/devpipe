@@ -68,3 +68,17 @@ test("fable is escalation-only: no stage tier routes to it by default", () => {
     }
   }
 });
+
+test("a climb that needs permission is preceded by one same-model retry per run", async () => {
+  const { resolveRetryStep } = await import("../dist/router.js");
+  assert.deepEqual(resolveRetryStep("claude-opus-5-5", "claude-opus-5-5", false), { decision: "retry-same-model" });
+  assert.deepEqual(resolveRetryStep("claude-opus-5-5", "claude-opus-5-5", true), {
+    decision: "approval-required",
+    nextModelIdentifier: "claude-fable-5-2",
+  });
+  assert.deepEqual(resolveRetryStep("claude-sonnet-5-5", "claude-sonnet-5-5", false), {
+    decision: "escalate",
+    nextModelIdentifier: "claude-opus-5-5",
+  });
+  assert.deepEqual(resolveRetryStep("claude-fable-5-2", "claude-opus-5-5", false), { decision: "at-top" });
+});
