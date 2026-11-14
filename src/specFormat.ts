@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 // Bump when the spec-authoring skill's mechanical rules or a marker line's shape change:
 // archived runs carry the version they were written under, so a later reader can adapt
 // instead of guessing (specs/0019). The archive itself is never rewritten.
-export const specFormatVersion = 1;
+export const specFormatVersion = 2;
 
 export const specDocumentLineCap = 120;
 const lintedSpecDocuments = [
@@ -19,9 +19,15 @@ const lintedSpecDocuments = [
 ];
 const gateMarkers = ["OPEN", "DECIDED", "VERDICT", "NEEDS-WEB"];
 
+// Format 2: list bullets, numbering, blockquotes and emphasis in front of a marker are read
+// through. Under format 1 `- OPEN: …` was a question to the human and plain prose to the gate,
+// so the run carried on past it — a gate must fail closed on the shape models write by habit.
+const markerDecorationSource = "(?:(?:[-*+>]|\\d+[.)])\\s+)*[*_`]*";
+const markerDecorationPattern = new RegExp(`^${markerDecorationSource}`);
+
 function markerLinePattern(marker: string): RegExp {
   const markerWord = marker.endsWith(":") ? marker.slice(0, -1) : marker;
-  return new RegExp(`^${markerWord}(?:-\\d+)?:`);
+  return new RegExp(`^${markerDecorationSource}${markerWord}(?:-\\d+)?[*_\`]*:`);
 }
 
 const decidedLinePattern = markerLinePattern("DECIDED:");
@@ -114,9 +120,10 @@ function malformedMarkerFindings(documentText: string): string[] {
   const findings: string[] = [];
   for (const line of documentText.split("\n")) {
     const lineStart = line.trimStart();
-    const markerWord = gateMarkers.find((marker) => lineStart.startsWith(marker));
+    const undecoratedLineStart = lineStart.replace(markerDecorationPattern, "");
+    const markerWord = gateMarkers.find((marker) => undecoratedLineStart.startsWith(marker));
     if (markerWord === undefined) continue;
-    const afterMarker = lineStart.slice(markerWord.length);
+    const afterMarker = undecoratedLineStart.slice(markerWord.length);
     if (/^[a-zA-Z]/.test(afterMarker)) continue;
     if (!markerLinePattern(markerWord).test(lineStart)) findings.push(`malformed marker line: ${lineStart.slice(0, 60)}`);
   }

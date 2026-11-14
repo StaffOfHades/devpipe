@@ -80,3 +80,15 @@ test("parseBaseCommitSha reads the BASE-COMMIT marker and rejects anything else"
   assert.equal(parseBaseCommitSha("BASE-COMMIT: not-a-sha\n"), undefined);
   assert.equal(parseBaseCommitSha(""), undefined);
 });
+
+test("format 2: decorated markers gate like bare ones", async () => {
+  const { extractMarkerLines } = await import("../dist/specFormat.js");
+  for (const openLine of ["- OPEN: which db?", "  * OPEN: which db?", "6. OPEN: which db?", "**OPEN:** which db?", "**OPEN**: which db?", "> - OPEN-2: which db?"]) {
+    assert.equal(unresolvedCount(`${openLine}\n`), 1, openLine);
+  }
+  assert.equal(unresolvedCount("- OPEN: which db?\n- DECIDED: postgres — already deployed.\n"), 0);
+  assert.equal(unresolvedCount("- OPEN: first?\n- OPEN: second?\n  - DECIDED: yes — cheap.\n"), 1);
+  assert.equal(extractUnresolvedMarkerLines("3. NEEDS-WEB: current Vitest major?\n", "NEEDS-WEB:").length, 1);
+  assert.equal(extractMarkerLines("- DECIDED-2: solution robust — dominates\n", "DECIDED:").length, 1);
+  assert.equal(unresolvedCount("- OPENING remarks\n- the OPEN: inside prose\n"), 0);
+});
