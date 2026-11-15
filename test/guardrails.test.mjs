@@ -123,3 +123,55 @@ test("hook: returns a PreToolUse deny for a blocked call and nothing otherwise",
   assert.deepEqual(await guardrailHook({ tool_name: "Read", tool_input: { file_path: "/etc/hosts" } }, "id", {}), {});
   assert.equal(guardrailDenialReason("Edit", { file_path: "src/a.ts" }, context) !== undefined, true);
 });
+
+test("the deny list sees through newlines, background jobs, substitutions and wrappers", () => {
+  const context = { stageName: "implement", workingDirectory: process.cwd(), specDirectory: `${process.cwd()}/specs/0001-x`, writeScope: "repository" };
+  for (const command of [
+    "npm test\ngit push origin HEAD",
+    "cd src\ncurl https://example.com",
+    "npm test & curl https://example.com",
+    "(git push)",
+    "{ git push; }",
+    "bash -c 'git push'",
+    "echo $(curl https://example.com)",
+    "echo `curl https://example.com`",
+    "if true; then git push; fi",
+    "time git push",
+    "ls | xargs -n1 curl",
+  ]) {
+    assert.notEqual(bashDenialReason(command, context), undefined, command);
+  }
+  for (const command of ["npm test 2>&1 | tail -5", "npm run build &> build.log", "git status\ngit log --oneline -3", "bash scripts/build.sh"]) {
+    assert.equal(bashDenialReason(command, context), undefined, command);
+  }
+});
+
+test("a stage that does not own the repository cannot change it through the shell", () => {
+  const layout = (writeScope) => ({ stageName: "review", workingDirectory: process.cwd(), specDirectory: `${process.cwd()}/specs/0001-x`, writeScope });
+  for (const command of [
+    "git commit -am wip",
+    "git -C . stash",
+    "git checkout HEAD~1 -- src/pipeline.ts",
+    "sed -i '' 's/a/b/' package.json",
+    "echo x > src/a.ts",
+    "npm test\necho x >> src/a.ts",
+    "cp /tmp/a.ts src/a.ts",
+    "node probe.js | tee src/out.txt",
+  ]) {
+    assert.match(bashDenialReason(command, layout("spec-folder")) ?? "", /never changes the repository/, command);
+    assert.equal(bashDenialReason(command, layout("repository")), undefined, command);
+  }
+  for (const command of [
+    'rg -n "\\) => \\{" src',
+    "git diff abc1234 --stat",
+    "git status && git log --oneline -3",
+    "npm test 2>&1 | tail -20",
+    "echo probe > /tmp/probe.js && node /tmp/probe.js",
+    "cat > specs/0001-x/review.md",
+    "cp src/pipeline.ts /tmp/pipeline.ts",
+    "sed -n 1,20p src/pipeline.ts",
+    "npm test > /dev/null",
+  ]) {
+    assert.equal(bashDenialReason(command, layout("spec-folder")), undefined, command);
+  }
+});

@@ -36,6 +36,12 @@ const editInPlaceInstruction =
 const specAuthoringInstruction =
   `Follow the spec-authoring skill: under ${specDocumentLineCap} lines, no fenced blocks of any kind.`;
 
+// The interactive prompt the human sees is built from the file's unresolved OPEN: lines, so
+// a question asked only in chat would be offered as approvable.
+const openQuestionsInFileInstruction =
+  "Every question you ask me must also stand in the file as an OPEN: line until I answer it — " +
+  "I am shown the file's open questions, not your chat, when asked to reply.";
+
 const requirementsAmendmentInstruction =
   `If you amend requirements.md, it stays under its ${specDocumentLineCap}-line cap afterwards.`;
 
@@ -89,7 +95,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `into requirements.md, recording conversational decisions as DECIDED: lines and ` +
       `resolving OPEN: lines the same way. ${editInPlaceInstruction}` +
       `Anything decided in this conversation must land in the file — the transcript is ` +
-      `discarded. Iterate until I approve.`,
+      `discarded. ${openQuestionsInFileInstruction} Iterate until I approve.`,
     interactive: true,
     outputArtifact: "requirements.md",
   },
@@ -152,7 +158,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `recommendation if one dominates. I will choose, adjust, or mix; record the outcome as ` +
       `'DECIDED: solution <slug-or-hybrid> — <why>' in the file. ${editInPlaceInstruction}` +
       `Anything decided in this conversation must land in the file — the transcript is ` +
-      `discarded. Iterate until I approve.`,
+      `discarded. ${openQuestionsInFileInstruction} Iterate until I approve.`,
     interactive: true,
     outputArtifact: "solution.md",
   },

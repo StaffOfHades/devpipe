@@ -7,7 +7,7 @@ import { installStageSkillsAnnounced } from "./stageSkills.js";
 import { formatStageBanner, formatStageDone } from "./terminal.js";
 import { resolveComplexityTier, reviewVerdict, runStage, type StageRunResult } from "./pipeline.js";
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
-import { appendRunLogEntry } from "./runLog.js";
+import { appendRunLogEntry, runLogStageEntries } from "./runLog.js";
 import { pipelineStages } from "./stages.js";
 import { reviewsRootForRepository, worktreesRootForRepository } from "./worktree.js";
 
@@ -284,14 +284,7 @@ export async function runStandaloneReview(
       outcome: reviewOutcome,
       escalations: [],
       totalCostUsd: stageResults.reduce((runningTotal, stageResult) => runningTotal + stageResult.costUsd, 0),
-      stages: stageResults.map(({ stageName, modelIdentifier, interactive, costUsd, durationMs, numTurns }) => ({
-        stageName,
-        modelIdentifier,
-        interactive,
-        costUsd,
-        durationMs,
-        numTurns,
-      })),
+      stages: runLogStageEntries(stageResults),
     });
   }
 }

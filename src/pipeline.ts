@@ -18,7 +18,7 @@ import { claudeExecutableOptions, UsageLimitReachedError, UsageLimitWatcher } fr
 import {
   classifyTaskComplexity,
   modelForStageAtTier,
-  resolveEscalationStep,
+  resolveRetryStep,
   parseComplexityTier,
   routerModelIdentifier,
   stageEffortLevel,
@@ -28,14 +28,20 @@ import { runInteractiveStage } from "./interactive.js";
 import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
 import { finalizeKnowledgeBundle } from "./knowledgeBundle.js";
 import {
+  canonicalPath,
   collectHumanSpecEdits,
+  commitAllRepositoryChanges,
+  repositoryHeadSha,
+  retirePreviousReview,
+  setAsideStageLeftovers,
+  uncommittedRepositoryEntries,
   ensureSpecRepository,
   humanEditNotice,
   migrateLegacySpecLayout,
   specDirectoryPath,
   writeSpecFile,
 } from "./specRepository.js";
-import { appendRunLogEntry } from "./runLog.js";
+import { appendRunLogEntry, runLogStageEntries, stageTokenUsageFromResult, type StageTokenUsage } from "./runLog.js";
 import {
   changedSpecDocuments,
   extractMarkerLines,
@@ -52,6 +58,7 @@ import {
   ensureRunWorktree,
   archivedRunNumbers,
   existingRunBranchNumbers,
+  devpipeHomeDirectory,
   runBranchName,
   runWorktreeSetupCommands,
 } from "./worktree.js";
@@ -64,6 +71,8 @@ export interface StageRunResult {
   durationMs: number;
   numTurns: number;
   resultText: string;
+  endedEarlySubtype?: string;
+  tokenUsage?: StageTokenUsage;
 }
 
 export type PipelineNodeName =
@@ -90,6 +99,30 @@ const maximumValidationRetries = 2;
 const maximumReviewIterations = 2;
 
 const baseCommitFileName = "base-commit.md";
+const taskFileName = "task.md";
+
+// The task is part of the run's memory like every other input: recorded once, read back on
+// resume. Resume commands therefore carry no task text — pasted back into a shell, a task
+// holding quotes, backticks or `$` broke the command or ran as one. The file wins over
+// command-line text, so editing it is how a task is corrected mid-run.
+export function resolveTaskDescription(requestedTaskDescription: string, specDirectory: string): string {
+  const recordedTaskDescription = readSpecArtifact(specDirectory, taskFileName).trim();
+  if (recordedTaskDescription !== "") {
+    if (requestedTaskDescription !== "" && requestedTaskDescription.trim() !== recordedTaskDescription) {
+      console.log(`task: using ${join(specDirectory, taskFileName)} — the command-line text differs and is ignored`);
+    }
+    return recordedTaskDescription;
+  }
+  if (requestedTaskDescription === "") {
+    throw new Error(`no task recorded in ${join(specDirectory, taskFileName)} — pass the task description on the command line`);
+  }
+  writeSpecFile(specDirectory, taskFileName, `${requestedTaskDescription}\n`);
+  return requestedTaskDescription;
+}
+
+function recordedBaseCommitSha(specDirectory: string): string | undefined {
+  return parseBaseCommitSha(readSpecArtifact(specDirectory, baseCommitFileName));
+}
 
 export function parseBaseCommitSha(documentText: string): string | undefined {
   const shaCandidate = extractMarkerLines(documentText, "BASE-COMMIT:")[0]?.replace(/^\s*BASE-COMMIT:\s*/, "").trim();
@@ -170,16 +203,63 @@ function nextSpecDirectoryName(workingDirectory: string, taskDescription: string
   return `${sequenceNumber}-${slug}`;
 }
 
-function readValidationCommands(workingDirectory: string): string[] {
-  const configPath = join(workingDirectory, ".devpipe.json");
-  if (!existsSync(configPath)) return [];
+// execSync's default 1 MB output buffer throws ENOBUFS on a passing but chatty suite, which
+// read as a validation failure no implement retry could ever fix.
+const validationOutputBufferBytes = 256 * 1024 * 1024;
+const defaultValidationTimeoutSeconds = 30 * 60;
+
+interface ValidationConfig {
+  validationCommands: string[];
+  timeoutSeconds: number;
+}
+
+// An unreadable config is an error, never an empty command list: skipping the gate would
+// pass a change nothing checked.
+type ParsedDevpipeConfig = { validationCommands?: unknown; validationTimeoutSeconds?: unknown };
+
+// The gate's commands come from the commit the run started from when it has a readable
+// .devpipe.json: the stage under test can rewrite the worktree's copy through Bash, and a
+// gate must not be defined by what it gates. A repository without one at the base (or
+// with a broken one) has nothing to protect, so the worktree's copy is used.
+function baseCommitDevpipeConfig(workingDirectory: string, baseCommitSha: string | undefined): ParsedDevpipeConfig | undefined {
+  if (baseCommitSha === undefined) return undefined;
   try {
-    const parsedConfig = JSON.parse(readFileSync(configPath, "utf8"));
-    return Array.isArray(parsedConfig.validationCommands) ? parsedConfig.validationCommands : [];
+    const baseConfigText = execFileSync("git", ["show", `${baseCommitSha}:./.devpipe.json`], {
+      cwd: workingDirectory,
+      stdio: "pipe",
+    }).toString();
+    const baseConfig = JSON.parse(baseConfigText);
+    const configPath = join(workingDirectory, ".devpipe.json");
+    if (!existsSync(configPath) || readFileSync(configPath, "utf8") !== baseConfigText) {
+      console.log(
+        `validate: .devpipe.json changed during this run — using the validation commands of the base commit ${baseCommitSha.slice(0, 8)}`,
+      );
+    }
+    return baseConfig;
   } catch {
-    console.log("validate: .devpipe.json is not valid JSON — skipping validation");
-    return [];
+    return undefined;
   }
+}
+
+function readValidationConfig(workingDirectory: string, baseCommitSha?: string): ValidationConfig {
+  const configPath = join(workingDirectory, ".devpipe.json");
+  let parsedConfig = baseCommitDevpipeConfig(workingDirectory, baseCommitSha);
+  if (parsedConfig === undefined) {
+    if (!existsSync(configPath)) return { validationCommands: [], timeoutSeconds: defaultValidationTimeoutSeconds };
+    try {
+      parsedConfig = JSON.parse(readFileSync(configPath, "utf8")) as ParsedDevpipeConfig;
+    } catch {
+      throw new Error(`validate: ${configPath} is not valid JSON — fix it, then resume --from validate`);
+    }
+  }
+  const configuredTimeoutSeconds = parsedConfig.validationTimeoutSeconds;
+  return {
+    validationCommands: Array.isArray(parsedConfig.validationCommands) ? parsedConfig.validationCommands : [],
+    timeoutSeconds:
+      typeof configuredTimeoutSeconds === "number" && configuredTimeoutSeconds > 0
+        ? configuredTimeoutSeconds
+        : defaultValidationTimeoutSeconds,
+  };
 }
 
 interface ValidationOutcome {
@@ -187,8 +267,8 @@ interface ValidationOutcome {
   failureReport: string;
 }
 
-function runValidationNode(workingDirectory: string): ValidationOutcome {
-  const validationCommands = readValidationCommands(workingDirectory);
+export function runValidationNode(workingDirectory: string, baseCommitSha?: string): ValidationOutcome {
+  const { validationCommands, timeoutSeconds } = readValidationConfig(workingDirectory, baseCommitSha);
   if (validationCommands.length === 0) {
     console.log("validate: no validationCommands in .devpipe.json — skipping");
     return { passed: true, failureReport: "" };
@@ -196,13 +276,22 @@ function runValidationNode(workingDirectory: string): ValidationOutcome {
   const failureReports: string[] = [];
   for (const validationCommand of validationCommands) {
     try {
-      execSync(validationCommand, { cwd: workingDirectory, stdio: "pipe" });
+      execSync(validationCommand, {
+        cwd: workingDirectory,
+        stdio: "pipe",
+        maxBuffer: validationOutputBufferBytes,
+        timeout: timeoutSeconds * 1000,
+      });
       console.log(`${paint("✓", "green", "bold")} ${paint(`validate pass — ${validationCommand}`, "green")}`);
     } catch (validationError) {
-      const executionError = validationError as { stdout?: Buffer; stderr?: Buffer };
+      const executionError = validationError as { stdout?: Buffer; stderr?: Buffer; code?: string };
       const combinedOutput = `${executionError.stdout ?? ""}\n${executionError.stderr ?? ""}`;
       const outputTail = combinedOutput.split("\n").slice(-50).join("\n");
-      failureReports.push(`FAILED: ${validationCommand}\n${outputTail}`);
+      const timeoutNote =
+        executionError.code === "ETIMEDOUT"
+          ? `\ntimed out after ${timeoutSeconds}s (validationTimeoutSeconds in .devpipe.json)`
+          : "";
+      failureReports.push(`FAILED: ${validationCommand}${timeoutNote}\n${outputTail}`);
       console.log(`${paint("✗", "red", "bold")} ${paint(`validate FAIL — ${validationCommand}`, "red")}`);
     }
   }
@@ -221,6 +310,8 @@ export async function runStage(
   let costUsd = 0;
   let numTurns = 0;
   let resultText = "";
+  let endedEarlySubtype: string | undefined;
+  let tokenUsage: StageTokenUsage | undefined;
   const usageLimitWatcher = new UsageLimitWatcher();
   const stageProgress = new StageProgress(stageDefinition.stageName, workingDirectory);
   stageProgress.start();
@@ -256,9 +347,11 @@ export async function runStage(
         resultText = "result" in message ? String(message.result ?? "") : "";
         costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
         numTurns = "num_turns" in message ? Number(message.num_turns ?? 0) : 0;
+        tokenUsage = stageTokenUsageFromResult(message);
         // A capped or errored stage still falls through to its gate, which reads the
-        // artifact it managed to write; the notice says why that gate may now halt.
+        // artifact it managed to write; stageOutputHaltReason stops the run when it wrote none.
         if (message.subtype !== "success") {
+          endedEarlySubtype = message.subtype;
           stageProgress.print(paint(`  ■ stage ended early: ${message.subtype}`, "yellow", "bold"));
         }
       }
@@ -278,7 +371,43 @@ export async function runStage(
     durationMs: Date.now() - stageStartTime,
     numTurns,
     resultText,
+    endedEarlySubtype,
+    tokenUsage,
   };
+}
+
+// Gates read files, so a stage that wrote nothing must not reach its gate: a review that
+// died would be judged by the previous round's VERDICT:, and a plan that wrote no
+// requirements.md has no OPEN: lines to halt on. A missing artifact always halts; an
+// unchanged one halts only when the stage also ended early — a stage that finished and
+// left its document as it was (a resumed run) made that choice. Implement is exempt: its
+// notes are optional and the validate node is its gate.
+export function stageOutputHaltReason(
+  stageDefinition: Pick<PipelineStageDefinition, "stageName" | "outputArtifact">,
+  endedEarlySubtype: string | undefined,
+  changedDocuments: string[],
+  specDirectory: string,
+): string | undefined {
+  if (stageDefinition.stageName === "implement") return undefined;
+  const { stageName, outputArtifact } = stageDefinition;
+  if (!existsSync(join(specDirectory, outputArtifact))) return `${stageName} ended without writing ${outputArtifact}`;
+  if (endedEarlySubtype !== undefined && !changedDocuments.includes(outputArtifact)) {
+    return `${stageName} ended early (${endedEarlySubtype}) and left ${outputArtifact} unchanged`;
+  }
+  return undefined;
+}
+
+function writeTrivialTierSolutionStub(specDirectory: string): void {
+  if (!existsSync(join(specDirectory, "solution.md"))) {
+    writeSpecFile(specDirectory, "solution.md", "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n");
+  }
+  console.log(`\n${paint("━━ solution", "cyan")} ${paint("skipped: trivial tier — status-quo auto-selected", "dim")}`);
+}
+
+function solutionIsDecided(solutionDocument: string): boolean {
+  return extractMarkerLines(solutionDocument, "DECIDED:").some((decidedLine) =>
+    decidedLine.toLowerCase().includes("solution"),
+  );
 }
 
 function stageRunsInteractively(stageDefinition: PipelineStageDefinition, interactiveEnabled: boolean): boolean {
@@ -333,7 +462,7 @@ async function runAgentNode(
   stageResults: StageRunResult[],
   interactive = false,
   stagePosition?: StagePosition,
-): Promise<void> {
+): Promise<string | undefined> {
   const stageDefinition = stageDefinitionByName(nodeName);
   console.log(formatStageBanner(stageDefinition.stageName, modelIdentifier, interactive ? "ai+human" : "ai", stagePosition));
   const humanSpecEdits = collectHumanSpecEdits(specDirectory);
@@ -341,13 +470,63 @@ async function runAgentNode(
     console.log(`${paint("you", "green", "bold")} ${paint(`edited ${humanSpecEdits.changedFiles.join(", ")}`, "green")}`);
   }
   const promptWithHumanEdits = humanSpecEdits ? humanEditNotice(humanSpecEdits, specDirectory) + stagePrompt : stagePrompt;
+  if (nodeName === "review") {
+    const retiredReviewFileName = retirePreviousReview(specDirectory);
+    if (retiredReviewFileName) console.log(paint(`review: previous round kept as ${retiredReviewFileName}`, "dim"));
+  }
+  const uncommittedEntriesBeforeStage = uncommittedRepositoryEntries(workingDirectory);
+  const headShaBeforeStage = repositoryHeadSha(workingDirectory);
   const specDocumentsBeforeStage = snapshotSpecDocuments(specDirectory);
   const stageResult = interactive
     ? await runInteractiveStage(stageDefinition, modelIdentifier, promptWithHumanEdits, specDirectory, workingDirectory)
     : await runStage(stageDefinition, modelIdentifier, promptWithHumanEdits, specDirectory, workingDirectory);
   stageResults.push(stageResult);
   console.log(formatStageDone(stageResult.stageName, stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
+  if (stageDefinition.writeScope === "repository") {
+    commitAllRepositoryChanges(workingDirectory, `agent(${stageDefinition.stageName}): checkpoint changes made via Bash`);
+  } else if (canonicalPath(workingDirectory).startsWith(canonicalPath(devpipeHomeDirectory()))) {
+    // Only in a run worktree, where every change is the run's: in a --no-worktree checkout
+    // a file that appeared during the stage may be the human's own work in progress.
+    const leftoverPaths = setAsideStageLeftovers(workingDirectory, specDirectory, stageDefinition.stageName, uncommittedEntriesBeforeStage);
+    if (leftoverPaths.length > 0) {
+      console.log(
+        paint(
+          `  ■ ${stageDefinition.stageName} changed the worktree — moved to ${join(specDirectory, "stage-leftovers")}, tree restored: ` +
+            leftoverPaths.join(", "),
+          "yellow",
+        ),
+      );
+    }
+  } else {
+    const leftoverEntries = uncommittedRepositoryEntries(workingDirectory).filter(
+      (statusEntry) => !uncommittedEntriesBeforeStage.includes(statusEntry),
+    );
+    if (leftoverEntries.length > 0) {
+      console.log(
+        paint(
+          `  ■ ${stageDefinition.stageName} left uncommitted changes in the checkout — not committed, not pushed: ` +
+            leftoverEntries.join(", "),
+          "yellow",
+        ),
+      );
+    }
+  }
   console.log(stageEndFormatLintReport(specDirectory, specDocumentsBeforeStage));
+  // A spec-folder stage has no business committing: a moved branch head means commits no
+  // gate has seen, and only a human can say whether they stay.
+  const headShaAfterStage = repositoryHeadSha(workingDirectory);
+  if (stageDefinition.writeScope === "spec-folder" && headShaBeforeStage !== headShaAfterStage) {
+    return (
+      `${stageDefinition.stageName} moved the branch head (${headShaBeforeStage?.slice(0, 8)} → ${headShaAfterStage?.slice(0, 8)}) — ` +
+      `inspect the commits, then keep them or git reset --hard ${headShaBeforeStage?.slice(0, 8)}`
+    );
+  }
+  return stageOutputHaltReason(
+    stageDefinition,
+    stageResult.endedEarlySubtype,
+    changedSpecDocuments(specDocumentsBeforeStage, specDirectory),
+    specDirectory,
+  );
 }
 
 // Print-only (specs/0020): the lint never gates, reroutes, or reaches a prompt or spec file;
@@ -368,7 +547,6 @@ export function stageEndFormatLintReport(specDirectory: string, specDocumentsBef
 function haltPipeline(
   haltReason: string,
   detailLines: string[],
-  taskDescription: string,
   specDirectory: string,
   resumeNode: PipelineNodeName,
   resumeFlags = "",
@@ -377,7 +555,7 @@ function haltPipeline(
   for (const detailLine of detailLines) console.log(detailLine);
   console.log(
     `\nResolve in ${specDirectory}, then resume with:\n` +
-      `  devpipe "${taskDescription}"${resumeFlags} --spec ${basename(specDirectory)} --from ${resumeNode}`,
+      `  devpipe${resumeFlags} --spec ${basename(specDirectory)} --from ${resumeNode}`,
   );
   return `halt: ${haltReason}`;
 }
@@ -388,7 +566,6 @@ const usageLimitHaltDetail =
 function haltManualStagesOnUsageLimit(
   usageLimitError: UsageLimitReachedError,
   onlyStages: string[],
-  taskDescription: string,
   specDirectory: string,
   persistentResumeFlags: string,
 ): string {
@@ -401,7 +578,7 @@ function haltManualStagesOnUsageLimit(
     .map((stageDefinition) => stageDefinition.stageName);
   console.log(`\n${paint(`■ HALT: ${usageLimitError.message}`, "yellow", "bold")}\n${usageLimitHaltDetail}`);
   console.log(
-    `\nResume with:\n  devpipe "${taskDescription}"${persistentResumeFlags} ` +
+    `\nResume with:\n  devpipe${persistentResumeFlags} ` +
       `--spec ${basename(specDirectory)} --stages ${remainingStages.join(",")}`,
   );
   return `halt: ${usageLimitError.message}`;
@@ -424,7 +601,7 @@ export interface RunPipelineOptions {
 }
 
 export async function runPipeline(
-  taskDescription: string,
+  requestedTaskDescription: string,
   workingDirectory: string,
   runOptions: RunPipelineOptions = {},
 ): Promise<StageRunResult[]> {
@@ -441,7 +618,7 @@ export async function runPipeline(
     retryContextFileName: resumeRetryContextFileName,
     pinnedComplexityTier,
   } = runOptions;
-  const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, taskDescription);
+  const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, requestedTaskDescription);
 
   let executionDirectory = workingDirectory;
   if (worktreeEnabled) {
@@ -470,6 +647,7 @@ export async function runPipeline(
     }
   }
   ensureSpecRepository(executionDirectory, specDirectory);
+  const taskDescription = resolveTaskDescription(requestedTaskDescription, specDirectory);
   if (!resumeSpecDirectoryName) {
     if (issueMarkdown) writeSpecFile(specDirectory, "issue.md", issueMarkdown);
     recordBaseCommit(specDirectory, executionDirectory);
@@ -529,17 +707,26 @@ export async function runPipeline(
     // Returns true when the run halted for escalation approval; the caller
     // must stop the transition loop. An "at-top" decision retries on the same
     // model — the retry caps still bound the number of attempts.
+    let sameModelRetrySpent = false;
     const escalateImplementModel = (retryReason: string): boolean => {
-      const escalationStep = resolveEscalationStep(implementModelIdentifier, startingImplementModelIdentifier);
+      const escalationStep = resolveRetryStep(
+        implementModelIdentifier,
+        startingImplementModelIdentifier,
+        sameModelRetrySpent,
+      );
+      if (escalationStep.decision === "retry-same-model") {
+        sameModelRetrySpent = true;
+        escalationEvents.push(`implement ${implementModelIdentifier} retried on the same model (${retryReason})`);
+        return false;
+      }
       if (escalationStep.decision === "approval-required") {
         const retryContextResumeFlag = retryContextFileName ? ` --retry-context ${retryContextFileName}` : "";
         pipelineOutcome = haltPipeline(
           `escalating implement to ${escalationStep.nextModelIdentifier} requires permission (${retryReason})`,
           [
-            `Auto-escalation is capped at one rung above the starting model (${startingImplementModelIdentifier}) and never enters fable on its own.`,
+            `Auto-escalation is capped at one rung above the starting model (${startingImplementModelIdentifier}) and never enters fable on its own; the one same-model retry of this run is spent.`,
             `The resume command below approves the escalation. To decline it: set --implement-model ${implementModelIdentifier} to retry the current model, drop the flag to fall back to the routed model, or fix the failure by hand in the worktree and resume --from validate.`,
           ],
-          taskDescription,
           specDirectory,
           "implement",
           `${issueResumeFlags}${retryContextResumeFlag} --implement-model ${escalationStep.nextModelIdentifier}`,
@@ -557,11 +744,7 @@ export async function runPipeline(
 
     while (true) {
     if (currentNode === "solution" && complexityTier === "trivial") {
-      const solutionFilePath = join(specDirectory, "solution.md");
-      if (!existsSync(solutionFilePath)) {
-        writeSpecFile(specDirectory, "solution.md", "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n");
-      }
-      console.log(`\n${paint("━━ solution", "cyan")} ${paint("skipped: trivial tier — status-quo auto-selected", "dim")}`);
+      writeTrivialTierSolutionStub(specDirectory);
       currentNode = "implement";
       continue;
     }
@@ -573,7 +756,7 @@ export async function runPipeline(
           totalNodes: pipelineNodeNames.length,
         }),
       );
-      const validationOutcome = runValidationNode(executionDirectory);
+      const validationOutcome = runValidationNode(executionDirectory, recordedBaseCommitSha(specDirectory));
       if (validationOutcome.passed) {
         currentNode = "review";
         continue;
@@ -591,7 +774,6 @@ export async function runPipeline(
         pipelineOutcome = haltPipeline(
           `validation still failing after ${maximumValidationRetries} retries`,
           [validationOutcome.failureReport],
-          taskDescription,
           specDirectory,
           "implement",
           `${persistentResumeFlags} --retry-context validation.md`,
@@ -628,7 +810,7 @@ export async function runPipeline(
 
     const nodeModelIdentifier =
       currentNode === "implement" ? implementModelIdentifier : modelForStageAtTier(currentNode, complexityTier);
-    await runAgentNode(
+    const stageOutputHalt = await runAgentNode(
       currentNode,
       nodeModelIdentifier,
       stagePrompt,
@@ -638,6 +820,10 @@ export async function runPipeline(
       runInteractively,
       { currentIndex: pipelineNodeNames.indexOf(currentNode), totalNodes: pipelineNodeNames.length },
     );
+    if (stageOutputHalt) {
+      pipelineOutcome = haltPipeline(stageOutputHalt, [], specDirectory, currentNode, usageLimitResumeFlags);
+      return stageResults;
+    }
 
     if (currentNode === "plan" || currentNode === "research") {
       const emittedArtifactFileName = currentNode === "plan" ? "requirements.md" : "research.md";
@@ -653,7 +839,7 @@ export async function runPipeline(
         } else {
           webResearchCompletedStages.add(currentNode);
           const webResearchStage = stageDefinitionByName("web-research");
-          await runAgentNode(
+          const webResearchOutputHalt = await runAgentNode(
             "web-research",
             modelForStageAtTier("web-research", complexityTier),
             webResearchStage.buildPrompt(specDirectory, needsWebQuestions.join("\n")),
@@ -661,6 +847,10 @@ export async function runPipeline(
             executionDirectory,
             stageResults,
           );
+          if (webResearchOutputHalt) {
+            pipelineOutcome = haltPipeline(webResearchOutputHalt, [], specDirectory, currentNode, persistentResumeFlags);
+            return stageResults;
+          }
           retryContextFileName = "web-research.md";
           continue;
         }
@@ -673,7 +863,6 @@ export async function runPipeline(
         pipelineOutcome = haltPipeline(
           "open questions in requirements.md",
           openQuestionLines,
-          taskDescription,
           specDirectory,
           "research",
           persistentResumeFlags,
@@ -690,21 +879,16 @@ export async function runPipeline(
         pipelineOutcome = haltPipeline(
           "open questions in solution.md",
           openSolutionLines,
-          taskDescription,
           specDirectory,
           "implement",
           persistentResumeFlags,
         );
         return stageResults;
       }
-      const solutionDecided = extractMarkerLines(solutionDocument, "DECIDED:").some((decidedLine) =>
-        decidedLine.toLowerCase().includes("solution"),
-      );
-      if (!solutionDecided) {
+      if (!solutionIsDecided(solutionDocument)) {
         pipelineOutcome = haltPipeline(
           "solution.md has no DECIDED: solution line",
           [],
-          taskDescription,
           specDirectory,
           "solution",
           persistentResumeFlags,
@@ -723,7 +907,6 @@ export async function runPipeline(
           pipelineOutcome = haltPipeline(
             `review still requesting changes after ${maximumReviewIterations} implement iterations`,
             extractMarkerLines(readSpecArtifact(specDirectory, "review.md"), "VERDICT:"),
-            taskDescription,
             specDirectory,
             "implement",
             `${persistentResumeFlags} --retry-context review.md`,
@@ -738,7 +921,6 @@ export async function runPipeline(
         pipelineOutcome = haltPipeline(
           "review.md has no VERDICT line",
           [],
-          taskDescription,
           specDirectory,
           "review",
           persistentResumeFlags,
@@ -772,11 +954,10 @@ export async function runPipeline(
         resultText: "",
       });
       pipelineOutcome = onlyStages
-        ? haltManualStagesOnUsageLimit(pipelineError, onlyStages, taskDescription, specDirectory, persistentResumeFlags)
+        ? haltManualStagesOnUsageLimit(pipelineError, onlyStages, specDirectory, persistentResumeFlags)
         : haltPipeline(
             pipelineError.message,
             [usageLimitHaltDetail],
-            taskDescription,
             specDirectory,
             usageLimitResumeNode,
             usageLimitResumeFlags,
@@ -806,14 +987,7 @@ export async function runPipeline(
       outcome: pipelineOutcome,
       escalations: escalationEvents,
       totalCostUsd: stageResults.reduce((runningTotal, stageResult) => runningTotal + stageResult.costUsd, 0),
-      stages: stageResults.map(({ stageName, modelIdentifier, interactive, costUsd, durationMs, numTurns }) => ({
-        stageName,
-        modelIdentifier,
-        interactive,
-        costUsd,
-        durationMs,
-        numTurns,
-      })),
+      stages: runLogStageEntries(stageResults),
     });
   }
 }
@@ -902,8 +1076,12 @@ async function runManualStageSequence(
     .filter((stageName) => onlyStages.includes(stageName));
   for (const stageDefinition of pipelineStages) {
     if (!onlyStages.includes(stageDefinition.stageName)) continue;
+    if (stageDefinition.stageName === "solution" && complexityTier === "trivial") {
+      writeTrivialTierSolutionStub(specDirectory);
+      continue;
+    }
     const runInteractively = stageRunsInteractively(stageDefinition, interactiveEnabled);
-    await runAgentNode(
+    const stageOutputHalt = await runAgentNode(
       stageDefinition.stageName as PipelineNodeName,
       modelForStageAtTier(stageDefinition.stageName, complexityTier),
       runInteractively && stageDefinition.buildInteractivePrompt
@@ -918,25 +1096,98 @@ async function runManualStageSequence(
         totalNodes: requestedStageNames.length,
       },
     );
+    if (stageOutputHalt) {
+      return haltPipeline(
+        stageOutputHalt,
+        [],
+        specDirectory,
+        stageDefinition.stageName as PipelineNodeName,
+        persistentResumeFlags,
+      );
+    }
+
+    // The NEEDS-WEB edge of the full pipeline, one round: web-research answers, then the
+    // emitting stage folds the answers in. A list that names web-research runs it as listed.
+    if (
+      (stageDefinition.stageName === "plan" || stageDefinition.stageName === "research") &&
+      !onlyStages.includes("web-research") &&
+      stageDefinition.buildRetryPrompt
+    ) {
+      const needsWebQuestions = extractUnresolvedMarkerLines(
+        readSpecArtifact(specDirectory, stageDefinition.outputArtifact),
+        "NEEDS-WEB:",
+      );
+      if (needsWebQuestions.length > 0) {
+        const webResearchOutputHalt =
+          (await runAgentNode(
+            "web-research",
+            modelForStageAtTier("web-research", complexityTier),
+            stageDefinitionByName("web-research").buildPrompt(specDirectory, needsWebQuestions.join("\n")),
+            specDirectory,
+            workingDirectory,
+            stageResults,
+          )) ??
+          (await runAgentNode(
+            stageDefinition.stageName as PipelineNodeName,
+            modelForStageAtTier(stageDefinition.stageName, complexityTier),
+            stageDefinition.buildRetryPrompt(specDirectory, "web-research.md"),
+            specDirectory,
+            workingDirectory,
+            stageResults,
+          ));
+        if (webResearchOutputHalt) {
+          return haltPipeline(
+            webResearchOutputHalt,
+            [],
+            specDirectory,
+            stageDefinition.stageName as PipelineNodeName,
+            persistentResumeFlags,
+          );
+        }
+      }
+    }
 
     if (stageDefinition.stageName === "plan") {
       const openQuestionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
       if (openQuestionLines.length > 0) {
-        return haltPipeline("open questions in requirements.md", openQuestionLines, taskDescription, specDirectory, "research", persistentResumeFlags);
+        return haltPipeline("open questions in requirements.md", openQuestionLines, specDirectory, "research", persistentResumeFlags);
       }
     }
     if (stageDefinition.stageName === "solution") {
-      const openSolutionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "solution.md"), "OPEN:");
+      const solutionDocument = readSpecArtifact(specDirectory, "solution.md");
+      const openSolutionLines = extractUnresolvedMarkerLines(solutionDocument, "OPEN:");
       if (openSolutionLines.length > 0) {
-        return haltPipeline("open questions in solution.md", openSolutionLines, taskDescription, specDirectory, "implement", persistentResumeFlags);
+        return haltPipeline("open questions in solution.md", openSolutionLines, specDirectory, "implement", persistentResumeFlags);
+      }
+      if (!solutionIsDecided(solutionDocument)) {
+        return haltPipeline("solution.md has no DECIDED: solution line", [], specDirectory, "solution", persistentResumeFlags);
+      }
+    }
+    // A hand-picked stage list picks stages, not gates: implement is still followed by the
+    // validate code gate, and a review without a verdict never reaches merge-request.
+    if (stageDefinition.stageName === "implement") {
+      console.log(formatStageBanner("validate", "code gate", "code"));
+      const validationOutcome = runValidationNode(workingDirectory, recordedBaseCommitSha(specDirectory));
+      if (!validationOutcome.passed) {
+        writeSpecFile(specDirectory, "validation.md", `# Validation failures\n\n${validationOutcome.failureReport}\n`);
+        return haltPipeline(
+          "validation failed",
+          [validationOutcome.failureReport],
+          specDirectory,
+          "implement",
+          `${persistentResumeFlags} --retry-context validation.md`,
+        );
       }
     }
     if (stageDefinition.stageName === "review") {
-      if (reviewVerdict(readSpecArtifact(specDirectory, "review.md")) === "REQUEST_CHANGES") {
+      const verdict = reviewVerdict(readSpecArtifact(specDirectory, "review.md"));
+      if (verdict === "MISSING") {
+        return haltPipeline("review.md has no VERDICT line", [], specDirectory, "review", persistentResumeFlags);
+      }
+      if (verdict === "REQUEST_CHANGES") {
         return haltPipeline(
           "review requested changes",
           [],
-          taskDescription,
           specDirectory,
           "implement",
           `${persistentResumeFlags} --retry-context review.md`,
