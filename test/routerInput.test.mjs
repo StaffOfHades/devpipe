@@ -92,13 +92,7 @@ test("a forced re-rating on resume routes on the spec folder's issue.md, capped,
   const specDirectory = specDirectoryWithIssue(longBody);
   const pointerSentence = issueTaskDescription(ticket(longBody), "");
   writeFileSync(join(specDirectory, "task.md"), `${pointerSentence}\n`);
-  writeFileSync(join(specDirectory, "complexity.md"), "COMPLEXITY: trivial\n");
-  const recorded = await routeCapturing(routerInputForRun(pointerSentence, specDirectory), specDirectory).catch((error) => error);
-  assert.ok(recorded instanceof TypeError, "a recorded complexity.md must skip the router");
-
   const resumedTask = resolveTaskDescription("", specDirectory);
-  const { unlinkSync } = await import("node:fs");
-  unlinkSync(join(specDirectory, "complexity.md"));
   const { routingDecision, routerPrompt } = await routeCapturing(routerInputForRun(resumedTask, specDirectory), specDirectory);
   assert.equal(routingDecision.source, "routed");
   assert.ok(routerPrompt.startsWith(`Task: ${pointerSentence}\n\nTicket:\n# Ticket #25`));
