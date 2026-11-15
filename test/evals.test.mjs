@@ -14,6 +14,7 @@ import {
 } from "../dist/evals.js";
 import { resolveComplexityTier } from "../dist/pipeline.js";
 import { parseComplexityAnswer } from "../dist/router.js";
+import { levelOneRouterInput, renderRouterPrompt } from "../dist/routerInput.js";
 
 const committedTasksDirectory = join(dirname(fileURLToPath(import.meta.url)), "..", "evals", "tasks");
 
