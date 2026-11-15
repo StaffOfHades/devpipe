@@ -169,7 +169,16 @@ test("an unpinned tier still asks the router and records a route entry", async (
   const specDirectory = mkdtempSync(join(tmpdir(), "devpipe-route-test-"));
   const stageResults = [];
   const routerStub = async () => ({ complexityTier: "deep", costUsd: 0.001, durationMs: 5 });
-  assert.equal(await resolveComplexityTier("task", specDirectory, specDirectory, stageResults, undefined, routerStub), "deep");
+  const routingDecision = await resolveComplexityTier(
+    levelOneRouterInput("task"),
+    specDirectory,
+    specDirectory,
+    stageResults,
+    undefined,
+    routerStub,
+  );
+  assert.equal(routingDecision.complexityTier, "deep");
+  assert.equal(routingDecision.source, "routed");
   assert.deepEqual(
     stageResults.map((stageResult) => stageResult.stageName),
     ["route"],
