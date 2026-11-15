@@ -206,13 +206,14 @@ export async function askRouter(routerInput: RouterInput, workingDirectory: stri
 }
 
 export async function classifyTaskComplexity(
-  taskDescription: string,
+  routerInput: RouterInput,
   workingDirectory: string,
 ): Promise<ComplexityClassification> {
-  const routerAnswer = await askRouter(taskDescription, workingDirectory);
+  const routerAnswer = await askRouter(routerInput, workingDirectory);
   return {
     complexityTier: parseComplexityTier(routerAnswer.answerText),
     costUsd: routerAnswer.costUsd,
     durationMs: routerAnswer.durationMs,
+    selfReport: parseRouterSelfReport(routerAnswer.answerText),
   };
 }
