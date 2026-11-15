@@ -6,6 +6,8 @@ tags: [specs, prompts, lint, evals]
 generated:
   by: devpipe/merge-request
   at: "2026-11-03T21:55:25.387Z"
+sources:
+  - "#23"
 ---
 
 # Spec format drift fixed at the source
