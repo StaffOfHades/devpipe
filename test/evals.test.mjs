@@ -135,6 +135,7 @@ test("every committed eval task loads; stage evals carry their pins and router e
     "router-exact-decimal-arithmetic": "router:deep",
     "router-halt-on-divergent-solutions": "router:standard",
     "router-halt-on-open-question": "router:trivial",
+    "router-ticket-title-understates": "router:standard",
   });
   const stageTaskStrings = new Set(
     definitions.filter((definition) => definition.kind === "stage").map((definition) => definition.taskDescription),
