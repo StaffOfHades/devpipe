@@ -15,7 +15,12 @@ import { runEvalHarness } from "./evals.js";
 import { pipelineNodeNames, runPipeline, type PipelineNodeName } from "./pipeline.js";
 import { postStandaloneReview, runStandaloneReview } from "./review.js";
 import { publishTicketBreakdown, runTicketBreakdown } from "./tickets.js";
-import { fetchTrackerTicket, publishMergeRequestTicketNote, trackerTicketMarkdown } from "./tracker.js";
+import {
+  fetchTrackerTicket,
+  issueTaskDescription,
+  publishMergeRequestTicketNote,
+  trackerTicketMarkdown,
+} from "./tracker.js";
 import { runBranchName, worktreesRootForRepository } from "./worktree.js";
 
 async function main(): Promise<void> {
