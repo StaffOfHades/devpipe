@@ -673,13 +673,14 @@ export async function runPipeline(
   let usageLimitResumeFlags = persistentResumeFlags;
 
   try {
-    complexityTier = await resolveComplexityTier(
-      taskDescription,
+    routingDecision = await resolveComplexityTier(
+      routerInputForRun(taskDescription, specDirectory),
       executionDirectory,
       specDirectory,
       stageResults,
       pinnedComplexityTier,
     );
+    complexityTier = routingDecision.complexityTier;
 
     if (onlyStages) {
       pipelineOutcome = await runManualStageSequence(
