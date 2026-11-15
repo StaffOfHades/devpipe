@@ -6,6 +6,8 @@ tags: [evals, routing, complexity-tier, harness, testing]
 generated:
   by: devpipe/merge-request
   at: "2026-11-07T04:31:25.438Z"
+sources:
+  - "#24"
 ---
 
 # Deterministic eval routing and router evals
