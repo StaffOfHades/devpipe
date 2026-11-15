@@ -2,6 +2,7 @@ import { query, type EffortLevel } from "@anthropic-ai/claude-agent-sdk";
 import { loadPromptFile } from "./prompts.js";
 import { StageProgress } from "./terminal.js";
 import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
+import { parseRouterSelfReport, renderRouterPrompt, type RouterInput, type RouterSelfReport } from "./routerInput.js";
 
 export type ComplexityTier = "trivial" | "standard" | "deep";
 
