@@ -95,6 +95,7 @@ Only what is still open. The dated verification history lives on each spec's iss
 - Halts never fired live: plan usage limit, turn cap, stage-ended-early, validation timeout.
 - All of PR #3 beyond the unit suite: gates on `--stages` runs, review-round retirement, base-commit validation config, `task.md` resume, non-owning shell refusals, stage leftovers set aside, `tokenUsage` in a live run-log line.
 - Cleanup: interrupted-cleanup reuse and `--force` by name. Configured `publishOnMergeRequest` (only the flag override exercised).
+- Router level 2 input (ticket text on `--issue` runs, forced re-rating from issue.md) and the router self-report (CONTEXT-LEVEL / CONTEXT-SUFFICIENCY, complexity.md and run-log `routing`): unit-tested only; the new prompt and `router-ticket-title-understates` eval never run live.
 - `runPipeline`'s eval tier-pin forwarding has no unit test (seen working live). The plan.md rule behind halt-on-divergent-solutions has one passing sample.
 
 Known costs, accepted: Haiku rewrites the summary 2–3 times per merge-request stage, each a checkpoint commit; a heredoc or quoted text containing a denied command name is refused; a large untracked build output left by a non-owning stage is moved into the spec folder. On subscription auth `total_cost_usd` is API-equivalent — run-log and eval costs are a proxy, not spend.
