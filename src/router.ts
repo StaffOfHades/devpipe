@@ -158,6 +158,8 @@ export interface ComplexityClassification {
   complexityTier: ComplexityTier;
   costUsd: number;
   durationMs: number;
+  // Optional so a classifier that reports nothing (a test stub) records as unreported.
+  selfReport?: RouterSelfReport;
 }
 
 export interface RouterAnswer {
@@ -166,7 +168,7 @@ export interface RouterAnswer {
   durationMs: number;
 }
 
-export async function askRouter(taskDescription: string, workingDirectory: string): Promise<RouterAnswer> {
+export async function askRouter(routerInput: RouterInput, workingDirectory: string): Promise<RouterAnswer> {
   const routerStartTime = Date.now();
   let answerText = "";
   let costUsd = 0;
