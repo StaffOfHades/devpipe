@@ -133,10 +133,7 @@ async function main(): Promise<void> {
     issueMarkdown = trackerTicketMarkdown(trackerTicket);
     issueReference = trackerTicket.ticketReference;
     console.log(`issue: ${trackerTicket.trackerType} ${trackerTicket.ticketReference} — ${trackerTicket.title}`);
-    taskDescription =
-      `Implement ${trackerTicket.trackerType} ticket ${trackerTicket.ticketReference}: ${trackerTicket.title}. ` +
-      `The full ticket text is in the spec directory's issue.md.` +
-      (taskDescription ? ` Additional instructions: ${taskDescription}` : "");
+    taskDescription = issueTaskDescription(trackerTicket, taskDescription);
   } else if (issueFlagValue) {
     issueReference = issueFlagValue;
   }
