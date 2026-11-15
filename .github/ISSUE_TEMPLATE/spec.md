@@ -1,4 +1,8 @@
-# <Task title>
+---
+name: Spec
+about: A change for devpipe to build — the requirements a run starts from
+labels: spec
+---
 
 ## Goal
 One paragraph. What changes and why.

@@ -227,6 +227,7 @@ in `pipeline.ts`/`interactive.ts` — glue that could be rewritten against
 another harness in a weekend without touching the refined prompts, skills,
 or specs.
 
-Design rules, verification history, and the roadmap live in `CLAUDE.md`.
-Requirements for every shipped feature live in `specs/` — the specs are the
-authoritative record of what was decided and why.
+Design rules and verification history live in `AGENTS.md`; the roadmap is the
+[devpipe roadmap](https://github.com/users/StaffOfHades/projects/1) Project.
+Every shipped feature has a summary in `specs/` (indexed by `specs/index.md`)
+and a closed `spec` issue holding the requirements it was built from.

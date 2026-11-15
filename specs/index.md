@@ -5,5 +5,21 @@ okf_version: "0.2"
 
 One summary per shipped change, written by devpipe's merge-request stage; the working spec folders never leave their run worktree.
 
+- [Transition-table orchestration](./0001-transition-table-orchestration.md) — The linear stage loop becomes a deterministic transition table over marker lines, with gates, capped feedback edges, a code validate node and --spec/--from resume.
+- [Model routing and escalation](./0002-model-routing-and-escalation.md) — A tool-less Haiku router rates each task trivial, standard or deep; a (stage, tier) table in code picks models, and failed gates escalate the implement model.
+- [Interactive analyst stage](./0003-interactive-analyst-stage.md) — The plan stage becomes a terminal conversation the human steers and approves; autonomous stages stay silent and halt only on gates.
+- [Web researcher bench stage](./0004-web-researcher-stage.md) — A web-enabled specialist stage, off the default path, that runs only when plan or research emits a NEEDS-WEB line or when invoked by hand.
+- [Per-run cost and turns log](./0005-run-log.md) — Every pipeline run appends one JSONL line to ~/.devpipe/runs.jsonl with per-stage model, cost, turns and duration plus tier, escalations and outcome.
+- [Worktree isolation for pipeline runs](./0006-worktree-isolation.md) — Each run gets its own branch devpipe/NNNN-slug and a worktree under ~/.devpipe/worktrees; the checkout is never touched and the MR is the merge-back.
+- [Stage system prompts as markdown files](./0007-prompts-as-files.md) — Stage and router system prompts move from string literals in src/stages.ts to prompts/<stage>.md, loaded relative to the devpipe install.
+- [Forge-agnostic issue intake and merge requests](./0008-forge-agnostic-integration.md) — --issue pulls a GitHub, GitLab or Bitbucket issue into the run by deterministic code, and the merge-request stage drops the GitLab MCP for the forge CLI ladder.
+- [Eval harness](./0009-eval-harness.md) — devpipe eval runs fixed tasks against disposable fixture repos, scores outcome, verdict and check commands, and appends results tagged with the devpipe commit.
+- [Solution stage](./0010-solution-stage.md) — A stage between research and implement generates up to four archetype solutions behind a build verdict, then decides one or halts for the human to choose.
+- [Standalone review entry](./0012-standalone-review.md) — devpipe review reviews an existing merge request with the pipeline's review stage, from deterministic MR and linked-issue fetches, and publishes only in a separate step.
+- [Tracker write paths](./0013-tracker-write-paths.md) — A tracker abstraction separates where tickets live from where code lives; devpipe tickets breaks a doc into tickets, and --issue runs leave a note on their ticket.
+- [Escalation permission gating](./0016-escalation-permission-gating.md) — Auto-escalation is capped at one rung above the run's starting model and never enters fable; further rungs halt for approval through --implement-model, and --retry-context makes declining usable.
+- [Local working specs, committed summary](./0017-local-working-specs.md) — Working spec folders stay in the run worktree, untracked and versioned in their own git repo; the merge-request stage writes one committed summary, and push plus MR creation are deterministic code.
+- [Stage guardrails](./0018-stage-guardrails.md) — A PreToolUse deny list and per-stage write scope in code, tools-list schema restriction, turn caps, a per-run base commit and a marker-anchored verdict.
+- [Run cleanup with spec-folder archive](./0019-run-cleanup.md) — devpipe cleanup archives the working spec folder of every merged run with its history, removes worktree and branch, and says why each other run was kept.
 - [Spec format drift fixed at the source](./0020-stop-spec-format-drift-every-spec-writin.md) — Spec-writing stages name the spec-authoring skill, implementation notes become a bounded decision log, and a print-only format lint reports drift at the stage that caused it.
 - [Deterministic eval routing and router evals](./0021-make-eval-routing-deterministic-and-test.md) — Stage evals pin their complexity tier and never call the router; router evals score the tier the router picks, so an eval failure points at one cause.
