@@ -93,6 +93,44 @@ test("a router task loads as a router eval with its expected tier", () => {
   assert.equal(definition.expectedTier, "trivial");
 });
 
+const ticketRouterTask = (extra = {}) => {
+  const { taskDescription, ...withoutTask } = routerTask({ expectedTier: "standard" });
+  return { ...withoutTask, ticket: { title: "Fix a typo", body: "Rework every function's error contract." }, ...extra };
+};
+
+test("a ticket router eval loads and routes through the --issue composition", () => {
+  const [definition] = loadEvalDefinitions(tasksDirectory({ "router-ticket": ticketRouterTask() }));
+  assert.equal(definition.taskDescription, "");
+  const routerInput = evalRouterInput(definition);
+  assert.equal(routerInput.givenContextLevel, 2);
+  const routerPrompt = renderRouterPrompt(routerInput);
+  assert.match(routerPrompt, /^Task: Implement github ticket #1: Fix a typo\. The full ticket text is in the spec directory's issue\.md\.\n/);
+  assert.match(routerPrompt, /Ticket:\n# Ticket #1 — Fix a typo\n/);
+  assert.ok(routerPrompt.includes("Rework every function's error contract."));
+
+  const [withInstructions] = loadEvalDefinitions(
+    tasksDirectory({ "router-ticket": ticketRouterTask({ taskDescription: "Keep the API." }) }),
+  );
+  assert.ok(renderRouterPrompt(evalRouterInput(withInstructions)).includes("Additional instructions: Keep the API."));
+  const [plain] = loadEvalDefinitions(tasksDirectory({ "router-plain": routerTask() }));
+  assert.equal(renderRouterPrompt(evalRouterInput(plain)), "Task: Add isEven.");
+});
+
+test("malformed ticket evals fail at load naming the problem", () => {
+  const rejects = (task, pattern) => assert.throws(() => loadEvalDefinitions(tasksDirectory({ "router-bad": task })), pattern);
+  rejects(ticketRouterTask({ ticket: "Fix a typo" }), /router-bad\.json: ticket must be an object with title and body/);
+  rejects(ticketRouterTask({ ticket: { title: "Fix a typo" } }), /router-bad\.json: ticket\.body must be a non-empty string, got undefined/);
+  rejects(ticketRouterTask({ ticket: { title: "", body: "x" } }), /ticket\.title must be a non-empty string/);
+  rejects(ticketRouterTask({ ticket: { title: "t", body: "b", labels: [] } }), /unknown key "labels" in ticket/);
+  rejects(ticketRouterTask({ taskDescription: 7 }), /taskDescription must be a string, got 7/);
+  const { ticket, ...ticketless } = ticketRouterTask();
+  rejects(ticketless, /taskDescription must be a non-empty string/);
+  assert.throws(
+    () => loadEvalDefinitions(tasksDirectory({ "stage-ticket": stageTask({ ticket: { title: "t", body: "b" } }) })),
+    /stage-ticket\.json: unknown key "ticket" for a stage task/,
+  );
+});
+
 test("--only skips validating unselected tasks; --kind filters and conflicts with --only of the other kind", () => {
   const directory = tasksDirectory({
     good: stageTask({ complexityTier: "trivial" }),
