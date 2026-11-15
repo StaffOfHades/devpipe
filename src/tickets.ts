@@ -152,13 +152,17 @@ export async function runTicketBreakdown(
   const stageResults: StageRunResult[] = [];
   let breakdownOutcome = "error: unknown";
   let complexityTier: ComplexityTier | undefined;
+  let routingDecision: RoutingDecision | undefined;
   try {
-    complexityTier = await resolveComplexityTier(
-      `Break a document down into tracker tickets: ${basename(documentPath)}\n${documentText.slice(0, 2000)}`,
+    routingDecision = await resolveComplexityTier(
+      levelOneRouterInput(
+        `Break a document down into tracker tickets: ${basename(documentPath)}\n${documentText.slice(0, 2000)}`,
+      ),
       repositoryDirectory,
       documentDirectory,
       stageResults,
     );
+    complexityTier = routingDecision.complexityTier;
     const modelIdentifier = modelForStageAtTier("tickets", complexityTier);
     const runInteractively = process.stdin.isTTY === true;
     const stagePrompt = runInteractively
