@@ -41,7 +41,14 @@ import {
   specDirectoryPath,
   writeSpecFile,
 } from "./specRepository.js";
-import { appendRunLogEntry, runLogStageEntries, stageTokenUsageFromResult, type StageTokenUsage } from "./runLog.js";
+import {
+  appendRunLogEntry,
+  runLogRouting,
+  runLogStageEntries,
+  stageTokenUsageFromResult,
+  type StageTokenUsage,
+} from "./runLog.js";
+import { complexityRecordText, routerInputForRun, type RouterInput, type RoutingDecision } from "./routerInput.js";
 import {
   changedSpecDocuments,
   extractMarkerLines,
