@@ -55,8 +55,9 @@ Two ideas drive the design:
    the target repo's `.devpipe.json`. Failure feeds the report back to
    implement and escalates its model one rung (haiku → sonnet → opus →
    fable). Auto-escalation is capped at one rung above the run's starting
-   model and never enters fable on its own — beyond that the run halts and
-   the printed resume command's `--implement-model` flag is the approval.
+   model and never enters fable on its own — beyond that implement gets one
+   retry on the same model, then the run halts and the printed resume
+   command's `--implement-model` flag is the approval.
    Retries are capped at 2.
 8. **Review** — adversarial by prompt: treats a green suite as a claim to
    verify, audits tests for weakened assertions, probes uncovered edges. Its
@@ -80,7 +81,8 @@ Two ideas drive the design:
     `devpipe ticket-note` command for you to run after reading the note.
 
 Every halt prints the exact resume command
-(`devpipe "<task>" --spec NNNN-slug --from <node>`). Halts that feed back
+(`devpipe [flags] --spec NNNN-slug --from <node>` — the task is recorded in
+the spec folder). Halts that feed back
 to implement include `--retry-context validation.md|review.md` so the
 resumed implement sees the failure report instead of retrying blind — on
 any model you choose, or skip the model entirely by fixing the worktree
@@ -91,33 +93,6 @@ folder's own repository — so both are step-by-step audit trails alongside
 `specs/NNNN-slug/audit.log`. Spec edits you make by hand at a halt are
 committed as `human: edit <files>` when the run resumes, and the next stage is
 told which files changed and shown the diff.
-
-## Source walkthrough
-
-| File | Role |
-|---|---|
-| `src/index.ts` | CLI: flag parsing, subcommand dispatch (`review`, `tickets`, `ticket-note`, `cleanup`, `eval`, default pipeline run), `--issue` ticket fetch into `issue.md` + the task description |
-| `src/pipeline.ts` | The orchestrator: `runPipeline`'s transition loop over nodes, gate checks (`OPEN:`, `DECIDED:`, `VERDICT:`), the validate node, retry caps, model escalation, halt/resume messages, the ticket-note terminal node, run-log emission; `runStage` wraps one headless `query()` call |
-| `src/stages.ts` | Declarative stage table: per stage the tool allowlist, MCP servers, system-prompt file, prompt builders (initial / retry / interactive), and output artifact |
-| `src/router.ts` | Complexity classification (Haiku, `COMPLEXITY:` line parse), the (stage × tier) → model table, the escalation ladder |
-| `src/interactive.ts` | Conversational stage session over a streaming-input `query()`: readline loop, your replies become agent turns, `approve` ends the stage; requires a TTY, falls back to headless |
-| `src/specFormat.ts` | The spec format's owner: `specFormatVersion`, the marker-line parsers the gates use, the `SPEC-FORMAT:`/`DEVPIPE-COMMIT:` stamp written into `base-commit.md` at run start, and the mechanical lint cleanup runs at archive time |
-| `src/worktree.ts` | Run isolation: branch + worktree creation/reuse under `~/.devpipe/worktrees/<repo>-<hash>/`, `.devpipe.json` `setupCommands` on creation, reviews root under `~/.devpipe/reviews/`, archive root under `~/.devpipe/archive/`; `DEVPIPE_HOME` moves all three |
-| `src/cleanup.ts` | `devpipe cleanup`: for each run worktree, reads the MR from `publish.md`, asks the forge whether it merged, archives the spec folder (git history + `cleanup.md`) stamped with the run's spec format version and warn-only lint findings and removes worktree, branch and exclude line; keeps open, dirty, unpushed or unpublished runs with a reason; `--dry-run`, `--force` by name |
-| `src/hooks.ts` | PostToolUse hooks on Edit\|Write: audit-log line + git checkpoint commit to the repository owning the file (spec folder or run branch); checkpointing is disabled for read-mostly entries (standalone review, tickets) |
-| `src/specRepository.ts` | Working spec folders (specs/0017): exclude line, per-folder git repo, commit-on-write for code-written specs, human-edit detection + prompt notice, pre-0017 migration out of the worktree |
-| `src/publish.ts` | After the merge-request stage: plain push of the run branch, then create-or-update the MR (gh / glab / Bitbucket REST); writes `publish.md` |
-| `src/prompts.ts` | Loads `prompts/<name>.md` relative to the devpipe install, so prompts resolve from any target repo |
-| `src/forge.ts` | Where *code* lives: forge detection (`.devpipe.json` `"forge"` key, else origin remote host) and the deterministic issue-fetch ladder (gh / glab / Bitbucket REST) |
-| `src/tracker.ts` | Where *tickets* live, split from the forge: `.devpipe.json` `"tracker"` key defaulting to the forge's native issues; fetch/create/comment/transition/link across GitHub/GitLab/Bitbucket/Jira; `publishMergeRequestTicketNote` posts the note + MR link and applies the configured Jira transition |
-| `src/tickets.ts` | `devpipe tickets <doc>`: breakdown stage writes `tickets.md` next to the doc; `--post` parses it, creates tickets, resolves `PARENT:`/`RELATES:` title references to real refs, writes `CREATED:` lines back so re-posts skip existing tickets |
-| `src/review.ts` | `devpipe review <MR-ref>`: deterministic MR + linked-issue fetch, detached worktree at the MR head, the review stage run standalone (no spec docs, never assumes intent); `--post [--formal]` publishes an existing review.md as a separate invocation |
-| `src/evals.ts` | `devpipe eval`: runs each `evals/tasks/*.json` against a disposable copy of its fixture repo, scores outcome/verdict/check commands, appends commit-tagged results to `evals/results.jsonl`, diffs against the previous run |
-| `src/terminal.ts` | Console presentation: colored stage banners with a pipeline progress bar, a live status line (spinner/elapsed/turns/tools) and a scrolling log of the agent's tool calls while a stage runs; respects `NO_COLOR`, prints plain lines + a 60s heartbeat when piped |
-| `src/claudeCli.ts` | Claude Code CLI seam shared by every `query()` call: `DEVPIPE_CLAUDE_BINARY` executable override, and the usage-limit watcher that turns a subscription limit hit into a `UsageLimitReachedError` (the pipeline halts with a resume command) |
-| `src/runLog.ts` | One JSONL line per run to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides): per-stage model/cost/turns/duration, tier, escalations, outcome |
-| `prompts/*.md` | The stage system prompts (plus `router.md`). Behavior tuning happens here, not in code |
-| `.claude/skills/` | `spec-authoring` (artifact format rules) and `code-search` (ripgrep → ast-grep → ctags → semantic-search escalation ladder), loaded by stages from the target repo |
 
 ## Entry points
 
@@ -130,7 +105,7 @@ devpipe review <MR-ref> [--post [--formal]]
 devpipe tickets <doc-path> [--post]
 devpipe ticket-note <ticket-ref> --spec <NNNN-slug>
 devpipe cleanup [NNNN-slug ...] [--dry-run] [--force]
-devpipe eval [--only <name>]
+devpipe eval [--only <name>] [--kind router|stage]
 ```
 
 `--stages` is the human checkpoint: run `plan,research`, hand-edit the spec,
@@ -227,7 +202,8 @@ in `pipeline.ts`/`interactive.ts` — glue that could be rewritten against
 another harness in a weekend without touching the refined prompts, skills,
 or specs.
 
-Design rules and verification history live in `AGENTS.md`; the roadmap is the
+Design rules, the file map and what is still unverified live in `AGENTS.md`;
+verification history is on each spec's issue. The roadmap is the
 [devpipe roadmap](https://github.com/users/StaffOfHades/projects/1) Project.
 Every shipped feature has a summary in `specs/` (indexed by `specs/index.md`)
 and a closed `spec` issue holding the requirements it was built from.
