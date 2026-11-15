@@ -103,21 +103,38 @@ export function fileWriteDenialReason(filePath: string, context: GuardrailContex
 // list operators, each segment is judged by its first word and its arguments. The aim
 // is to catch what an agent does on purpose or by habit, not to defeat obfuscation —
 // the worktree, not this list, is the isolation boundary.
+// Newlines and a lone `&` separate commands as surely as `;` does, and a multi-line command
+// is ordinary agent habit; `$(` and backticks open a command of their own. The lookarounds
+// keep redirections (`2>&1`, `&>`) in one piece.
 function commandSegments(command: string): string[] {
   return command
-    .split(/\|\||&&|;|\|/)
+    .split(/\|\||&&|;|\||\n|\$\(|`|(?<![>&])&(?![>&])/)
     .map((segment) => segment.trim())
     .filter((segment) => segment !== "");
 }
 
 function segmentWords(segment: string): string[] {
-  const words = segment.split(/\s+/).filter((word) => word !== "");
-  while (words.length > 0 && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]) || words[0] === "sudo" || words[0] === "env")) {
-    words.shift();
+  const words = segment
+    .split(/\s+/)
+    .map((word) => word.replace(/^["'({]+|["')}]+$/g, ""))
+    .filter((word) => word !== "");
+  // The command that runs is the one behind assignments, wrappers and shell keywords; a
+  // shell or xargs wrapper also drops its own flags (`bash -c 'git push'`).
+  while (words.length > 0) {
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]) || commandPrefixWords.has(words[0])) {
+      words.shift();
+    } else if (commandRunnerWords.has(words[0])) {
+      words.shift();
+      while (words.length > 0 && words[0].startsWith("-")) words.shift();
+    } else {
+      break;
+    }
   }
-  return words.map((word) => word.replace(/^["']|["']$/g, ""));
+  return words;
 }
 
+const commandPrefixWords = new Set(["sudo", "env", "time", "nohup", "command", "exec", "then", "do", "else", "!"]);
+const commandRunnerWords = new Set(["bash", "sh", "zsh", "eval", "xargs"]);
 const fileWritingTools = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const networkCommands = new Set(["curl", "wget", "ssh", "scp", "sftp", "nc", "ncat", "telnet"]);
 const forgeReadOnlyVerbs = new Set(["view", "list", "status", "diff", "checks", "search", "get", "show"]);
@@ -151,7 +168,72 @@ function forgeCliDenialReason(words: string[]): string | undefined {
   return `${cliName} ${resource ?? ""} ${verb ?? ""} writes to the forge; only read verbs are available to stages`.replace(/\s+/g, " ").trim();
 }
 
+const repositoryChangingGitSubcommands = new Set([
+  "add", "commit", "reset", "checkout", "restore", "switch", "stash", "merge", "rebase",
+  "cherry-pick", "revert", "apply", "am", "mv", "rm", "clean",
+]);
+const everyArgumentIsWrittenCommands = new Set(["tee", "touch", "chmod", "truncate"]);
+const lastArgumentIsWrittenCommands = new Set(["cp", "mv", "ln"]);
+
+function isRepositoryFileOutsideSpecFolder(pathArgument: string, context: GuardrailContext): boolean {
+  if (pathArgument === "" || pathArgument.includes("$")) return false;
+  const absoluteTarget = absoluteFromWorkingDirectory(pathArgument, context.workingDirectory);
+  return isWithin(absoluteTarget, context.workingDirectory) && !isWithin(absoluteTarget, context.specDirectory);
+}
+
+// Write/Edit scope alone left the shell open: a reviewer could not Edit code but could
+// `sed -i` it, redirect over it, or commit. A stage that does not own the repository gets
+// the habitual shell shapes of a repository write refused; scratch files belong outside
+// the worktree. Still shallow — `node -e` writes whatever it likes.
+function repositoryWriteByNonOwningStage(words: string[], context: GuardrailContext): string | undefined {
+  const [commandName, ...commandArguments] = words;
+  const pathArguments = commandArguments.filter((word) => !word.startsWith("-"));
+  if (commandName === "git") {
+    // `-C <dir>` and `-c <key=value>` take a value; the subcommand is the first word after them.
+    const gitSubcommand = commandArguments.find(
+      (word, wordIndex) => !word.startsWith("-") && !/^-[Cc]$/.test(commandArguments[wordIndex - 1] ?? ""),
+    );
+    return gitSubcommand !== undefined && repositoryChangingGitSubcommands.has(gitSubcommand)
+      ? `git ${gitSubcommand}`
+      : undefined;
+  }
+  let writtenPaths: string[] = [];
+  if (everyArgumentIsWrittenCommands.has(commandName)) writtenPaths = pathArguments;
+  if (lastArgumentIsWrittenCommands.has(commandName)) writtenPaths = pathArguments.slice(-1);
+  // The sed script is an argument too; only arguments naming an existing file are targets.
+  if (commandName === "sed" && commandArguments.some((word) => /^-[a-zA-Z]*i|^--in-place/.test(word))) {
+    writtenPaths = pathArguments.filter((word) => existsSync(absoluteFromWorkingDirectory(word, context.workingDirectory)));
+  }
+  const repositoryPath = writtenPaths.find((pathArgument) => isRepositoryFileOutsideSpecFolder(pathArgument, context));
+  return repositoryPath === undefined ? undefined : `${commandName} ${repositoryPath}`;
+}
+
+// Redirections are read from the whole command with quoted text removed, and only when the
+// operator stands alone: `=>` and `->` inside a search pattern are not writes.
+function redirectionIntoRepository(command: string, context: GuardrailContext): string | undefined {
+  const unquotedCommand = command.replace(/'[^']*'|"[^"]*"/g, " ");
+  for (const redirection of unquotedCommand.matchAll(/(?:^|\s)\d?>>?\s*([^\s<>&|;]+)/g)) {
+    if (isRepositoryFileOutsideSpecFolder(redirection[1], context)) return `> ${redirection[1]}`;
+  }
+  return undefined;
+}
+
 export function bashDenialReason(command: string, context: GuardrailContext): string | undefined {
+  if (context.writeScope !== "repository") {
+    const repositoryWrite =
+      redirectionIntoRepository(command, context) ??
+      commandSegments(command)
+        .map((segment) => segmentWords(segment))
+        .filter((words) => words.length > 0)
+        .map((words) => repositoryWriteByNonOwningStage(words, context))
+        .find((write) => write !== undefined);
+    if (repositoryWrite) {
+      return (
+        `the ${context.stageName} stage never changes the repository (${repositoryWrite}); ` +
+        `write inside ${context.specDirectory} or outside the worktree`
+      );
+    }
+  }
   for (const segment of commandSegments(command)) {
     const words = segmentWords(segment);
     if (words.length === 0) continue;

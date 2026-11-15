@@ -140,7 +140,8 @@ async function main(): Promise<void> {
   } else if (issueFlagValue) {
     issueReference = issueFlagValue;
   }
-  if (!taskDescription) {
+  // A resumed run reads its task from the spec folder's task.md.
+  if (!taskDescription && !specFlagValue) {
     console.error(devpipeUsageText);
     process.exit(1);
   }
