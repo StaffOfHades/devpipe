@@ -984,6 +984,7 @@ export async function runPipeline(
       specDirectoryName: basename(specDirectory),
       taskDescription,
       complexityTier: complexityTier ?? null,
+      routing: runLogRouting(routingDecision),
       resumedFromNode: startNode ?? null,
       manualStages: onlyStages ?? null,
       outcome: pipelineOutcome,
