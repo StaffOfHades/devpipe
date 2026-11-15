@@ -209,6 +209,7 @@ export async function runTicketBreakdown(
       specDirectoryName: basename(documentDirectory),
       taskDescription: `ticket breakdown: ${documentPath}`,
       complexityTier: complexityTier ?? null,
+      routing: runLogRouting(routingDecision),
       resumedFromNode: null,
       manualStages: ["tickets"],
       outcome: breakdownOutcome,
