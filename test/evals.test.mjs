@@ -152,8 +152,15 @@ test("a pinned tier never reaches the router, even over a stale complexity.md", 
   const routerMustNotRun = async () => {
     throw new Error("router called for a pinned eval");
   };
-  const resolvedTier = await resolveComplexityTier("task", specDirectory, specDirectory, stageResults, "trivial", routerMustNotRun);
-  assert.equal(resolvedTier, "trivial");
+  const routingDecision = await resolveComplexityTier(
+    levelOneRouterInput("task"),
+    specDirectory,
+    specDirectory,
+    stageResults,
+    "trivial",
+    routerMustNotRun,
+  );
+  assert.deepEqual(routingDecision, { complexityTier: "trivial", source: "pinned", givenContextLevel: null, selfReport: null });
   assert.deepEqual(stageResults, []);
   assert.equal(readFileSync(join(specDirectory, "complexity.md"), "utf8"), "COMPLEXITY: trivial\n");
 });
