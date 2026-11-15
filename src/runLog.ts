@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import type { ContextLevel, ContextSufficiency, RoutingDecision, RoutingSource } from "./routerInput.js";
 
 // Cost blends four differently priced quantities; these are the quantities. Summed over
 // every model the stage's session used. thinkingTokens are already inside outputTokens.
