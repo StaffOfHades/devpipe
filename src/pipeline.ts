@@ -665,6 +665,7 @@ export async function runPipeline(
   const stageResults: StageRunResult[] = [];
   const escalationEvents: string[] = [];
   let complexityTier: ComplexityTier | undefined;
+  let routingDecision: RoutingDecision | undefined;
   let pipelineOutcome = "error: unknown";
   // Where a usage-limit halt resumes: the node whose session hit the limit,
   // with the flags that reproduce its exact attempt (model, retry context).
