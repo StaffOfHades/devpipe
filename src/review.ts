@@ -236,11 +236,18 @@ export async function runStandaloneReview(
   const stageResults: StageRunResult[] = [];
   let reviewOutcome = "error: unknown";
   let complexityTier: ComplexityTier | undefined;
+  let routingDecision: RoutingDecision | undefined;
   try {
     const routerTaskText =
       `Review merge request: ${mergeRequest.title}\n${mergeRequest.body.slice(0, 2000)}\n\n` +
       `Diff stat:\n${diffStat}`;
-    complexityTier = await resolveComplexityTier(routerTaskText, worktreePath, reviewWorkspace, stageResults);
+    routingDecision = await resolveComplexityTier(
+      levelOneRouterInput(routerTaskText),
+      worktreePath,
+      reviewWorkspace,
+      stageResults,
+    );
+    complexityTier = routingDecision.complexityTier;
 
     const reviewStageDefinition = pipelineStages.find((candidate) => candidate.stageName === "review");
     if (!reviewStageDefinition) throw new Error("review stage definition missing");
