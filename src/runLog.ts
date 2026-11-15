@@ -46,6 +46,14 @@ export interface RunLogStageEntry {
   tokenUsage: StageTokenUsage | null;
 }
 
+export interface RunLogRouting {
+  source: RoutingSource;
+  givenContextLevel: ContextLevel | null;
+  judgedContextLevel: ContextLevel | null;
+  contextSufficiency: ContextSufficiency | null;
+  contextWhy: string | null;
+}
+
 export interface RunLogEntry {
   schemaVersion: 1;
   runId: string;
@@ -55,6 +63,8 @@ export interface RunLogEntry {
   specDirectoryName: string;
   taskDescription: string;
   complexityTier: string | null;
+  // Absent on lines written before specs/0022; null when the run ended before routing resolved.
+  routing: RunLogRouting | null;
   resumedFromNode: string | null;
   manualStages: string[] | null;
   outcome: string;
