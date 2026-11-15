@@ -3,6 +3,11 @@ type: feature-summary
 title: Router rates the ticket text on --issue runs
 description: The complexity router judges an --issue run from the full ticket text instead of its title, and records the context level and sufficiency it judged.
 tags: [router, complexity, tickets, github, evals]
+generated:
+  by: devpipe/merge-request
+  at: "2026-11-15T23:09:44.025Z"
+sources:
+  - "#25"
 ---
 
 # Router rates the ticket, not its title
