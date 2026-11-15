@@ -178,7 +178,7 @@ export async function askRouter(routerInput: RouterInput, workingDirectory: stri
 
   try {
     for await (const message of query({
-      prompt: `Task: ${taskDescription}`,
+      prompt: renderRouterPrompt(routerInput),
       options: {
         ...claudeExecutableOptions(),
         cwd: workingDirectory,
