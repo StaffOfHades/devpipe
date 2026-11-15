@@ -7,7 +7,8 @@ import { installStageSkillsAnnounced } from "./stageSkills.js";
 import { formatStageBanner, formatStageDone } from "./terminal.js";
 import { resolveComplexityTier, reviewVerdict, runStage, type StageRunResult } from "./pipeline.js";
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
-import { appendRunLogEntry, runLogStageEntries } from "./runLog.js";
+import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "./runLog.js";
+import { levelOneRouterInput, type RoutingDecision } from "./routerInput.js";
 import { pipelineStages } from "./stages.js";
 import { reviewsRootForRepository, worktreesRootForRepository } from "./worktree.js";
 
