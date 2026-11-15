@@ -1023,28 +1023,44 @@ export function publishOrDeferTicketNote(
 }
 
 export async function resolveComplexityTier(
-  taskDescription: string,
+  routerInput: RouterInput,
   workingDirectory: string,
   specDirectory: string,
   stageResults: StageRunResult[],
   pinnedComplexityTier?: ComplexityTier,
   classifyTask: typeof classifyTaskComplexity = classifyTaskComplexity,
-): Promise<ComplexityTier> {
+): Promise<RoutingDecision> {
   const complexityFilePath = join(specDirectory, "complexity.md");
   // The pin beats a recorded complexity.md, or a stale file in a resumed spec folder
   // would silently defeat it; complexity.md is rewritten so the folder tells the truth.
   if (pinnedComplexityTier !== undefined) {
-    writeSpecFile(specDirectory, "complexity.md", `COMPLEXITY: ${pinnedComplexityTier}\n`);
+    const pinnedDecision: RoutingDecision = {
+      complexityTier: pinnedComplexityTier,
+      source: "pinned",
+      givenContextLevel: null,
+      selfReport: null,
+    };
+    writeSpecFile(specDirectory, "complexity.md", complexityRecordText(pinnedDecision));
     console.log(`route: ${pinnedComplexityTier} (pinned)`);
-    return pinnedComplexityTier;
+    return pinnedDecision;
   }
   if (existsSync(complexityFilePath)) {
     const recordedTier = parseComplexityTier(readFileSync(complexityFilePath, "utf8"));
     console.log(`route: ${recordedTier} (from complexity.md)`);
-    return recordedTier;
+    return { complexityTier: recordedTier, source: "recorded", givenContextLevel: null, selfReport: null };
   }
-  const classification = await classifyTask(taskDescription, workingDirectory);
-  writeSpecFile(specDirectory, "complexity.md", `COMPLEXITY: ${classification.complexityTier}\n`);
+  const classification = await classifyTask(routerInput, workingDirectory);
+  const routedDecision: RoutingDecision = {
+    complexityTier: classification.complexityTier,
+    source: "routed",
+    givenContextLevel: routerInput.givenContextLevel,
+    selfReport: classification.selfReport ?? {
+      judgedContextLevel: null,
+      contextSufficiency: null,
+      contextWhy: null,
+    },
+  };
+  writeSpecFile(specDirectory, "complexity.md", complexityRecordText(routedDecision));
   stageResults.push({
     stageName: "route",
     modelIdentifier: routerModelIdentifier,
