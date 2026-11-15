@@ -286,6 +286,7 @@ export async function runStandaloneReview(
       specDirectoryName: basename(reviewWorkspace),
       taskDescription: `standalone review: ${mergeRequest.url}`,
       complexityTier: complexityTier ?? null,
+      routing: runLogRouting(routingDecision),
       resumedFromNode: null,
       manualStages: ["review"],
       outcome: reviewOutcome,
