@@ -93,6 +93,18 @@ export function runLogStageEntries(
   );
 }
 
+// The one mapping from a routing decision to its log fields, shared by every run-log writer.
+export function runLogRouting(routingDecision: RoutingDecision | undefined): RunLogRouting | null {
+  if (routingDecision === undefined) return null;
+  return {
+    source: routingDecision.source,
+    givenContextLevel: routingDecision.givenContextLevel,
+    judgedContextLevel: routingDecision.selfReport?.judgedContextLevel ?? null,
+    contextSufficiency: routingDecision.selfReport?.contextSufficiency ?? null,
+    contextWhy: routingDecision.selfReport?.contextWhy ?? null,
+  };
+}
+
 export function runLogFilePath(): string {
   return process.env.DEVPIPE_RUN_LOG ?? join(homedir(), ".devpipe", "runs.jsonl");
 }
