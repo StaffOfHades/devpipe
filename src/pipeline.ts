@@ -1070,11 +1070,13 @@ export async function resolveComplexityTier(
     numTurns: 1,
     resultText: classification.complexityTier,
   });
+  const judgedContextLevel = routedDecision.selfReport?.judgedContextLevel;
   console.log(
     `route: ${classification.complexityTier} (router $${classification.costUsd.toFixed(4)}, ` +
-      `${(classification.durationMs / 1000).toFixed(0)}s)`,
+      `${(classification.durationMs / 1000).toFixed(0)}s; context level ${routerInput.givenContextLevel} given, ` +
+      `${judgedContextLevel ?? "unreported"} judged)`,
   );
-  return classification.complexityTier;
+  return routedDecision;
 }
 
 async function runManualStageSequence(
