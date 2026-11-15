@@ -1,0 +1,9 @@
+{
+  "kind": "router",
+  "fixture": "calculator",
+  "ticket": {
+    "title": "Tweak the divide-by-zero error message",
+    "body": "The wording is the visible symptom; the real problem is that every calculator function reports failures differently. divide and power throw plain Error objects with ad-hoc messages, while add, subtract and multiply silently return NaN or Infinity for non-numeric or overflowing input.\n\nWhat we need:\n- One CalculatorError type with a stable error code (DIVIDE_BY_ZERO, NON_INTEGER_EXPONENT, INVALID_OPERAND, OVERFLOW) and the offending operands attached.\n- Every exported function validates its operands and throws CalculatorError instead of returning NaN or Infinity; existing callers that rely on Infinity must be migrated.\n- Messages come from one table keyed by code, so the divide-by-zero wording is fixed there.\n- The test suite gains a case per code for every function, and the existing tests that assert on message text move to asserting on codes.\n\nAcceptance: no function returns NaN or Infinity, and every thrown error is a CalculatorError with a code.",
+  "expectedTier": "standard",
+  "notes": "Router regression (specs/0022): the title alone reads trivial; the body is a cross-cutting change to every function's error contract. Fails if the router rates the title, or answers without a parseable self-report."
+}
