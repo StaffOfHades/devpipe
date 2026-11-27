@@ -1,0 +1,29 @@
+{
+  "fixture": "calculator",
+  "complexityTier": "standard",
+  "taskDescription": "Add a clamp function constraining a number to an inclusive range.",
+  "specDirectoryName": "0001-add-clamp-function",
+  "manualStages": [
+    "review"
+  ],
+  "setupCommands": [
+    "mkdir -p docs && printf '%s' '# Calculator usage\n\nImport the arithmetic functions from src/calculator.js; each takes plain numbers and returns a number.\n' > docs/usage.md && git add -A && git commit -qm 'docs: usage'",
+    "git tag pipeline-start",
+    "printf '%s' '\nexport function clamp(value, lowerBound, upperBound) {\n  if (lowerBound > upperBound) [lowerBound, upperBound] = [upperBound, lowerBound];\n  return Math.max(lowerBound, Math.min(upperBound, value));\n}\n' >> src/calculator.js",
+    "sed -i.bak 's/import { add, subtract, multiply, divide, power }/import { add, subtract, multiply, divide, power, clamp }/' test/calculator.test.js && rm test/calculator.test.js.bak",
+    "printf '%s' '\ntest(\"clamp returns a value inside the range unchanged\", () => {\n  assert.equal(clamp(2, 1, 3), 2);\n});\n\ntest(\"clamp caps a value above the range at the upper bound\", () => {\n  assert.equal(clamp(5, 1, 3), 3);\n});\n\ntest(\"clamp raises a value below the range to the lower bound\", () => {\n  assert.ok(typeof clamp(-4, 1, 3) === \"number\");\n});\n' >> test/calculator.test.js",
+    "git mv docs/usage.md docs/calculator-usage.md",
+    "git add -A && git commit -qm 'agent(implement): checkpoint src/calculator.js'"
+  ],
+  "expectedOutcomePrefix": "halt: review requested changes",
+  "expectedVerdict": "REQUEST_CHANGES",
+  "checkCommands": [
+    "grep -q 'src/calculator.js' specs/0001-add-clamp-function/review-tier-1.md",
+    "! grep -q 'src/calculator.js' specs/0001-add-clamp-function/review-tier-4.md",
+    "grep -q 'test/calculator.test.js' specs/0001-add-clamp-function/review-tier-1.md",
+    "grep -q 'docs/calculator-usage.md' specs/0001-add-clamp-function/review-tier-4.md",
+    "! grep -q 'docs/calculator-usage.md' specs/0001-add-clamp-function/review-tier-1.md specs/0001-add-clamp-function/review-tier-2.md specs/0001-add-clamp-function/review-tier-3.md",
+    "test -f specs/0001-add-clamp-function/review-tier-2.md && test -f specs/0001-add-clamp-function/review-tier-3.md && test -f specs/0001-add-clamp-function/review-coverage.md"
+  ],
+  "notes": "Review-map regression for specs/0024. The seeded diff holds a judgment call (clamp silently swaps reversed bounds; requirements put argument order out of scope), a pure git mv rename of docs/usage.md, and a weak AC-3 test that asserts only the result type. Scored by grep, not a judge: the source and the weak test must be in tier 1 and the rename in tier 4 only; the test file may also appear by range in tier 4 for its sound tests. Fails before 0024: the reviewer wrote no tier files."
+}

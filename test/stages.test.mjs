@@ -61,3 +61,21 @@ test("implement prompts describe a decision log, never a running log", () => {
   assert.match(retryPrompt, /in place/);
   assert.match(retryPrompt, /superseding/);
 });
+
+test("the review asks for every map file, each under the cap, beside review.md", async () => {
+  const { reviewMapInstruction } = await import("../dist/stages.js");
+  const reviewPrompt = stageByName("review").buildPrompt(specDirectory, "task", "0123abcd");
+  assert.ok(reviewPrompt.includes(reviewMapInstruction(specDirectory)));
+  for (const fileName of ["review-tier-1.md", "review-tier-2.md", "review-tier-3.md", "review-tier-4.md", "review-coverage.md"]) {
+    assert.ok(reviewPrompt.includes(`${specDirectory}/${fileName}`), fileName);
+  }
+  assert.match(reviewMapInstruction(specDirectory), /even when it has no entries/);
+  assert.match(reviewMapInstruction(specDirectory), /under 120 lines/);
+});
+
+test("the merge-request stage reads tiers 1 and 2 and is told to name areas, never copy entries", () => {
+  const mergeRequestPrompt = stageByName("merge-request").buildPrompt(specDirectory, "task");
+  assert.match(mergeRequestPrompt, /review-tier-1\.md and review-tier-2\.md if they exist/);
+  assert.match(stageByName("merge-request").systemPrompt, /"Where to look"/);
+  assert.match(stageByName("merge-request").systemPrompt, /never copy the entries/);
+});
