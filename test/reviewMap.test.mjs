@@ -96,6 +96,61 @@ test("tier 1 written as a numbered, starred or indented list still halts at 5 en
   }
 });
 
+test("a tier written without a list is read by its backticked lines: table rows and per-entry headings", () => {
+  const tableDocument = [
+    "# Tier 1 — Must review",
+    "",
+    "| `path:range` | Question |",
+    "| --- | :--- |",
+    "| `src/a.ts:10-20` | does the retry cap hold? |",
+    "| `./src/b.ts` | new public export |",
+  ].join("\n");
+  assert.deepEqual(parseReviewMapEntries(tableDocument), [
+    { path: "src/a.ts", lineRange: "10-20" },
+    { path: "src/b.ts", lineRange: undefined },
+  ]);
+  const headingDocument = "# Tier 1\n\n### `src/a.ts:1-9`\n\nKeep the swap?\n\n### `src/b.ts`\n\nPublic export.\n";
+  assert.deepEqual(
+    parseReviewMapEntries(headingDocument).map((entry) => entry.path),
+    ["src/a.ts", "src/b.ts"],
+  );
+  assert.deepEqual(parseReviewMapEntries("# Tier 1 — Must review\n\nNone.\n"), []);
+  assert.deepEqual(parseReviewMapEntries("# Tier 1\n\nSetext heading\n---\n\nNone.\n"), []);
+});
+
+test("a blockquoted list keeps its nesting, and CRLF line endings change nothing", () => {
+  const blockquotedDocument = "# Tier 1\n\n> - `src/a.ts` one\n>   - `src/nested.ts` nested\n> - `src/b.ts` two\n";
+  assert.deepEqual(
+    parseReviewMapEntries(blockquotedDocument).map((entry) => entry.path),
+    ["src/a.ts", "src/b.ts"],
+  );
+  const windowsDocument = "# Tier 1\r\n\r\n- `src/a.ts:1-2` one\r\n* * *\r\n- `src/b.ts` two\r\n";
+  assert.deepEqual(parseReviewMapEntries(windowsDocument), [
+    { path: "src/a.ts", lineRange: "1-2" },
+    { path: "src/b.ts", lineRange: undefined },
+  ]);
+});
+
+test("tier 1 written as a table, as per-entry headings or as a blockquoted list still halts at 5 entries", () => {
+  const fiveOf = (lineFor) => Array.from({ length: 5 }, (_, index) => lineFor(`\`src/file${index}.ts:1-5\``, index)).join("\n") + "\n";
+  const nonListLayouts = [
+    "| Range | Question |\n| --- | --- |\n" + fiveOf((range, index) => `| ${range} | question ${index}? |`),
+    fiveOf((range, index) => `### ${range}\n\nQuestion ${index}?\n`),
+    fiveOf((range, index) => `> - ${range} question ${index}?`),
+  ];
+  for (const tierOneBody of nonListLayouts) {
+    assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: tierOneBody }))?.haltReason, "tier 1 has 5 entries, cap is 4");
+  }
+  const fourRowTable = "| `path:range` | Question |\n|---|---|\n" + fiveOf((range) => `| ${range} | q? |`).split("\n").slice(0, 4).join("\n") + "\n";
+  assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fourRowTable })), undefined);
+});
+
+test("an empty tier 1 that says so in prose does not halt", () => {
+  for (const emptyTierOneBody of ["None.\n", "No must-review areas in this change.\n", "## Entries\n\nNone.\n", ""]) {
+    assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: emptyTierOneBody })), undefined);
+  }
+});
+
 test("a full, consistent map reports nothing and prints a clean line", () => {
   const specDirectory = specFolderWithMap({ 1: "- `src/a.ts:1-9` judgment call?\n", 4: "- `test/a.test.ts` tests\n" });
   const findings = reviewMapFindings(["src/a.ts", "test/a.test.ts"], specDirectory);
