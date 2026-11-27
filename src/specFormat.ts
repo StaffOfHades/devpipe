@@ -226,19 +226,37 @@ function columnAfterWhitespace(startColumn: number, whitespace: string): number 
   return column;
 }
 
+// A document with no list at all is read line by line: every line carrying a backticked token
+// is an entry, which covers table data rows and one heading per entry. The backtick is the
+// signal because failing closed on any text would halt a clean run whose empty tier 1 says
+// "None." in prose. A table's header row (the line above its delimiter row) is never data.
+function entryLinesOfDocumentWithoutList(documentLines: string[]): string[] {
+  return documentLines.filter((line, lineIndex) => {
+    if (!line.includes("`")) return false;
+    const followingLine = documentLines[lineIndex + 1] ?? "";
+    return !(followingLine.includes("|") && tableDelimiterRowPattern.test(followingLine));
+  });
+}
+
 // An entry is a top-level list item in any style a model writes by habit — `-`, `*`, `+`,
-// `1.`, `1)`, a tab after the bullet, the whole list indented — because the tier 1 cap is a
-// gate and must not fail open on the style the prompt did not ask for. Nesting follows
-// markdown: an item indented to the content column of the entry above it is part of that
-// entry. A blank line does not end the entry, so a nested item after a gap stays nested; any
-// line less indented than the entry's content does, and errs toward counting the next item.
+// `1.`, `1)`, a tab after the bullet, the whole list indented or blockquoted — because the
+// tier 1 cap is a gate and must not fail open on the style the prompt did not ask for. Nesting
+// follows markdown: an item indented to the content column of the entry above it is part of
+// that entry. A blank line does not end the entry, so a nested item after a gap stays nested;
+// any line less indented than the entry's content does, and errs toward counting the next item.
 // A thematic break (`* * *`) is not an item. The placement is
 // the first backticked token on the entry's line, `path` or `path:start-end`.
 export function parseReviewMapEntries(tierDocument: string): ReviewMapEntry[] {
-  const entryLines: string[] = [];
+  const documentLines = tierDocument
+    .split(/\r?\n/)
+    .map((rawLine) =>
+      rawLine
+        .replace(blockquotePrefixPattern, "")
+        .replace(/^[ \t]+/, (leadingWhitespace) => " ".repeat(columnAfterWhitespace(0, leadingWhitespace))),
+    );
+  let entryLines: string[] = [];
   let entryContentColumn: number | undefined;
-  for (const rawLine of tierDocument.split("\n")) {
-    const line = rawLine.replace(/^[ \t]+/, (leadingWhitespace) => " ".repeat(columnAfterWhitespace(0, leadingWhitespace)));
+  for (const line of documentLines) {
     if (line.trim() === "") continue;
     const indentation = line.length - line.trimStart().length;
     const listItemMatch = thematicBreakPattern.test(line) ? null : listItemPattern.exec(line);
