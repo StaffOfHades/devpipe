@@ -1013,15 +1013,6 @@ export async function runPipeline(
         retryContextFileName = "review.md";
         if (escalateImplementModel(`review iteration ${reviewIterationCount}`)) return stageResults;
         currentNode = "implement";
-      } else {
-        pipelineOutcome = haltPipeline(
-          "review.md has no VERDICT line",
-          [],
-          specDirectory,
-          "review",
-          persistentResumeFlags,
-        );
-        return stageResults;
       }
     } else if (currentNode === "merge-request") {
       publishAfterMergeRequest(specDirectory, executionDirectory);
