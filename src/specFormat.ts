@@ -216,20 +216,41 @@ export interface ReviewMapEntry {
   lineRange: string | undefined;
 }
 
-// An entry is a column-0 `- ` bullet; its placement is the first backticked token, `path` or
-// `path:start-end`. Headings, prose and nested bullets are not entries, so an empty tier
-// (its heading only) parses to none.
+const listItemPattern = /^( *)([-*+]|\d{1,9}[.)])([ \t]+)\S/;
+const thematicBreakPattern = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+
+// An entry is a top-level list item in any style a model writes by habit — `-`, `*`, `+`,
+// `1.`, `1)`, a tab after the bullet, the whole list indented — because the tier 1 cap is a
+// gate and must not fail open on the style the prompt did not ask for. Nesting follows
+// markdown: an item indented to the content column of the entry above it is part of that
+// entry. Prose, headings or a blank line between items do not end the entry, so a nested
+// item after a gap stays nested; prose less indented than the entry's content does, and the
+// next item is an entry again. A thematic break (`* * *`) is not an item. The placement is
+// the first backticked token on the entry's line, `path` or `path:start-end`.
 export function parseReviewMapEntries(tierDocument: string): ReviewMapEntry[] {
-  return tierDocument
-    .split("\n")
-    .filter((line) => line.startsWith("- "))
-    .map((bulletLine) => {
-      const backtickedToken = /`([^`]+)`/.exec(bulletLine)?.[1]?.trim();
-      if (backtickedToken === undefined) return { path: undefined, lineRange: undefined };
-      const rangeMatch = /^(.+?):(\d+(?:-\d+)?)$/.exec(backtickedToken);
-      const rawPath = rangeMatch ? rangeMatch[1] : backtickedToken;
-      return { path: rawPath.replace(/^\.\//, ""), lineRange: rangeMatch?.[2] };
-    });
+  const entryLines: string[] = [];
+  let entryContentColumn: number | undefined;
+  for (const rawLine of tierDocument.split("\n")) {
+    const line = rawLine.replace(/^[ \t]+/, (leadingWhitespace) => leadingWhitespace.replace(/\t/g, "    "));
+    if (line.trim() === "") continue;
+    const indentation = line.length - line.trimStart().length;
+    const listItemMatch = thematicBreakPattern.test(line) ? null : listItemPattern.exec(line);
+    if (listItemMatch === null) {
+      if (entryContentColumn !== undefined && indentation < entryContentColumn) entryContentColumn = undefined;
+      continue;
+    }
+    if (entryContentColumn !== undefined && indentation >= entryContentColumn) continue;
+    const [, bulletIndentation, bulletMarker, bulletGap] = listItemMatch;
+    entryContentColumn = bulletIndentation.length + bulletMarker.length + bulletGap.replace(/\t/g, "    ").length;
+    entryLines.push(line);
+  }
+  return entryLines.map((entryLine) => {
+    const backtickedToken = /`([^`]+)`/.exec(entryLine)?.[1]?.trim();
+    if (backtickedToken === undefined) return { path: undefined, lineRange: undefined };
+    const rangeMatch = /^(.+?):(\d+(?:-\d+)?)$/.exec(backtickedToken);
+    const rawPath = rangeMatch ? rangeMatch[1] : backtickedToken;
+    return { path: rawPath.replace(/^\.\//, ""), lineRange: rangeMatch?.[2] };
+  });
 }
 
 export interface ReviewMapFindings {
