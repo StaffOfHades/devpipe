@@ -219,6 +219,13 @@ export interface ReviewMapEntry {
 const listItemPattern = /^( *)([-*+]|\d{1,9}[.)])([ \t]+)\S/;
 const thematicBreakPattern = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 
+// Markdown tabs advance to the next multiple of four columns, not by four.
+function columnAfterWhitespace(startColumn: number, whitespace: string): number {
+  let column = startColumn;
+  for (const whitespaceCharacter of whitespace) column = whitespaceCharacter === "\t" ? column + 4 - (column % 4) : column + 1;
+  return column;
+}
+
 // An entry is a top-level list item in any style a model writes by habit — `-`, `*`, `+`,
 // `1.`, `1)`, a tab after the bullet, the whole list indented — because the tier 1 cap is a
 // gate and must not fail open on the style the prompt did not ask for. Nesting follows
