@@ -231,7 +231,7 @@ export function parseReviewMapEntries(tierDocument: string): ReviewMapEntry[] {
   const entryLines: string[] = [];
   let entryContentColumn: number | undefined;
   for (const rawLine of tierDocument.split("\n")) {
-    const line = rawLine.replace(/^[ \t]+/, (leadingWhitespace) => leadingWhitespace.replace(/\t/g, "    "));
+    const line = rawLine.replace(/^[ \t]+/, (leadingWhitespace) => " ".repeat(columnAfterWhitespace(0, leadingWhitespace)));
     if (line.trim() === "") continue;
     const indentation = line.length - line.trimStart().length;
     const listItemMatch = thematicBreakPattern.test(line) ? null : listItemPattern.exec(line);
@@ -241,7 +241,7 @@ export function parseReviewMapEntries(tierDocument: string): ReviewMapEntry[] {
     }
     if (entryContentColumn !== undefined && indentation >= entryContentColumn) continue;
     const [, bulletIndentation, bulletMarker, bulletGap] = listItemMatch;
-    entryContentColumn = bulletIndentation.length + bulletMarker.length + bulletGap.replace(/\t/g, "    ").length;
+    entryContentColumn = columnAfterWhitespace(bulletIndentation.length + bulletMarker.length, bulletGap);
     entryLines.push(line);
   }
   return entryLines.map((entryLine) => {
