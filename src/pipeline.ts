@@ -607,21 +607,31 @@ export function reviewMapHaltDecision(
   return { haltReason, detailLines, resumeNode: "implement", retryContextFileName: "review.md" };
 }
 
-function haltOnReviewMapCondition(
-  specDirectory: string,
-  verdict: "APPROVE" | "REQUEST_CHANGES",
-  persistentResumeFlags: string,
-): string | undefined {
+export type ReviewGateResult =
+  | { haltOutcome: string; verdict?: undefined }
+  | { haltOutcome?: undefined; verdict: "APPROVE" | "REQUEST_CHANGES" };
+
+// The one gate every review end passes, in the loop and on --stages runs, before its verdict's
+// edge. Order matters: a missing verdict halts first, since a map is not judged without a
+// review; the AC8 map halts come next, so they pre-empt the REQUEST_CHANGES → implement edge
+// and the loop's iteration cap, which callers consult only once a verdict is returned.
+export function reviewGateBeforeVerdictEdge(specDirectory: string, persistentResumeFlags: string): ReviewGateResult {
+  const verdict = reviewVerdict(readSpecArtifact(specDirectory, "review.md"));
+  if (verdict === "MISSING") {
+    return { haltOutcome: haltPipeline("review.md has no VERDICT line", [], specDirectory, "review", persistentResumeFlags) };
+  }
   const haltDecision = reviewMapHaltDecision(specDirectory, verdict);
-  if (!haltDecision) return undefined;
+  if (!haltDecision) return { verdict };
   const retryContextFlag = haltDecision.retryContextFileName ? ` --retry-context ${haltDecision.retryContextFileName}` : "";
-  return haltPipeline(
-    haltDecision.haltReason,
-    haltDecision.detailLines,
-    specDirectory,
-    haltDecision.resumeNode,
-    `${persistentResumeFlags}${retryContextFlag}`,
-  );
+  return {
+    haltOutcome: haltPipeline(
+      haltDecision.haltReason,
+      haltDecision.detailLines,
+      specDirectory,
+      haltDecision.resumeNode,
+      `${persistentResumeFlags}${retryContextFlag}`,
+    ),
+  };
 }
 
 function haltPipeline(
