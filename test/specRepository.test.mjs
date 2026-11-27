@@ -183,13 +183,41 @@ test("non-owning stages checkpoint only the file they wrote; each review round s
   assert.equal(commitAllRepositoryChanges(repositoryDirectory, "agent(implement): checkpoint changes made via Bash"), true);
   assert.deepEqual(uncommittedRepositoryEntries(repositoryDirectory), []);
 
-  assert.equal(retirePreviousReview(specDirectory), undefined);
+  assert.deepEqual(retirePreviousReview(specDirectory), []);
   writeFileSync(join(specDirectory, "review.md"), "VERDICT: REQUEST_CHANGES\n");
-  assert.equal(retirePreviousReview(specDirectory), "review-round-1.md");
+  assert.deepEqual(retirePreviousReview(specDirectory), ["review-round-1.md"]);
   assert.equal(existsSync(join(specDirectory, "review.md")), false);
   writeFileSync(join(specDirectory, "review.md"), "VERDICT: APPROVE\n");
-  assert.equal(retirePreviousReview(specDirectory), "review-round-2.md");
+  assert.deepEqual(retirePreviousReview(specDirectory), ["review-round-2.md"]);
   assert.equal(readFileSync(join(specDirectory, "review-round-1.md"), "utf8"), "VERDICT: REQUEST_CHANGES\n");
+});
+
+test("the review map retires with review.md under the same round number, even when review.md is absent", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, existsSync, readdirSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { ensureSpecRepository, retirePreviousReview } = await import("../dist/specRepository.js");
+  const repositoryDirectory = mkdtempSync(join(tmpdir(), "devpipe-map-retire-test-"));
+  execFileSync("git", ["init", "--quiet"], { cwd: repositoryDirectory });
+  const specDirectory = join(repositoryDirectory, "specs", "0001-x");
+  ensureSpecRepository(repositoryDirectory, specDirectory);
+  writeFileSync(join(specDirectory, "review.md"), "VERDICT: APPROVE\n");
+  writeFileSync(join(specDirectory, "review-tier-1.md"), "# Tier 1\n");
+  writeFileSync(join(specDirectory, "review-coverage.md"), "# Coverage\n");
+  assert.deepEqual(retirePreviousReview(specDirectory), [
+    "review-round-1.md",
+    "review-tier-1-round-1.md",
+    "review-coverage-round-1.md",
+  ]);
+  writeFileSync(join(specDirectory, "review-tier-2.md"), "# Tier 2\n");
+  assert.deepEqual(retirePreviousReview(specDirectory), ["review-tier-2-round-2.md"]);
+  writeFileSync(join(specDirectory, "review.md"), "VERDICT: APPROVE\n");
+  assert.deepEqual(retirePreviousReview(specDirectory), ["review-round-3.md"]);
+  assert.equal(existsSync(join(specDirectory, "review-tier-1.md")), false);
+  const retiredRounds = readdirSync(specDirectory).filter((fileName) => /^review-round-\d+\.md$/.test(fileName));
+  assert.deepEqual(retiredRounds.sort(), ["review-round-1.md", "review-round-3.md"]);
+  assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: specDirectory }).toString(), "");
 });
 
 test("what a non-owning stage left in the worktree is set aside in the spec folder and the tree restored", async () => {

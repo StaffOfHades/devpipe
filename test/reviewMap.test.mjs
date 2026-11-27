@@ -1,0 +1,244 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  lintSpecFolder,
+  parseReviewMapEntries,
+  reviewMapFileNames,
+  reviewMapFindings,
+  reviewMapHaltCondition,
+} from "../dist/specFormat.js";
+import { reviewMapChangedPaths, reviewMapHaltDecision, reviewMapReport } from "../dist/pipeline.js";
+import { formatReviewMapReport } from "../dist/terminal.js";
+import {
+  assembleReviewPostBody,
+  noteReviewMapConditionInReview,
+  reviewPostBodyCapUtf16CodeUnits,
+  reviewPostBodyOverCapMessage,
+} from "../dist/review.js";
+
+const withoutAnsi = (text) => text.replace(/\x1b\[[0-9;]*m/g, "");
+const temporaryDirectory = () => mkdtempSync(join(tmpdir(), "devpipe-review-map-test-"));
+
+function specFolderWithMap(tierBodies, { coverage = "# Coverage map\n\nAll criteria covered.\n", omit = [] } = {}) {
+  const specDirectory = temporaryDirectory();
+  const bodies = { ...tierBodies };
+  for (let tierNumber = 1; tierNumber <= 4; tierNumber += 1) {
+    const fileName = `review-tier-${tierNumber}.md`;
+    if (omit.includes(fileName)) continue;
+    writeFileSync(join(specDirectory, fileName), `# Tier ${tierNumber}\n\n${bodies[tierNumber] ?? ""}`);
+  }
+  if (!omit.includes("review-coverage.md")) writeFileSync(join(specDirectory, "review-coverage.md"), coverage);
+  return specDirectory;
+}
+
+const noFindings = { missingMapFiles: [], unplacedPaths: [], pathsInSeveralTiersWithoutRanges: [] };
+
+test("entries are column-0 bullets placed by their first backticked path or path:range", () => {
+  const tierDocument = [
+    "# Tier 1 — Must review",
+    "",
+    "Prose about the tier, not an entry.",
+    "- `src/a.ts:10-20` does the retry cap still hold?",
+    "- `./src/b.ts` new public export",
+    "  - `src/nested.ts` nested bullet, not an entry",
+    "- a finding written without a path",
+    "- `src/c.ts:7` single line",
+  ].join("\n");
+  assert.deepEqual(parseReviewMapEntries(tierDocument), [
+    { path: "src/a.ts", lineRange: "10-20" },
+    { path: "src/b.ts", lineRange: undefined },
+    { path: undefined, lineRange: undefined },
+    { path: "src/c.ts", lineRange: "7" },
+  ]);
+  assert.deepEqual(parseReviewMapEntries("# Tier 2 — Verify the assumption\n"), []);
+});
+
+test("a full, consistent map reports nothing and prints a clean line", () => {
+  const specDirectory = specFolderWithMap({ 1: "- `src/a.ts:1-9` judgment call?\n", 4: "- `test/a.test.ts` tests\n" });
+  const findings = reviewMapFindings(["src/a.ts", "test/a.test.ts"], specDirectory);
+  assert.deepEqual(findings, noFindings);
+  assert.equal(withoutAnsi(formatReviewMapReport(findings)), "review map: complete");
+});
+
+test("a changed file in no tier is named", () => {
+  const specDirectory = specFolderWithMap({ 3: "- `src/a.ts` traced the loop\n" });
+  const findings = reviewMapFindings(["src/a.ts", "src/ab.ts"], specDirectory);
+  assert.deepEqual(findings.unplacedPaths, ["src/ab.ts"]);
+  assert.equal(withoutAnsi(formatReviewMapReport(findings)), "review map: in no tier — src/ab.ts");
+});
+
+test("a path that only contains a changed path as a substring does not place it", () => {
+  const specDirectory = specFolderWithMap({ 4: "- `src/ab.ts` rename\n" });
+  assert.deepEqual(reviewMapFindings(["src/b.ts"], specDirectory).unplacedPaths, ["src/b.ts"]);
+});
+
+test("a file split by range across tiers is placed and not reported as duplicated", () => {
+  const specDirectory = specFolderWithMap({
+    1: "- `src/a.ts:40-52` irreversible delete?\n",
+    3: "- `src/a.ts:1-39` traced the parser\n",
+  });
+  assert.deepEqual(reviewMapFindings(["src/a.ts"], specDirectory), noFindings);
+});
+
+test("a file in more than one tier without line ranges is named", () => {
+  const specDirectory = specFolderWithMap({ 1: "- `src/a.ts` contract change?\n", 4: "- `src/a.ts:3-4` formatting\n" });
+  const findings = reviewMapFindings(["src/a.ts"], specDirectory);
+  assert.deepEqual(findings.pathsInSeveralTiersWithoutRanges, ["src/a.ts"]);
+  assert.match(withoutAnsi(formatReviewMapReport(findings)), /in more than one tier without line ranges — src\/a\.ts/);
+});
+
+test("an empty tier file is present, not missing; a missing map file is named", () => {
+  const specDirectory = specFolderWithMap({ 4: "- `src/a.ts` rename\n" }, { omit: ["review-coverage.md"] });
+  const findings = reviewMapFindings(["src/a.ts"], specDirectory);
+  assert.deepEqual(findings.missingMapFiles, ["review-coverage.md"]);
+  assert.deepEqual(findings.unplacedPaths, []);
+  assert.equal(withoutAnsi(formatReviewMapReport(findings)), "review map: missing review-coverage.md");
+});
+
+test("the changed-file list names a rename by its new path and a deletion by its old path, and skips the spec folder", () => {
+  const repositoryDirectory = temporaryDirectory();
+  const gitHere = (...gitArguments) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...gitArguments], { cwd: repositoryDirectory, stdio: "pipe" })
+      .toString()
+      .trim();
+  gitHere("init", "--quiet");
+  mkdirSync(join(repositoryDirectory, "src"));
+  mkdirSync(join(repositoryDirectory, "specs", "0001-x"), { recursive: true });
+  writeFileSync(join(repositoryDirectory, "src", "old name.js"), "export const value = 1;\n".repeat(20));
+  writeFileSync(join(repositoryDirectory, "src", "gone.js"), "export const gone = true;\n");
+  writeFileSync(join(repositoryDirectory, "specs", "0001-x", "requirements.md"), "# R\n");
+  gitHere("add", "-A");
+  gitHere("commit", "--quiet", "-m", "base");
+  const baseSha = gitHere("rev-parse", "HEAD");
+  gitHere("mv", "src/old name.js", "src/new name.js");
+  gitHere("rm", "--quiet", "src/gone.js");
+  writeFileSync(join(repositoryDirectory, "specs", "0001-x", "requirements.md"), "# R changed\n");
+  gitHere("commit", "--quiet", "-am", "change");
+  assert.deepEqual(
+    reviewMapChangedPaths(repositoryDirectory, baseSha, join(repositoryDirectory, "specs", "0001-x")).sort(),
+    ["src/gone.js", "src/new name.js"],
+  );
+
+  const specDirectory = specFolderWithMap({ 1: "- `src/gone.js` irreversible: is nothing importing it?\n", 4: "- `src/new name.js` rename\n" });
+  assert.equal(withoutAnsi(reviewMapReport(specDirectory, () => reviewMapChangedPaths(repositoryDirectory, baseSha))), "review map: in no tier — specs/0001-x/requirements.md");
+});
+
+test("the map check never raises: a failure prints as a line", () => {
+  const report = reviewMapReport(temporaryDirectory(), () => {
+    throw new Error("bad revision");
+  });
+  assert.equal(withoutAnsi(report), "review map: check failed — bad revision");
+});
+
+const tierOneEntries = (entryCount) =>
+  Array.from({ length: entryCount }, (_, index) => `- \`src/file${index}.ts:1-5\` question ${index}?`).join("\n") + "\n";
+
+test("tier 1 with 4 entries, or other map files missing, does not halt", () => {
+  assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: tierOneEntries(4) })), undefined);
+  assert.equal(
+    reviewMapHaltCondition(specFolderWithMap({ 1: tierOneEntries(1) }, { omit: ["review-tier-3.md", "review-coverage.md"] })),
+    undefined,
+  );
+});
+
+test("tier 1 with 5 or more entries halts, naming the count and suggesting a split; resume follows the verdict", () => {
+  const specDirectory = specFolderWithMap({ 1: tierOneEntries(6) });
+  const haltCondition = reviewMapHaltCondition(specDirectory);
+  assert.equal(haltCondition.haltReason, "tier 1 has 6 entries, cap is 4");
+  assert.match(haltCondition.detailLines.join(" "), /split/);
+  assert.equal(haltCondition.reviewMustRerun, false);
+  assert.deepEqual(reviewMapHaltDecision(specDirectory, "APPROVE"), {
+    haltReason: "tier 1 has 6 entries, cap is 4",
+    detailLines: haltCondition.detailLines,
+    resumeNode: "merge-request",
+  });
+  const requestChangesDecision = reviewMapHaltDecision(specDirectory, "REQUEST_CHANGES");
+  assert.equal(requestChangesDecision.resumeNode, "implement");
+  assert.equal(requestChangesDecision.retryContextFileName, "review.md");
+});
+
+test("a missing tier 1 file halts and resumes at review", () => {
+  const specDirectory = specFolderWithMap({}, { omit: ["review-tier-1.md"] });
+  assert.equal(reviewMapHaltCondition(specDirectory).haltReason, "review-tier-1.md is missing");
+  const haltDecision = reviewMapHaltDecision(specDirectory, "APPROVE");
+  assert.equal(haltDecision.resumeNode, "review");
+  assert.equal(haltDecision.retryContextFileName, undefined);
+});
+
+test("a map file over 120 lines halts; exactly 120 does not", () => {
+  const linesOfEntries = (lineCount) => Array.from({ length: lineCount }, (_, index) => `- \`src/f${index}.ts\` rename`).join("\n") + "\n";
+  const atCap = specFolderWithMap({}, { coverage: linesOfEntries(120) });
+  assert.equal(reviewMapHaltCondition(atCap), undefined);
+  const overCap = specFolderWithMap({ 4: linesOfEntries(125) });
+  assert.equal(reviewMapHaltCondition(overCap).haltReason, "review-tier-4.md has 127 lines, cap is 120");
+  const both = specFolderWithMap({ 1: tierOneEntries(5), 3: linesOfEntries(130) });
+  assert.equal(reviewMapHaltCondition(both).haltReason, "tier 1 has 5 entries, cap is 4; review-tier-3.md has 132 lines, cap is 120");
+  assert.equal(reviewMapHaltCondition(both).detailLines.length, 2);
+});
+
+test("map files are cap-linted with the spec folder; an archive without them reports nothing new", () => {
+  const specDirectory = specFolderWithMap({ 3: Array.from({ length: 130 }, () => "- `a.ts` traced").join("\n") + "\n" });
+  writeFileSync(join(specDirectory, "requirements.md"), "# R\n");
+  assert.deepEqual(lintSpecFolder(specDirectory), [{ fileName: "review-tier-3.md", finding: "132 lines, cap is 120" }]);
+  const archivedSpecDirectory = temporaryDirectory();
+  writeFileSync(join(archivedSpecDirectory, "requirements.md"), "# R\n");
+  writeFileSync(join(archivedSpecDirectory, "review.md"), "VERDICT: APPROVE\n");
+  assert.deepEqual(lintSpecFolder(archivedSpecDirectory), []);
+});
+
+test("standalone opens review.md with a devpipe note on an AC8 condition, and leaves it alone otherwise", () => {
+  const cleanWorkspace = specFolderWithMap({ 1: tierOneEntries(2) });
+  writeFileSync(join(cleanWorkspace, "review.md"), "VERDICT: APPROVE\n");
+  noteReviewMapConditionInReview(cleanWorkspace);
+  assert.equal(readFileSync(join(cleanWorkspace, "review.md"), "utf8"), "VERDICT: APPROVE\n");
+
+  const crowdedWorkspace = specFolderWithMap({ 1: tierOneEntries(5) });
+  writeFileSync(join(crowdedWorkspace, "review.md"), "VERDICT: APPROVE\n");
+  noteReviewMapConditionInReview(crowdedWorkspace);
+  const notedReview = readFileSync(join(crowdedWorkspace, "review.md"), "utf8");
+  assert.match(notedReview, /^devpipe note: tier 1 has 5 entries, cap is 4 — .*split/);
+  assert.match(notedReview, /\nVERDICT: APPROVE\n$/);
+});
+
+test("the post body is review.md then each present map file under its tier heading", () => {
+  const reviewWorkspace = specFolderWithMap({ 1: "- `src/a.ts:1-3` question?\n" }, { omit: ["review-tier-3.md"] });
+  writeFileSync(join(reviewWorkspace, "review.md"), "# Review\n\nVERDICT: APPROVE\n");
+  const postBody = assembleReviewPostBody(reviewWorkspace);
+  assert.equal(
+    postBody,
+    "# Review\n\nVERDICT: APPROVE\n\n" +
+      "## Tier 1 — Must review\n\n- `src/a.ts:1-3` question?\n\n" +
+      "## Tier 2 — Verify the assumption\n\n(no entries)\n\n" +
+      "## Tier 4 — Safe to skip\n\n(no entries)\n\n" +
+      "## Coverage map\n\nAll criteria covered.\n",
+  );
+});
+
+test("a review made before the map existed posts as review.md alone", () => {
+  const reviewWorkspace = temporaryDirectory();
+  writeFileSync(join(reviewWorkspace, "review.md"), "VERDICT: APPROVE\n");
+  assert.equal(assembleReviewPostBody(reviewWorkspace), "VERDICT: APPROVE\n");
+});
+
+test("a post body over the cap is refused with its size, unit and cap; at the cap it passes", () => {
+  assert.equal(reviewPostBodyCapUtf16CodeUnits, 65536);
+  assert.equal(reviewPostBodyOverCapMessage("x".repeat(65536), "/w/post-body.md"), undefined);
+  const overCapMessage = reviewPostBodyOverCapMessage("é".repeat(65537), "/w/post-body.md");
+  assert.match(overCapMessage, /65537 UTF-16 code units, cap is 65536/);
+  assert.match(overCapMessage, /\/w\/post-body\.md/);
+  assert.match(reviewPostBodyOverCapMessage("😀".repeat(32769), "/p"), /65538 UTF-16 code units/);
+});
+
+test("the review map file list is the four tiers and the coverage map", () => {
+  assert.deepEqual(reviewMapFileNames, [
+    "review-tier-1.md",
+    "review-tier-2.md",
+    "review-tier-3.md",
+    "review-tier-4.md",
+    "review-coverage.md",
+  ]);
+});

@@ -1,15 +1,23 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { detectForge, fetchForgeIssue, forgeIssueMarkdown, type ForgeName } from "./forge.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
 import { formatStageBanner, formatStageDone } from "./terminal.js";
-import { resolveComplexityTier, reviewVerdict, runStage, type StageRunResult } from "./pipeline.js";
+import {
+  resolveComplexityTier,
+  reviewMapChangedPaths,
+  reviewMapReport,
+  reviewVerdict,
+  runStage,
+  type StageRunResult,
+} from "./pipeline.js";
+import { reviewMapFileNames, reviewMapFiles, reviewMapHaltCondition } from "./specFormat.js";
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
 import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "./runLog.js";
 import { levelOneRouterInput, type RoutingDecision } from "./routerInput.js";
-import { pipelineStages } from "./stages.js";
+import { pipelineStages, reviewMapInstruction } from "./stages.js";
 import { reviewsRootForRepository, worktreesRootForRepository } from "./worktree.js";
 
 interface ForgeMergeRequest {
@@ -202,8 +210,18 @@ function buildStandaloneReviewPrompt(
     `tickets, and this repository's conventions and docs. Never assume unstated intent — ` +
     `surface anything you cannot verify as a question in your findings. Write ` +
     `${reviewWorkspace}/review.md with findings (file:line references) and a verdict line: ` +
-    `VERDICT: APPROVE or VERDICT: REQUEST_CHANGES.`
+    `VERDICT: APPROVE or VERDICT: REQUEST_CHANGES. ${reviewMapInstruction(reviewWorkspace)}`
   );
+}
+
+// Standalone has no halt: the human reads review.md next anyway, so an AC8 condition opens it.
+export function noteReviewMapConditionInReview(reviewWorkspace: string): void {
+  const reviewFilePath = join(reviewWorkspace, "review.md");
+  const haltCondition = reviewMapHaltCondition(reviewWorkspace);
+  if (!haltCondition || !existsSync(reviewFilePath)) return;
+  const noteLine = `devpipe note: ${haltCondition.haltReason} — ${haltCondition.detailLines.join(" ")}`;
+  writeFileSync(reviewFilePath, `${noteLine}\n\n${readFileSync(reviewFilePath, "utf8")}`);
+  console.log(`review: ${noteLine}`);
 }
 
 function reviewWorkspaceDirectory(repositoryDirectory: string, mergeRequestNumber: string): string {
@@ -232,6 +250,8 @@ export async function runStandaloneReview(
   writeFileSync(join(reviewWorkspace, "mr.md"), mergeRequestMarkdown(mergeRequest, diffStat));
   const issueMarkdown = linkedIssueMarkdown(repositoryDirectory, mergeRequest.body);
   if (issueMarkdown) writeFileSync(join(reviewWorkspace, "issue.md"), issueMarkdown);
+  // Standalone keeps no rounds, so an earlier run's map would otherwise describe this diff.
+  for (const mapFileName of reviewMapFileNames) rmSync(join(reviewWorkspace, mapFileName), { force: true });
 
   const runStartedAt = new Date();
   const stageResults: StageRunResult[] = [];
@@ -265,12 +285,14 @@ export async function runStandaloneReview(
     stageResults.push(stageResult);
     console.log(formatStageDone("review", stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
 
+    console.log(reviewMapReport(reviewWorkspace, () => reviewMapChangedPaths(worktreePath, `${baseReference}...HEAD`)));
     const verdict = reviewVerdict(readFileSync(join(reviewWorkspace, "review.md"), "utf8"));
+    noteReviewMapConditionInReview(reviewWorkspace);
     reviewOutcome = `review: ${verdict}`;
     console.log(`\nVERDICT: ${verdict}`);
     console.log(`Review written to ${join(reviewWorkspace, "review.md")}`);
     console.log(
-      `Read (and edit) it, then publish with:\n` +
+      `Read (and edit) it and the review-tier-*.md / review-coverage.md map beside it — --post publishes them together:\n` +
         `  devpipe review ${mergeRequest.mergeRequestNumber} --post` +
         `${verdict !== "MISSING" ? " [--formal]" : ""}`,
     );
@@ -298,41 +320,98 @@ export async function runStandaloneReview(
   }
 }
 
+// GitHub documents no figure; its 422 text says 65,536 characters and probes measured 262,144
+// UTF-8 bytes accepted. Counting UTF-16 code units (string.length) honors the character
+// reading, and at 3 bytes per unit stays under the byte limit too (specs/0024 research).
+export const reviewPostBodyCapUtf16CodeUnits = 65_536;
+
+// review.md, then each map file present under its tier heading. A review made before the map
+// existed posts as it always did. The file's own leading heading gives way to the tier heading.
+export function assembleReviewPostBody(reviewWorkspace: string): string {
+  const bodySections = [readFileSync(join(reviewWorkspace, "review.md"), "utf8").trimEnd()];
+  for (const { fileName, title } of reviewMapFiles) {
+    const mapFilePath = join(reviewWorkspace, fileName);
+    if (!existsSync(mapFilePath)) continue;
+    const mapFileBody = readFileSync(mapFilePath, "utf8").replace(/^# .*\n*/, "").trimEnd();
+    bodySections.push(`## ${title}\n\n${mapFileBody || "(no entries)"}`);
+  }
+  return `${bodySections.join("\n\n")}\n`;
+}
+
+function reviewPostBodySizeText(postBody: string): string {
+  return `${postBody.length} UTF-16 code units, cap is ${reviewPostBodyCapUtf16CodeUnits}`;
+}
+
+// Refused, never truncated: a dropped tier would mislead the human on where reading time goes,
+// and the "read (and edit) it, then --post" step already puts the human in the loop.
+export function reviewPostBodyOverCapMessage(postBody: string, postBodyPath: string): string | undefined {
+  if (postBody.length <= reviewPostBodyCapUtf16CodeUnits) return undefined;
+  return `review post body is ${reviewPostBodySizeText(postBody)} — trim review.md or the map files, then --post again (assembled at ${postBodyPath})`;
+}
+
 export function postStandaloneReview(
   repositoryDirectory: string,
   mergeRequestReference: string,
   formalReviewAction: boolean,
 ): void {
   const mergeRequestNumber = parseMergeRequestNumber(mergeRequestReference);
-  const reviewFilePath = join(reviewWorkspaceDirectory(repositoryDirectory, mergeRequestNumber), "review.md");
+  const reviewWorkspace = reviewWorkspaceDirectory(repositoryDirectory, mergeRequestNumber);
+  const reviewFilePath = join(reviewWorkspace, "review.md");
   if (!existsSync(reviewFilePath)) {
     throw new Error(
       `no review found at ${reviewFilePath} — run devpipe review ${mergeRequestNumber} first, ` +
         `read the result, then --post`,
     );
   }
-  const reviewDocument = readFileSync(reviewFilePath, "utf8");
-  const verdict = reviewVerdict(reviewDocument);
+  const verdict = reviewVerdict(readFileSync(reviewFilePath, "utf8"));
   if (formalReviewAction && verdict === "MISSING") {
     throw new Error("--formal requires a VERDICT: line in review.md; none found");
   }
   const forgeName = requireForge(repositoryDirectory);
+  const postBody = assembleReviewPostBody(reviewWorkspace);
+  const postBodyPath = join(reviewWorkspace, "post-body.md");
+  writeFileSync(postBodyPath, postBody);
+  const overCapMessage = reviewPostBodyOverCapMessage(postBody, postBodyPath);
+  if (overCapMessage) throw new Error(overCapMessage);
 
+  try {
+    postReviewBody(repositoryDirectory, forgeName, mergeRequestNumber, postBody, postBodyPath, formalReviewAction, verdict);
+  } catch (postError) {
+    // GitHub's 422 misstates the limit in both directions, so the size is named alongside it.
+    const postErrorText = postError instanceof Error ? postError.message : String(postError);
+    throw new Error(`review post failed (body is ${reviewPostBodySizeText(postBody)}): ${postErrorText}`);
+  }
+
+  console.log(
+    `review: posted to ${forgeName} MR #${mergeRequestNumber}` +
+      `${formalReviewAction ? ` as formal ${verdict}` : " as comment"}`,
+  );
+}
+
+function postReviewBody(
+  repositoryDirectory: string,
+  forgeName: ForgeName,
+  mergeRequestNumber: string,
+  postBody: string,
+  postBodyPath: string,
+  formalReviewAction: boolean,
+  verdict: ReturnType<typeof reviewVerdict>,
+): void {
   if (forgeName === "github") {
     if (formalReviewAction) {
       const reviewActionFlag = verdict === "APPROVE" ? "--approve" : "--request-changes";
-      execFileSync("gh", ["pr", "review", mergeRequestNumber, reviewActionFlag, "--body-file", reviewFilePath], {
+      execFileSync("gh", ["pr", "review", mergeRequestNumber, reviewActionFlag, "--body-file", postBodyPath], {
         cwd: repositoryDirectory,
         stdio: "pipe",
       });
     } else {
-      execFileSync("gh", ["pr", "comment", mergeRequestNumber, "--body-file", reviewFilePath], {
+      execFileSync("gh", ["pr", "comment", mergeRequestNumber, "--body-file", postBodyPath], {
         cwd: repositoryDirectory,
         stdio: "pipe",
       });
     }
   } else if (forgeName === "gitlab") {
-    execFileSync("glab", ["mr", "note", mergeRequestNumber, "--message", reviewDocument], {
+    execFileSync("glab", ["mr", "note", mergeRequestNumber, "--message", postBody], {
       cwd: repositoryDirectory,
       stdio: "pipe",
     });
@@ -353,7 +432,7 @@ export function postStandaloneReview(
         "-H",
         "Content-Type: application/json",
         "-d",
-        JSON.stringify({ content: { raw: reviewDocument } }),
+        JSON.stringify({ content: { raw: postBody } }),
         `https://api.bitbucket.org/2.0/repositories/${repositoryPath}/pullrequests/${mergeRequestNumber}/comments`,
       ],
       { stdio: "pipe" },
@@ -373,9 +452,4 @@ export function postStandaloneReview(
       );
     }
   }
-
-  console.log(
-    `review: posted to ${forgeName} MR #${mergeRequestNumber}` +
-      `${formalReviewAction ? ` as formal ${verdict}` : " as comment"}`,
-  );
 }
