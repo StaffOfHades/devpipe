@@ -11,7 +11,12 @@ import {
   reviewMapFindings,
   reviewMapHaltCondition,
 } from "../dist/specFormat.js";
-import { reviewMapChangedPaths, reviewMapHaltDecision, reviewMapReport } from "../dist/pipeline.js";
+import {
+  reviewGateBeforeVerdictEdge,
+  reviewMapChangedPaths,
+  reviewMapHaltDecision,
+  reviewMapReport,
+} from "../dist/pipeline.js";
 import { formatReviewMapReport } from "../dist/terminal.js";
 import {
   assembleReviewPostBody,
