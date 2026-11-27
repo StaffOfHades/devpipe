@@ -240,14 +240,73 @@ function entryLinesOfDocumentWithoutList(documentLines: string[]): string[] {
   });
 }
 
-// An entry is a top-level list item in any style a model writes by habit — `-`, `*`, `+`,
-// `1.`, `1)`, a tab after the bullet, the whole list indented or blockquoted — because the
-// tier 1 cap is a gate and must not fail open on the style the prompt did not ask for. Nesting
-// follows markdown: an item indented to the content column of the entry above it is part of
-// that entry. A blank line does not end the entry, so a nested item after a gap stays nested;
-// any line less indented than the entry's content does, and errs toward counting the next item.
-// A thematic break (`* * *`) is not an item. The placement is
-// the first backticked token on the entry's line, `path` or `path:start-end`.
+interface ReviewMapListItem {
+  text: string;
+  contentColumn: number;
+  nestedItems: ReviewMapListItem[];
+}
+
+// List items in any style a model writes by habit — `-`, `*`, `+`, `1.`, `1)`, a tab after the
+// bullet, the whole list indented — because the tier 1 cap is a gate and must not fail open on
+// the style the prompt did not ask for. Nesting follows markdown: an item indented to the
+// content column of an open item is nested in it. A blank line closes nothing, so a nested item
+// after a gap stays nested; any line less indented than an item's content closes that item,
+// which errs toward counting the next item. A thematic break (`* * *`) is not an item.
+function topLevelListItems(documentLines: string[]): ReviewMapListItem[] {
+  const topLevelItems: ReviewMapListItem[] = [];
+  const openItems: ReviewMapListItem[] = [];
+  for (const line of documentLines) {
+    if (line.trim() === "") continue;
+    const indentation = line.length - line.trimStart().length;
+    while (openItems.length > 0 && indentation < openItems[openItems.length - 1].contentColumn) openItems.pop();
+    const listItemMatch = thematicBreakPattern.test(line) ? null : listItemPattern.exec(line);
+    if (listItemMatch === null) continue;
+    const [matchedThroughFirstCharacter, bulletIndentation, bulletMarker, bulletGap] = listItemMatch;
+    const listItem: ReviewMapListItem = {
+      text: line.slice(matchedThroughFirstCharacter.length - 1),
+      contentColumn: columnAfterWhitespace(bulletIndentation.length + bulletMarker.length, bulletGap),
+      nestedItems: [],
+    };
+    (openItems[openItems.length - 1]?.nestedItems ?? topLevelItems).push(listItem);
+    openItems.push(listItem);
+  }
+  return topLevelItems;
+}
+
+const pathlessReviewMapEntry: ReviewMapEntry = { path: undefined, lineRange: undefined };
+
+// The placement is the first backticked token on the line, `path` or `path:start-end`.
+function reviewMapEntryOfLine(entryLine: string): ReviewMapEntry {
+  const backtickedToken = /`([^`]+)`/.exec(entryLine)?.[1]?.trim();
+  if (backtickedToken === undefined) return pathlessReviewMapEntry;
+  const rangeMatch = /^(.+?):(\d+(?:-\d+)?)$/.exec(backtickedToken);
+  const rawPath = rangeMatch ? rangeMatch[1] : backtickedToken;
+  return { path: rawPath.replace(/^\.\//, ""), lineRange: rangeMatch?.[2] };
+}
+
+const leadingBareLineRangePattern = /^`\s*:?L?(\d+)(?:\s*-\s*L?(\d+))?\s*`/;
+
+// The entries are the outermost items that carry a backticked token. An item with none is a
+// group heading ("- Security boundary") when items nested in it carry one, at any depth: they
+// are counted in its place, or a tier 1 grouped by kind would pass the cap with any number of
+// entries. Under an item that does carry a token, nested items are its sub-detail ("why: `x`")
+// and count nothing — except items that open with a bare line range, which are that file's
+// entries, one per range. Empty when neither the item nor anything nested carries a token.
+function backtickedEntriesOfListItem(listItem: ReviewMapListItem): ReviewMapEntry[] {
+  const entryOfItem = reviewMapEntryOfLine(listItem.text);
+  if (entryOfItem.path === undefined) return listItem.nestedItems.flatMap(backtickedEntriesOfListItem);
+  const entriesOfNestedRanges = listItem.nestedItems.flatMap((nestedItem) => {
+    const rangeMatch = leadingBareLineRangePattern.exec(nestedItem.text);
+    if (rangeMatch === null) return [];
+    const [, startLine, endLine] = rangeMatch;
+    return [{ path: entryOfItem.path, lineRange: endLine === undefined ? startLine : `${startLine}-${endLine}` }];
+  });
+  return entriesOfNestedRanges.length > 0 ? entriesOfNestedRanges : [entryOfItem];
+}
+
+// A top-level item with no backticked token anywhere in it is still one entry: a finding
+// written without a path counts toward the tier 1 cap. Only a document with no list item at
+// all falls back to its backticked lines.
 export function parseReviewMapEntries(tierDocument: string): ReviewMapEntry[] {
   const documentLines = tierDocument
     .split(/\r?\n/)
@@ -256,28 +315,11 @@ export function parseReviewMapEntries(tierDocument: string): ReviewMapEntry[] {
         .replace(blockquotePrefixPattern, "")
         .replace(/^[ \t]+/, (leadingWhitespace) => " ".repeat(columnAfterWhitespace(0, leadingWhitespace))),
     );
-  let entryLines: string[] = [];
-  let entryContentColumn: number | undefined;
-  for (const line of documentLines) {
-    if (line.trim() === "") continue;
-    const indentation = line.length - line.trimStart().length;
-    const listItemMatch = thematicBreakPattern.test(line) ? null : listItemPattern.exec(line);
-    if (listItemMatch === null) {
-      if (entryContentColumn !== undefined && indentation < entryContentColumn) entryContentColumn = undefined;
-      continue;
-    }
-    if (entryContentColumn !== undefined && indentation >= entryContentColumn) continue;
-    const [, bulletIndentation, bulletMarker, bulletGap] = listItemMatch;
-    entryContentColumn = columnAfterWhitespace(bulletIndentation.length + bulletMarker.length, bulletGap);
-    entryLines.push(line);
-  }
-  if (entryLines.length === 0) entryLines = entryLinesOfDocumentWithoutList(documentLines);
-  return entryLines.map((entryLine) => {
-    const backtickedToken = /`([^`]+)`/.exec(entryLine)?.[1]?.trim();
-    if (backtickedToken === undefined) return { path: undefined, lineRange: undefined };
-    const rangeMatch = /^(.+?):(\d+(?:-\d+)?)$/.exec(backtickedToken);
-    const rawPath = rangeMatch ? rangeMatch[1] : backtickedToken;
-    return { path: rawPath.replace(/^\.\//, ""), lineRange: rangeMatch?.[2] };
+  const topLevelItems = topLevelListItems(documentLines);
+  if (topLevelItems.length === 0) return entryLinesOfDocumentWithoutList(documentLines).map(reviewMapEntryOfLine);
+  return topLevelItems.flatMap((topLevelItem) => {
+    const backtickedEntries = backtickedEntriesOfListItem(topLevelItem);
+    return backtickedEntries.length > 0 ? backtickedEntries : [pathlessReviewMapEntry];
   });
 }
 
