@@ -991,15 +991,14 @@ export async function runPipeline(
     } else if (currentNode === "implement") {
       currentNode = "validate";
     } else if (currentNode === "review") {
-      const verdict = reviewVerdict(readSpecArtifact(specDirectory, "review.md"));
-      const reviewMapHalt = verdict === "MISSING" ? undefined : haltOnReviewMapCondition(specDirectory, verdict, persistentResumeFlags);
-      if (reviewMapHalt) {
-        pipelineOutcome = reviewMapHalt;
+      const reviewGate = reviewGateBeforeVerdictEdge(specDirectory, persistentResumeFlags);
+      if (reviewGate.haltOutcome !== undefined) {
+        pipelineOutcome = reviewGate.haltOutcome;
         return stageResults;
       }
-      if (verdict === "APPROVE") {
+      if (reviewGate.verdict === "APPROVE") {
         currentNode = "merge-request";
-      } else if (verdict === "REQUEST_CHANGES") {
+      } else {
         if (reviewIterationCount >= maximumReviewIterations) {
           pipelineOutcome = haltPipeline(
             `review still requesting changes after ${maximumReviewIterations} implement iterations`,
