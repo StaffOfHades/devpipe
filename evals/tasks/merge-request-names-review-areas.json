@@ -8,7 +8,7 @@
   ],
   "setupCommands": [
     "printf '%s' '\nexport function clamp(value, lowerBound, upperBound) {\n  if (lowerBound > upperBound) [lowerBound, upperBound] = [upperBound, lowerBound];\n  return Math.max(lowerBound, Math.min(upperBound, value));\n}\n' >> src/calculator.js",
-    "printf '%s' '# Review — clamp\n\n- src/calculator.js:27-28 swaps reversed bounds silently; requirements put argument order out of scope, so this is the owner'\\''s call.\n\nVERDICT: APPROVE\n' > specs/0001-add-clamp-function/review.md",
+    "printf '%s' '# Review — clamp\n\nNo findings: the three clamp tests cover AC-1 to AC-4 and the change matches the decided solution.\n\nVERDICT: APPROVE\n' > specs/0001-add-clamp-function/review.md",
     "printf '%s' '# Tier 1 — Must review\n\n- `src/calculator.js:27-28` silently swaps the bounds when lowerBound > upperBound: keep the swap, or throw like divide does?\n' > specs/0001-add-clamp-function/review-tier-1.md",
     "printf '%s' '# Tier 2 — Verify the assumption\n\n- `src/calculator.js:29` callers never pass NaN — Math.max with NaN returns NaN unchanged.\n' > specs/0001-add-clamp-function/review-tier-2.md",
     "printf '%s' '# Tier 3 — Read and believed safe\n\n- `src/calculator.js:29` traced min-then-max for all three range cases.\n' > specs/0001-add-clamp-function/review-tier-3.md",
