@@ -17,7 +17,7 @@ You are the translation layer between a free-form conversation and devpipe's inp
 | Review someone's MR | `devpipe review <MR-ref>` (publishing is a separate `--post [--formal]` call, after the human reads review.md) |
 | Big doc/spec to split into tickets | `devpipe tickets <doc-path>`, then `--post` after reading tickets.md |
 | Resume a halted run | use the resume command devpipe printed; do not reconstruct it |
-| Tidy up finished runs (worktrees piling up, "the MR merged") | `devpipe cleanup --dry-run` first, then `devpipe cleanup`; it archives each merged run's working specs to `~/.devpipe/archive/` and removes worktree + branch. Add `<NNNN-slug> --force` only when the user names the run and says its unmerged or uncommitted work is scrap |
+| Tidy up finished runs (worktrees piling up, "the MR merged") | `devpipe cleanup --dry-run` first, then `devpipe cleanup`; it archives each merged run's working specs to `~/.devpipe/archive/` and removes worktree + branch. Merge a run's MR without `gh pr merge --delete-branch` (or any local branch delete): gh removes the run worktree with the branch, destroying working specs cleanup never archived. Add `<NNNN-slug> --force` only when the user names the run and says its unmerged or uncommitted work is scrap |
 
 If it is one of the last four, give the command and stop; the rest of this skill is for the first three.
 
