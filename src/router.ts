@@ -2,6 +2,7 @@ import { query, type EffortLevel } from "@anthropic-ai/claude-agent-sdk";
 import { loadPromptFile } from "./prompts.js";
 import { StageProgress } from "./terminal.js";
 import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
+import { parseRouterSelfReport, renderRouterPrompt, type RouterInput, type RouterSelfReport } from "./routerInput.js";
 
 export type ComplexityTier = "trivial" | "standard" | "deep";
 
@@ -158,6 +159,8 @@ export interface ComplexityClassification {
   complexityTier: ComplexityTier;
   costUsd: number;
   durationMs: number;
+  // Optional so a classifier that reports nothing (a test stub) records as unreported.
+  selfReport?: RouterSelfReport;
 }
 
 export interface RouterAnswer {
@@ -166,7 +169,7 @@ export interface RouterAnswer {
   durationMs: number;
 }
 
-export async function askRouter(taskDescription: string, workingDirectory: string): Promise<RouterAnswer> {
+export async function askRouter(routerInput: RouterInput, workingDirectory: string): Promise<RouterAnswer> {
   const routerStartTime = Date.now();
   let answerText = "";
   let costUsd = 0;
@@ -176,7 +179,7 @@ export async function askRouter(taskDescription: string, workingDirectory: strin
 
   try {
     for await (const message of query({
-      prompt: `Task: ${taskDescription}`,
+      prompt: renderRouterPrompt(routerInput),
       options: {
         ...claudeExecutableOptions(),
         cwd: workingDirectory,
@@ -204,13 +207,14 @@ export async function askRouter(taskDescription: string, workingDirectory: strin
 }
 
 export async function classifyTaskComplexity(
-  taskDescription: string,
+  routerInput: RouterInput,
   workingDirectory: string,
 ): Promise<ComplexityClassification> {
-  const routerAnswer = await askRouter(taskDescription, workingDirectory);
+  const routerAnswer = await askRouter(routerInput, workingDirectory);
   return {
     complexityTier: parseComplexityTier(routerAnswer.answerText),
     costUsd: routerAnswer.costUsd,
     durationMs: routerAnswer.durationMs,
+    selfReport: parseRouterSelfReport(routerAnswer.answerText),
   };
 }
