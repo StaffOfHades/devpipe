@@ -1286,13 +1286,9 @@ async function runManualStageSequence(
       }
     }
     if (stageDefinition.stageName === "review") {
-      const verdict = reviewVerdict(readSpecArtifact(specDirectory, "review.md"));
-      if (verdict === "MISSING") {
-        return haltPipeline("review.md has no VERDICT line", [], specDirectory, "review", persistentResumeFlags);
-      }
-      const reviewMapHalt = haltOnReviewMapCondition(specDirectory, verdict, persistentResumeFlags);
-      if (reviewMapHalt) return reviewMapHalt;
-      if (verdict === "REQUEST_CHANGES") {
+      const reviewGate = reviewGateBeforeVerdictEdge(specDirectory, persistentResumeFlags);
+      if (reviewGate.haltOutcome !== undefined) return reviewGate.haltOutcome;
+      if (reviewGate.verdict === "REQUEST_CHANGES") {
         return haltPipeline(
           "review requested changes",
           [],
