@@ -215,13 +215,14 @@ function buildStandaloneReviewPrompt(
 }
 
 // Standalone has no halt: the human reads review.md next anyway, so an AC8 condition opens it.
-export function noteReviewMapConditionInReview(reviewWorkspace: string): void {
+export function noteReviewMapConditionInReview(reviewWorkspace: string): boolean {
   const reviewFilePath = join(reviewWorkspace, "review.md");
   const haltCondition = reviewMapHaltCondition(reviewWorkspace);
-  if (!haltCondition || !existsSync(reviewFilePath)) return;
+  if (!haltCondition || !existsSync(reviewFilePath)) return false;
   const noteLine = `devpipe note: ${haltCondition.haltReason} — ${haltCondition.detailLines.join(" ")}`;
   writeFileSync(reviewFilePath, `${noteLine}\n\n${readFileSync(reviewFilePath, "utf8")}`);
   console.log(`review: ${noteLine}`);
+  return true;
 }
 
 function reviewWorkspaceDirectory(repositoryDirectory: string, mergeRequestNumber: string): string {
