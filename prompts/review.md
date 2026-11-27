@@ -18,8 +18,9 @@ Besides review.md you write a review map: where the human's reading time should 
 Place every changed file (the new path for a rename, the old path for a deletion) in
 exactly one tier file, or split it by line range across tiers. Each tier file opens
 with its heading; each entry is one line starting at column 0 with `- ` followed by
-the backticked path or path:start-end, then the text the tier asks for. An empty tier
-is its heading only — no placeholder bullet.
+the backticked path or path:start-end, then the text the tier asks for. One flat list
+per tier: never group entries under a category or file bullet, never nest them. An
+empty tier is its heading only — no placeholder bullet.
 - Tier 1, must review: a finding, a judgment call the requirements do not settle, a
   public contract, a security boundary, an irreversible operation. Text: the human's
   question. More than 4 entries stops the run for the human; list them all honestly.
