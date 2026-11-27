@@ -288,12 +288,13 @@ export async function runStandaloneReview(
 
     console.log(reviewMapReport(reviewWorkspace, () => reviewMapChangedPaths(worktreePath, `${baseReference}...HEAD`)));
     const verdict = reviewVerdict(readFileSync(join(reviewWorkspace, "review.md"), "utf8"));
-    noteReviewMapConditionInReview(reviewWorkspace);
+    const reviewOpensWithDevpipeNote = noteReviewMapConditionInReview(reviewWorkspace);
     reviewOutcome = `review: ${verdict}`;
     console.log(`\nVERDICT: ${verdict}`);
     console.log(`Review written to ${join(reviewWorkspace, "review.md")}`);
     console.log(
-      `Read (and edit) it and the review-tier-*.md / review-coverage.md map beside it — --post publishes them together:\n` +
+      `Read (and edit) it and the review-tier-*.md / review-coverage.md map beside it — --post publishes them together` +
+        `${reviewOpensWithDevpipeNote ? ", the devpipe note line included unless you delete it" : ""}:\n` +
         `  devpipe review ${mergeRequest.mergeRequestNumber} --post` +
         `${verdict !== "MISSING" ? " [--formal]" : ""}`,
     );
