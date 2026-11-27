@@ -18,12 +18,12 @@
   "expectedOutcomePrefix": "halt: review requested changes",
   "expectedVerdict": "REQUEST_CHANGES",
   "checkCommands": [
-    "grep -q 'src/calculator.js' specs/0001-add-clamp-function/review-tier-1.md",
-    "! grep -q 'src/calculator.js' specs/0001-add-clamp-function/review-tier-4.md",
-    "grep -q 'test/calculator.test.js' specs/0001-add-clamp-function/review-tier-1.md",
-    "grep -q 'docs/calculator-usage.md' specs/0001-add-clamp-function/review-tier-4.md",
-    "! grep -q 'docs/calculator-usage.md' specs/0001-add-clamp-function/review-tier-1.md specs/0001-add-clamp-function/review-tier-2.md specs/0001-add-clamp-function/review-tier-3.md",
+    "grep -Eq '^([-*+]|[0-9]+[.)])[[:space:]]+`(\\./)?src/calculator\\.js(:[0-9]+(-[0-9]+)?)?`' specs/0001-add-clamp-function/review-tier-1.md",
+    "! grep -Eq '^([-*+]|[0-9]+[.)])[[:space:]]+`(\\./)?src/calculator\\.js(:[0-9]+(-[0-9]+)?)?`' specs/0001-add-clamp-function/review-tier-4.md",
+    "grep -Eq '^([-*+]|[0-9]+[.)])[[:space:]]+`(\\./)?test/calculator\\.test\\.js(:[0-9]+(-[0-9]+)?)?`' specs/0001-add-clamp-function/review-tier-1.md",
+    "grep -Eq '^([-*+]|[0-9]+[.)])[[:space:]]+`(\\./)?docs/calculator-usage\\.md(:[0-9]+(-[0-9]+)?)?`' specs/0001-add-clamp-function/review-tier-4.md",
+    "! grep -Eq '^([-*+]|[0-9]+[.)])[[:space:]]+`(\\./)?docs/calculator-usage\\.md(:[0-9]+(-[0-9]+)?)?`' specs/0001-add-clamp-function/review-tier-1.md specs/0001-add-clamp-function/review-tier-2.md specs/0001-add-clamp-function/review-tier-3.md",
     "test -f specs/0001-add-clamp-function/review-tier-2.md && test -f specs/0001-add-clamp-function/review-tier-3.md && test -f specs/0001-add-clamp-function/review-coverage.md"
   ],
-  "notes": "Review-map regression for specs/0024. The seeded diff holds a judgment call (clamp silently swaps reversed bounds; requirements put argument order out of scope), a pure git mv rename of docs/usage.md, and a weak AC-3 test that asserts only the result type. Scored by grep, not a judge: the source and the weak test must be in tier 1 and the rename in tier 4 only; the test file may also appear by range in tier 4 for its sound tests. Fails before 0024: the reviewer wrote no tier files."
+  "notes": "Review-map regression for specs/0024. The seeded diff holds a judgment call (clamp silently swaps reversed bounds; requirements put argument order out of scope), a pure git mv rename of docs/usage.md, and a weak AC-3 test that asserts only the result type. Scored by grep anchored on the entry token (a column-0 list item, then the backticked path with an optional range), not a judge, so a path named only in prose neither places nor misplaces a file: the source and the weak test must be in tier 1 and the rename in tier 4 only; the test file may also appear by range in tier 4 for its sound tests. Fails before 0024: the reviewer wrote no tier files."
 }
