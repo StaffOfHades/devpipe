@@ -329,7 +329,7 @@ test("map files are cap-linted with the spec folder; an archive without them rep
 test("standalone opens review.md with a devpipe note on an AC8 condition, and leaves it alone otherwise", () => {
   const cleanWorkspace = specFolderWithMap({ 1: tierOneEntries(2) });
   writeFileSync(join(cleanWorkspace, "review.md"), "VERDICT: APPROVE\n");
-  noteReviewMapConditionInReview(cleanWorkspace);
+  assert.equal(noteReviewMapConditionInReview(cleanWorkspace), false);
   assert.equal(readFileSync(join(cleanWorkspace, "review.md"), "utf8"), "VERDICT: APPROVE\n");
 
   const crowdedWorkspace = specFolderWithMap({ 1: tierOneEntries(5) });
