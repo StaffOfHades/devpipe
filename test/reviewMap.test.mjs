@@ -203,6 +203,48 @@ test("a missing tier 1 file halts and resumes at review", () => {
   assert.equal(haltDecision.retryContextFileName, undefined);
 });
 
+function printedLinesOf(runWithConsole) {
+  const printedLines = [];
+  const originalConsoleLog = console.log;
+  console.log = (...printed) => printedLines.push(withoutAnsi(printed.join(" ")));
+  try {
+    return { result: runWithConsole(), printed: printedLines.join("\n") };
+  } finally {
+    console.log = originalConsoleLog;
+  }
+}
+
+test("the review gate halts on a missing verdict before judging the map", () => {
+  const specDirectory = specFolderWithMap({ 1: tierOneEntries(7) }, { omit: ["review-tier-1.md"] });
+  writeFileSync(join(specDirectory, "review.md"), "# Review\n\nNo verdict written.\n");
+  const { result, printed } = printedLinesOf(() => reviewGateBeforeVerdictEdge(specDirectory, " --issue 44"));
+  assert.deepEqual(result, { haltOutcome: "halt: review.md has no VERDICT line" });
+  assert.match(printed, /devpipe --issue 44 --spec \S+ --from review$/);
+});
+
+test("a map halt pre-empts the REQUEST_CHANGES edge and resumes implement with the review as retry context once", () => {
+  const specDirectory = specFolderWithMap({ 1: tierOneEntries(5) });
+  writeFileSync(join(specDirectory, "review.md"), "VERDICT: REQUEST_CHANGES\n");
+  const { result, printed } = printedLinesOf(() => reviewGateBeforeVerdictEdge(specDirectory, " --issue 44"));
+  assert.deepEqual(result, { haltOutcome: "halt: tier 1 has 5 entries, cap is 4" });
+  assert.match(printed, /devpipe --issue 44 --retry-context review\.md --spec \S+ --from implement$/);
+  assert.equal(printed.match(/--retry-context/g).length, 1);
+});
+
+test("a map halt after APPROVE resumes at merge-request; a clean map passes the verdict to its edge", () => {
+  const crowdedSpecDirectory = specFolderWithMap({ 1: tierOneEntries(5) });
+  writeFileSync(join(crowdedSpecDirectory, "review.md"), "VERDICT: APPROVE\n");
+  const { printed } = printedLinesOf(() => reviewGateBeforeVerdictEdge(crowdedSpecDirectory, ""));
+  assert.match(printed, /devpipe --spec \S+ --from merge-request$/);
+  assert.doesNotMatch(printed, /--retry-context/);
+
+  const cleanSpecDirectory = specFolderWithMap({ 1: tierOneEntries(4) });
+  writeFileSync(join(cleanSpecDirectory, "review.md"), "VERDICT: REQUEST_CHANGES\n");
+  const cleanGate = printedLinesOf(() => reviewGateBeforeVerdictEdge(cleanSpecDirectory, ""));
+  assert.deepEqual(cleanGate.result, { verdict: "REQUEST_CHANGES" });
+  assert.equal(cleanGate.printed, "");
+});
+
 test("a map file over 120 lines halts; exactly 120 does not", () => {
   const linesOfEntries = (lineCount) => Array.from({ length: lineCount }, (_, index) => `- \`src/f${index}.ts\` rename`).join("\n") + "\n";
   const atCap = specFolderWithMap({}, { coverage: linesOfEntries(120) });
