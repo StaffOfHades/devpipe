@@ -223,9 +223,9 @@ const thematicBreakPattern = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 // `1.`, `1)`, a tab after the bullet, the whole list indented — because the tier 1 cap is a
 // gate and must not fail open on the style the prompt did not ask for. Nesting follows
 // markdown: an item indented to the content column of the entry above it is part of that
-// entry. Prose, headings or a blank line between items do not end the entry, so a nested
-// item after a gap stays nested; prose less indented than the entry's content does, and the
-// next item is an entry again. A thematic break (`* * *`) is not an item. The placement is
+// entry. A blank line does not end the entry, so a nested item after a gap stays nested; any
+// line less indented than the entry's content does, and errs toward counting the next item.
+// A thematic break (`* * *`) is not an item. The placement is
 // the first backticked token on the entry's line, `path` or `path:start-end`.
 export function parseReviewMapEntries(tierDocument: string): ReviewMapEntry[] {
   const entryLines: string[] = [];
