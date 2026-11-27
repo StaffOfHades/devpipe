@@ -218,6 +218,8 @@ export interface ReviewMapEntry {
 
 const listItemPattern = /^( *)([-*+]|\d{1,9}[.)])([ \t]+)\S/;
 const thematicBreakPattern = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const blockquotePrefixPattern = /^(?: {0,3}>[ \t]?)+/;
+const tableDelimiterRowPattern = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 
 // Markdown tabs advance to the next multiple of four columns, not by four.
 function columnAfterWhitespace(startColumn: number, whitespace: string): number {
