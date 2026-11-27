@@ -9,6 +9,21 @@ import { fileURLToPath } from "node:url";
 export const specFormatVersion = 2;
 
 export const specDocumentLineCap = 120;
+
+// The review map (specs/0024): where the human's reading time goes, one file per tier plus a
+// coverage map, each its own file so every one stays under the line cap.
+export const reviewMapFiles = [
+  { fileName: "review-tier-1.md", title: "Tier 1 — Must review" },
+  { fileName: "review-tier-2.md", title: "Tier 2 — Verify the assumption" },
+  { fileName: "review-tier-3.md", title: "Tier 3 — Read and believed safe" },
+  { fileName: "review-tier-4.md", title: "Tier 4 — Safe to skip" },
+  { fileName: "review-coverage.md", title: "Coverage map" },
+] as const;
+export const reviewMapFileNames: string[] = reviewMapFiles.map((mapFile) => mapFile.fileName);
+const reviewTierFileNames = reviewMapFileNames.slice(0, 4);
+const reviewTierOneFileName = reviewTierFileNames[0];
+export const reviewTierOneEntryCap = 4;
+
 const lintedSpecDocuments = [
   "requirements.md",
   "research.md",
@@ -16,6 +31,7 @@ const lintedSpecDocuments = [
   "implementation-notes.md",
   "review.md",
   "web-research.md",
+  ...reviewMapFileNames,
 ];
 const gateMarkers = ["OPEN", "DECIDED", "VERDICT", "NEEDS-WEB"];
 
@@ -130,9 +146,14 @@ function malformedMarkerFindings(documentText: string): string[] {
   return findings;
 }
 
+// A trailing newline does not open another line.
+function documentLineCount(documentText: string): number {
+  return documentText.split("\n").filter((line, index, lines) => index < lines.length - 1 || line !== "").length;
+}
+
 function lintSpecDocument(fileName: string, documentText: string): string[] {
   const findings: string[] = [];
-  const lineCount = documentText.split("\n").filter((line, index, lines) => index < lines.length - 1 || line !== "").length;
+  const lineCount = documentLineCount(documentText);
   if (lineCount > specDocumentLineCap) findings.push(`${lineCount} lines, cap is ${specDocumentLineCap}`);
   if (documentText.split("\n").some((line) => line.trimStart().startsWith("```"))) findings.push("contains a fenced code block");
   findings.push(...malformedMarkerFindings(documentText));
@@ -187,4 +208,96 @@ export function changedSpecDocuments(snapshotBefore: SpecDocumentSnapshot, specD
 
 export function formatSpecFormatFinding(specFormatFinding: SpecFormatFinding): string {
   return `${specFormatFinding.fileName} — ${specFormatFinding.finding}`;
+}
+
+export interface ReviewMapEntry {
+  // Undefined when the bullet names no backticked path; it still counts toward the tier 1 cap.
+  path: string | undefined;
+  lineRange: string | undefined;
+}
+
+// An entry is a column-0 `- ` bullet; its placement is the first backticked token, `path` or
+// `path:start-end`. Headings, prose and nested bullets are not entries, so an empty tier
+// (its heading only) parses to none.
+export function parseReviewMapEntries(tierDocument: string): ReviewMapEntry[] {
+  return tierDocument
+    .split("\n")
+    .filter((line) => line.startsWith("- "))
+    .map((bulletLine) => {
+      const backtickedToken = /`([^`]+)`/.exec(bulletLine)?.[1]?.trim();
+      if (backtickedToken === undefined) return { path: undefined, lineRange: undefined };
+      const rangeMatch = /^(.+?):(\d+(?:-\d+)?)$/.exec(backtickedToken);
+      const rawPath = rangeMatch ? rangeMatch[1] : backtickedToken;
+      return { path: rawPath.replace(/^\.\//, ""), lineRange: rangeMatch?.[2] };
+    });
+}
+
+export interface ReviewMapFindings {
+  missingMapFiles: string[];
+  unplacedPaths: string[];
+  pathsInSeveralTiersWithoutRanges: string[];
+}
+
+// Print-only (AC3), never a gate, and run only at review stage end — never by lintSpecFolder,
+// so archived reviews written before the map existed are never reported.
+export function reviewMapFindings(changedPaths: string[], specDirectory: string): ReviewMapFindings {
+  const missingMapFiles = reviewMapFileNames.filter((fileName) => !existsSync(join(specDirectory, fileName)));
+  const tiersByPath = new Map<string, Set<string>>();
+  const pathsWithUnrangedEntry = new Set<string>();
+  for (const tierFileName of reviewTierFileNames) {
+    const tierPath = join(specDirectory, tierFileName);
+    if (!existsSync(tierPath)) continue;
+    for (const entry of parseReviewMapEntries(readFileSync(tierPath, "utf8"))) {
+      if (entry.path === undefined) continue;
+      if (!tiersByPath.has(entry.path)) tiersByPath.set(entry.path, new Set());
+      tiersByPath.get(entry.path)!.add(tierFileName);
+      if (entry.lineRange === undefined) pathsWithUnrangedEntry.add(entry.path);
+    }
+  }
+  return {
+    missingMapFiles,
+    unplacedPaths: changedPaths.filter((changedPath) => !tiersByPath.has(changedPath)),
+    pathsInSeveralTiersWithoutRanges: [...tiersByPath.entries()]
+      .filter(([placedPath, tierFileNames]) => tierFileNames.size > 1 && pathsWithUnrangedEntry.has(placedPath))
+      .map(([placedPath]) => placedPath),
+  };
+}
+
+// The AC8 conditions: each asks the human for next steps. Only a missing tier 1 file needs a
+// new review — the cap cannot be checked without it; the others are judged on the map as written.
+export interface ReviewMapHaltCondition {
+  haltReason: string;
+  detailLines: string[];
+  reviewMustRerun: boolean;
+}
+
+export function reviewMapHaltCondition(specDirectory: string): ReviewMapHaltCondition | undefined {
+  const tierOnePath = join(specDirectory, reviewTierOneFileName);
+  if (!existsSync(tierOnePath)) {
+    return {
+      haltReason: `${reviewTierOneFileName} is missing`,
+      detailLines: ["The tier 1 cap cannot be checked without it; rerun the review."],
+      reviewMustRerun: true,
+    };
+  }
+  const conditions: string[] = [];
+  const detailLines: string[] = [];
+  const tierOneEntryCount = parseReviewMapEntries(readFileSync(tierOnePath, "utf8")).length;
+  if (tierOneEntryCount > reviewTierOneEntryCap) {
+    conditions.push(`tier 1 has ${tierOneEntryCount} entries, cap is ${reviewTierOneEntryCap}`);
+    detailLines.push("More must-review areas than one careful reading holds — consider splitting the MR.");
+  }
+  const oversizedMapFiles = reviewMapFileNames
+    .map((fileName) => ({ fileName, mapFilePath: join(specDirectory, fileName) }))
+    .filter(({ mapFilePath }) => existsSync(mapFilePath))
+    .map(({ fileName, mapFilePath }) => ({ fileName, lineCount: documentLineCount(readFileSync(mapFilePath, "utf8")) }))
+    .filter(({ lineCount }) => lineCount > specDocumentLineCap);
+  for (const { fileName, lineCount } of oversizedMapFiles) {
+    conditions.push(`${fileName} has ${lineCount} lines, cap is ${specDocumentLineCap}`);
+  }
+  if (oversizedMapFiles.length > 0) {
+    detailLines.push("An oversized map no longer directs reading time — trim or regroup it by hand.");
+  }
+  if (conditions.length === 0) return undefined;
+  return { haltReason: conditions.join("; "), detailLines, reviewMustRerun: false };
 }

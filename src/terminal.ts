@@ -1,6 +1,6 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { isAbsolute, relative } from "node:path";
-import { formatSpecFormatFinding, type SpecFormatFinding } from "./specFormat.js";
+import { formatSpecFormatFinding, type ReviewMapFindings, type SpecFormatFinding } from "./specFormat.js";
 
 const ansiCodes = {
   bold: "\x1b[1m",
@@ -111,6 +111,24 @@ export function formatStageLintReport(findings: SpecFormatFinding[], stageFileNa
     reportLines.push(paint(`format: ${earlierFindings.length} earlier ${findingNoun} in ${earlierFileNames.join(", ")}`, "dim"));
   }
   return reportLines.join("\n");
+}
+
+// Print-only, beside the format line: names what the human would otherwise read blind.
+export function formatReviewMapReport(reviewMapFindings: ReviewMapFindings): string {
+  const reportLines: string[] = [];
+  if (reviewMapFindings.missingMapFiles.length > 0) {
+    reportLines.push(`review map: missing ${reviewMapFindings.missingMapFiles.join(", ")}`);
+  }
+  if (reviewMapFindings.unplacedPaths.length > 0) {
+    reportLines.push(`review map: in no tier — ${reviewMapFindings.unplacedPaths.join(", ")}`);
+  }
+  if (reviewMapFindings.pathsInSeveralTiersWithoutRanges.length > 0) {
+    reportLines.push(
+      `review map: in more than one tier without line ranges — ${reviewMapFindings.pathsInSeveralTiersWithoutRanges.join(", ")}`,
+    );
+  }
+  if (reportLines.length === 0) return paint("review map: complete", "dim");
+  return reportLines.map((reportLine) => paint(reportLine, "yellow")).join("\n");
 }
 
 export function describeToolUse(

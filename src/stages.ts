@@ -2,7 +2,7 @@ import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import { basename } from "node:path";
 import type { WriteScope } from "./guardrails.js";
 import { loadPromptFile } from "./prompts.js";
-import { specDocumentLineCap } from "./specFormat.js";
+import { reviewMapFileNames, specDocumentLineCap } from "./specFormat.js";
 
 export interface PipelineStageDefinition {
   stageName: string;
@@ -35,6 +35,16 @@ const editInPlaceInstruction =
 // The cap comes from the lint's own constant, so prompt and lint cannot disagree.
 const specAuthoringInstruction =
   `Follow the spec-authoring skill: under ${specDocumentLineCap} lines, no fenced blocks of any kind.`;
+
+// One instruction for both review modes, built from the file list code checks, so the files
+// the reviewer is asked for and the files the map check and halts read cannot disagree.
+export function reviewMapInstruction(reviewDirectory: string): string {
+  const mapFilePaths = reviewMapFileNames.map((fileName) => `${reviewDirectory}/${fileName}`);
+  return (
+    `Also write the review map, every file even when it has no entries: ${mapFilePaths.slice(0, 4).join(", ")} ` +
+    `(tiers 1 to 4) and ${mapFilePaths[4]} (coverage map), each under ${specDocumentLineCap} lines.`
+  );
+}
 
 // The interactive prompt the human sees is built from the file's unresolved OPEN: lines, so
 // a question asked only in chat would be offered as approvable.
@@ -198,8 +208,8 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `The run started from commit ${baseCommitSha ?? "(see base-commit.md)"}; run ` +
       `git diff ${baseCommitSha ?? "<base commit>"} via Bash to see all changes. Write ` +
       `${specDirectory}/review.md with findings and a verdict line: VERDICT: APPROVE or ` +
-      `VERDICT: REQUEST_CHANGES. ${specAuthoringInstruction} Cite command output by what it ` +
-      `showed, never by pasting it.`,
+      `VERDICT: REQUEST_CHANGES. ${reviewMapInstruction(specDirectory)} ${specAuthoringInstruction} ` +
+      `Cite command output by what it showed, never by pasting it.`,
     outputArtifact: "review.md",
   },
   {
@@ -212,7 +222,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
     systemPrompt: loadPromptFile("merge-request.md"),
     buildPrompt: (specDirectory) =>
       `Read ${specDirectory}/requirements.md, solution.md, implementation-notes.md, and ` +
-      `review.md — and issue.md if it exists. Write two files. First, the feature summary at ` +
+      `review.md — and issue.md, review-tier-1.md and review-tier-2.md if they exist. Write two files. First, the feature summary at ` +
       `specs/${basename(specDirectory)}.md inside your current working directory (the repository): ` +
       `it is committed and merged with the code, the lasting record of this change once the ` +
       `working spec documents are gone. Under 60 lines, following the spec-authoring skill's ` +
