@@ -5,6 +5,15 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { reviewVerdict, runPipeline, type RunPipelineOptions } from "./pipeline.js";
 import { askRouter, complexityTiers, isComplexityTier, parseComplexityAnswer, type ComplexityTier } from "./router.js";
+import {
+  isRouterSelfReportComplete,
+  levelOneRouterInput,
+  parseRouterSelfReport,
+  routerInputForTicket,
+  type ContextLevel,
+  type ContextSufficiency,
+  type RouterInput,
+} from "./routerInput.js";
 import { formatSpecFormatFinding, lintSpecFolder } from "./specFormat.js";
 import type { RunLogEntry } from "./runLog.js";
 
@@ -18,7 +27,11 @@ export interface EvalDefinition {
   evalName: string;
   kind: EvalKind;
   fixture: string;
+  // Empty only on a ticket router eval without extra instructions.
   taskDescription: string;
+  // Router evals only: routed as an --issue run would be, with taskDescription as the
+  // run's additional instructions (specs/0022).
+  ticket?: EvalTicket;
   // Stage evals only; required there.
   expectedOutcomePrefix?: string;
   // Stage evals only; absent means the router picks the tier, as in a real run.
@@ -32,6 +45,11 @@ export interface EvalDefinition {
   specDirectoryName?: string;
   expectedLintClean?: boolean;
   notes?: string;
+}
+
+export interface EvalTicket {
+  title: string;
+  body: string;
 }
 
 export interface EvalSelection {
@@ -48,6 +66,12 @@ export interface RouterEvaluation {
   complexityLineCount: number;
   routerCostUsd: number;
   answerText: string;
+  // Absent on results recorded before specs/0022.
+  givenContextLevel?: ContextLevel;
+  judgedContextLevel?: ContextLevel | null;
+  contextSufficiency?: ContextSufficiency | null;
+  contextWhy?: string | null;
+  selfReportParsed?: boolean;
 }
 
 export interface EvalResult {
@@ -82,7 +106,8 @@ const stageTaskKeys = [
   "specDirectoryName",
   "expectedLintClean",
 ];
-const routerTaskKeys = ["expectedTier"];
+const routerTaskKeys = ["expectedTier", "ticket"];
+const ticketKeys = ["title", "body"];
 
 // Hand-written on purpose (no schema dependency for two task shapes). Unknown keys are
 // rejected because a misspelled pin key would otherwise route silently — the exact
@@ -115,10 +140,25 @@ function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefini
   const tierNames = complexityTiers.join("/");
 
   requireNonEmptyString("fixture");
-  requireNonEmptyString("taskDescription");
+  if (task.ticket === undefined) requireNonEmptyString("taskDescription");
+  else optionalOfType("taskDescription", isString, "a string");
   optionalOfType("notes", isString, "a string");
   if (kind === "router") {
     if (!isComplexityTier(task.expectedTier)) fail(`expectedTier must be one of ${tierNames}, got ${describe(task.expectedTier)}`);
+    if (task.ticket !== undefined) {
+      const ticket = task.ticket as Record<string, unknown>;
+      if (typeof ticket !== "object" || ticket === null || Array.isArray(ticket)) {
+        fail(`ticket must be an object with title and body, got ${describe(task.ticket)}`);
+      }
+      for (const key of Object.keys(ticket)) {
+        if (!ticketKeys.includes(key)) fail(`unknown key ${describe(key)} in ticket`);
+      }
+      for (const key of ticketKeys) {
+        if (typeof ticket[key] !== "string" || ticket[key] === "") {
+          fail(`ticket.${key} must be a non-empty string, got ${describe(ticket[key])}`);
+        }
+      }
+    }
   } else {
     requireNonEmptyString("expectedOutcomePrefix");
     optionalOfType("complexityTier", isComplexityTier, `one of ${tierNames}`);
@@ -127,7 +167,12 @@ function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefini
     optionalOfType("expectedLintClean", (value) => typeof value === "boolean", "a boolean");
     for (const key of ["checkCommands", "setupCommands", "manualStages"]) optionalOfType(key, isStringArray, "an array of strings");
   }
-  return { evalName: basename(taskFileName, ".json"), ...(task as object), kind } as EvalDefinition;
+  return {
+    evalName: basename(taskFileName, ".json"),
+    ...(task as object),
+    taskDescription: task.taskDescription ?? "",
+    kind,
+  } as EvalDefinition;
 }
 
 // Order matters for AC-5: filter by name first (no parse), then parse, filter by kind and
@@ -310,6 +355,22 @@ export function scoreRouterAnswer(answerText: string, expectedTier: ComplexityTi
   return { passed: rungDistance === 0 || rungDistance === 1, pickedTier, rungDistance, answerParsed: true, complexityLineCount };
 }
 
+// A fixed, plausible ticket identity: only title and body vary per eval, and the router
+// must see the same issue.md shape and pointer sentence a real --issue run produces.
+export function evalRouterInput(evalDefinition: EvalDefinition): RouterInput {
+  if (evalDefinition.ticket === undefined) return levelOneRouterInput(evalDefinition.taskDescription);
+  return routerInputForTicket(
+    {
+      trackerType: "github",
+      ticketReference: "#1",
+      url: "https://github.com/example/calculator/issues/1",
+      title: evalDefinition.ticket.title,
+      body: evalDefinition.ticket.body,
+    },
+    evalDefinition.taskDescription,
+  );
+}
+
 async function runRouterEval(
   evalDefinition: EvalDefinition,
   harnessRunId: string,
@@ -320,22 +381,35 @@ async function runRouterEval(
   let errorMessage: string | null = null;
   let answerText = "";
   let routerCostUsd = 0;
+  const routerInput = evalRouterInput(evalDefinition);
   try {
-    const routerAnswer = await askRouter(evalDefinition.taskDescription, repositoryCopyPath);
+    const routerAnswer = await askRouter(routerInput, repositoryCopyPath);
     answerText = routerAnswer.answerText;
     routerCostUsd = routerAnswer.costUsd;
   } catch (routerError) {
     errorMessage = routerError instanceof Error ? routerError.message : String(routerError);
   }
-  const { passed, ...answerScore } = scoreRouterAnswer(answerText, expectedTier);
+  const { passed: tierPassed, ...answerScore } = scoreRouterAnswer(answerText, expectedTier);
+  // Every router call self-reports (R10), so a router eval also fails without a parseable
+  // report; checked here so scoreRouterAnswer stays the tier rule alone.
+  const selfReport = parseRouterSelfReport(answerText);
+  const selfReportParsed = isRouterSelfReportComplete(selfReport);
   return {
     harnessRunId,
     devpipeVersion: harnessDevpipeVersion,
     evalName: evalDefinition.evalName,
     kind: "router",
-    routerEvaluation: { expectedTier, ...answerScore, routerCostUsd, answerText },
-    passed: passed && errorMessage === null,
-    outcomeMatched: passed,
+    routerEvaluation: {
+      expectedTier,
+      ...answerScore,
+      routerCostUsd,
+      answerText,
+      givenContextLevel: routerInput.givenContextLevel,
+      ...selfReport,
+      selfReportParsed,
+    },
+    passed: tierPassed && selfReportParsed && errorMessage === null,
+    outcomeMatched: tierPassed,
     verdictMatched: null,
     failedCheckCommands: [],
     errorMessage,
@@ -421,7 +495,14 @@ function routerPickLabel(routerEvaluation: RouterEvaluation): string {
   }
   const distance = routerEvaluation.rungDistance ?? 0;
   const distanceLabel = distance === 0 ? "exact" : distance > 0 ? `over by ${distance}` : `under by ${-distance}`;
-  return `picked ${routerEvaluation.pickedTier}, expected ${routerEvaluation.expectedTier} (${distanceLabel})`;
+  const reportLabel =
+    routerEvaluation.selfReportParsed === false
+      ? "; no parseable self-report"
+      : routerEvaluation.selfReportParsed
+        ? `; context level ${routerEvaluation.givenContextLevel} given, ${routerEvaluation.judgedContextLevel} judged, ` +
+          `${routerEvaluation.contextSufficiency}`
+        : "";
+  return `picked ${routerEvaluation.pickedTier}, expected ${routerEvaluation.expectedTier} (${distanceLabel})${reportLabel}`;
 }
 
 function reportEvalResult(evalResult: EvalResult, comparison: ComparisonResults): void {

@@ -116,6 +116,16 @@ export function trackerTicketMarkdown(trackerTicket: TrackerTicket): string {
   );
 }
 
+// The task description of an --issue run from plan onward: a pointer to issue.md, never the
+// ticket body — only the router gets the body (specs/0022), shaped by routerInput.ts.
+export function issueTaskDescription(trackerTicket: TrackerTicket, extraInstructions: string): string {
+  return (
+    `Implement ${trackerTicket.trackerType} ticket ${trackerTicket.ticketReference}: ${trackerTicket.title}. ` +
+    `The full ticket text is in the spec directory's issue.md.` +
+    (extraInstructions ? ` Additional instructions: ${extraInstructions}` : "")
+  );
+}
+
 function bitbucketRepositoryPath(repositoryDirectory: string): string {
   const remoteUrl = execFileSync("git", ["remote", "get-url", "origin"], {
     cwd: repositoryDirectory,

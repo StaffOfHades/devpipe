@@ -7,7 +7,8 @@ import { installStageSkillsAnnounced } from "./stageSkills.js";
 import { formatStageBanner, formatStageDone } from "./terminal.js";
 import { resolveComplexityTier, reviewVerdict, runStage, type StageRunResult } from "./pipeline.js";
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
-import { appendRunLogEntry, runLogStageEntries } from "./runLog.js";
+import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "./runLog.js";
+import { levelOneRouterInput, type RoutingDecision } from "./routerInput.js";
 import { pipelineStages } from "./stages.js";
 import { reviewsRootForRepository, worktreesRootForRepository } from "./worktree.js";
 
@@ -236,11 +237,18 @@ export async function runStandaloneReview(
   const stageResults: StageRunResult[] = [];
   let reviewOutcome = "error: unknown";
   let complexityTier: ComplexityTier | undefined;
+  let routingDecision: RoutingDecision | undefined;
   try {
     const routerTaskText =
       `Review merge request: ${mergeRequest.title}\n${mergeRequest.body.slice(0, 2000)}\n\n` +
       `Diff stat:\n${diffStat}`;
-    complexityTier = await resolveComplexityTier(routerTaskText, worktreePath, reviewWorkspace, stageResults);
+    routingDecision = await resolveComplexityTier(
+      levelOneRouterInput(routerTaskText),
+      worktreePath,
+      reviewWorkspace,
+      stageResults,
+    );
+    complexityTier = routingDecision.complexityTier;
 
     const reviewStageDefinition = pipelineStages.find((candidate) => candidate.stageName === "review");
     if (!reviewStageDefinition) throw new Error("review stage definition missing");
@@ -279,6 +287,7 @@ export async function runStandaloneReview(
       specDirectoryName: basename(reviewWorkspace),
       taskDescription: `standalone review: ${mergeRequest.url}`,
       complexityTier: complexityTier ?? null,
+      routing: runLogRouting(routingDecision),
       resumedFromNode: null,
       manualStages: ["review"],
       outcome: reviewOutcome,

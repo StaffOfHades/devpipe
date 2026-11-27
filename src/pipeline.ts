@@ -41,7 +41,14 @@ import {
   specDirectoryPath,
   writeSpecFile,
 } from "./specRepository.js";
-import { appendRunLogEntry, runLogStageEntries, stageTokenUsageFromResult, type StageTokenUsage } from "./runLog.js";
+import {
+  appendRunLogEntry,
+  runLogRouting,
+  runLogStageEntries,
+  stageTokenUsageFromResult,
+  type StageTokenUsage,
+} from "./runLog.js";
+import { complexityRecordText, routerInputForRun, type RouterInput, type RoutingDecision } from "./routerInput.js";
 import {
   changedSpecDocuments,
   extractMarkerLines,
@@ -665,6 +672,7 @@ export async function runPipeline(
   const stageResults: StageRunResult[] = [];
   const escalationEvents: string[] = [];
   let complexityTier: ComplexityTier | undefined;
+  let routingDecision: RoutingDecision | undefined;
   let pipelineOutcome = "error: unknown";
   // Where a usage-limit halt resumes: the node whose session hit the limit,
   // with the flags that reproduce its exact attempt (model, retry context).
@@ -672,13 +680,14 @@ export async function runPipeline(
   let usageLimitResumeFlags = persistentResumeFlags;
 
   try {
-    complexityTier = await resolveComplexityTier(
-      taskDescription,
+    routingDecision = await resolveComplexityTier(
+      routerInputForRun(taskDescription, specDirectory),
       executionDirectory,
       specDirectory,
       stageResults,
       pinnedComplexityTier,
     );
+    complexityTier = routingDecision.complexityTier;
 
     if (onlyStages) {
       pipelineOutcome = await runManualStageSequence(
@@ -982,6 +991,7 @@ export async function runPipeline(
       specDirectoryName: basename(specDirectory),
       taskDescription,
       complexityTier: complexityTier ?? null,
+      routing: runLogRouting(routingDecision),
       resumedFromNode: startNode ?? null,
       manualStages: onlyStages ?? null,
       outcome: pipelineOutcome,
@@ -1023,28 +1033,44 @@ export function publishOrDeferTicketNote(
 }
 
 export async function resolveComplexityTier(
-  taskDescription: string,
+  routerInput: RouterInput,
   workingDirectory: string,
   specDirectory: string,
   stageResults: StageRunResult[],
   pinnedComplexityTier?: ComplexityTier,
   classifyTask: typeof classifyTaskComplexity = classifyTaskComplexity,
-): Promise<ComplexityTier> {
+): Promise<RoutingDecision> {
   const complexityFilePath = join(specDirectory, "complexity.md");
   // The pin beats a recorded complexity.md, or a stale file in a resumed spec folder
   // would silently defeat it; complexity.md is rewritten so the folder tells the truth.
   if (pinnedComplexityTier !== undefined) {
-    writeSpecFile(specDirectory, "complexity.md", `COMPLEXITY: ${pinnedComplexityTier}\n`);
+    const pinnedDecision: RoutingDecision = {
+      complexityTier: pinnedComplexityTier,
+      source: "pinned",
+      givenContextLevel: null,
+      selfReport: null,
+    };
+    writeSpecFile(specDirectory, "complexity.md", complexityRecordText(pinnedDecision));
     console.log(`route: ${pinnedComplexityTier} (pinned)`);
-    return pinnedComplexityTier;
+    return pinnedDecision;
   }
   if (existsSync(complexityFilePath)) {
     const recordedTier = parseComplexityTier(readFileSync(complexityFilePath, "utf8"));
     console.log(`route: ${recordedTier} (from complexity.md)`);
-    return recordedTier;
+    return { complexityTier: recordedTier, source: "recorded", givenContextLevel: null, selfReport: null };
   }
-  const classification = await classifyTask(taskDescription, workingDirectory);
-  writeSpecFile(specDirectory, "complexity.md", `COMPLEXITY: ${classification.complexityTier}\n`);
+  const classification = await classifyTask(routerInput, workingDirectory);
+  const routedDecision: RoutingDecision = {
+    complexityTier: classification.complexityTier,
+    source: "routed",
+    givenContextLevel: routerInput.givenContextLevel,
+    selfReport: classification.selfReport ?? {
+      judgedContextLevel: null,
+      contextSufficiency: null,
+      contextWhy: null,
+    },
+  };
+  writeSpecFile(specDirectory, "complexity.md", complexityRecordText(routedDecision));
   stageResults.push({
     stageName: "route",
     modelIdentifier: routerModelIdentifier,
@@ -1054,11 +1080,13 @@ export async function resolveComplexityTier(
     numTurns: 1,
     resultText: classification.complexityTier,
   });
+  const judgedContextLevel = routedDecision.selfReport?.judgedContextLevel;
   console.log(
     `route: ${classification.complexityTier} (router $${classification.costUsd.toFixed(4)}, ` +
-      `${(classification.durationMs / 1000).toFixed(0)}s)`,
+      `${(classification.durationMs / 1000).toFixed(0)}s; context level ${routerInput.givenContextLevel} given, ` +
+      `${judgedContextLevel ?? "unreported"} judged)`,
   );
-  return classification.complexityTier;
+  return routedDecision;
 }
 
 async function runManualStageSequence(

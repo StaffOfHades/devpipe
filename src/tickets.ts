@@ -6,7 +6,8 @@ import { installStageSkillsAnnounced } from "./stageSkills.js";
 import { formatStageBanner, formatStageDone } from "./terminal.js";
 import { resolveComplexityTier, runStage, type StageRunResult } from "./pipeline.js";
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
-import { appendRunLogEntry, runLogStageEntries } from "./runLog.js";
+import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "./runLog.js";
+import { levelOneRouterInput, type RoutingDecision } from "./routerInput.js";
 import { pipelineStages } from "./stages.js";
 import { createTrackerTicket, linkTrackerTickets, readTrackerConfig } from "./tracker.js";
 
@@ -152,13 +153,17 @@ export async function runTicketBreakdown(
   const stageResults: StageRunResult[] = [];
   let breakdownOutcome = "error: unknown";
   let complexityTier: ComplexityTier | undefined;
+  let routingDecision: RoutingDecision | undefined;
   try {
-    complexityTier = await resolveComplexityTier(
-      `Break a document down into tracker tickets: ${basename(documentPath)}\n${documentText.slice(0, 2000)}`,
+    routingDecision = await resolveComplexityTier(
+      levelOneRouterInput(
+        `Break a document down into tracker tickets: ${basename(documentPath)}\n${documentText.slice(0, 2000)}`,
+      ),
       repositoryDirectory,
       documentDirectory,
       stageResults,
     );
+    complexityTier = routingDecision.complexityTier;
     const modelIdentifier = modelForStageAtTier("tickets", complexityTier);
     const runInteractively = process.stdin.isTTY === true;
     const stagePrompt = runInteractively
@@ -205,6 +210,7 @@ export async function runTicketBreakdown(
       specDirectoryName: basename(documentDirectory),
       taskDescription: `ticket breakdown: ${documentPath}`,
       complexityTier: complexityTier ?? null,
+      routing: runLogRouting(routingDecision),
       resumedFromNode: null,
       manualStages: ["tickets"],
       outcome: breakdownOutcome,

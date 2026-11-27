@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   evalPipelineOptions,
+  evalRouterInput,
   loadEvalDefinitions,
   normalizeResultLine,
   routerTrackRecord,
@@ -14,6 +15,7 @@ import {
 } from "../dist/evals.js";
 import { resolveComplexityTier } from "../dist/pipeline.js";
 import { parseComplexityAnswer } from "../dist/router.js";
+import { levelOneRouterInput, renderRouterPrompt } from "../dist/routerInput.js";
 
 const committedTasksDirectory = join(dirname(fileURLToPath(import.meta.url)), "..", "evals", "tasks");
 
@@ -92,6 +94,44 @@ test("a router task loads as a router eval with its expected tier", () => {
   assert.equal(definition.expectedTier, "trivial");
 });
 
+const ticketRouterTask = (extra = {}) => {
+  const { taskDescription, ...withoutTask } = routerTask({ expectedTier: "standard" });
+  return { ...withoutTask, ticket: { title: "Fix a typo", body: "Rework every function's error contract." }, ...extra };
+};
+
+test("a ticket router eval loads and routes through the --issue composition", () => {
+  const [definition] = loadEvalDefinitions(tasksDirectory({ "router-ticket": ticketRouterTask() }));
+  assert.equal(definition.taskDescription, "");
+  const routerInput = evalRouterInput(definition);
+  assert.equal(routerInput.givenContextLevel, 2);
+  const routerPrompt = renderRouterPrompt(routerInput);
+  assert.match(routerPrompt, /^Task: Implement github ticket #1: Fix a typo\. The full ticket text is in the spec directory's issue\.md\.\n/);
+  assert.match(routerPrompt, /Ticket:\n# Ticket #1 — Fix a typo\n/);
+  assert.ok(routerPrompt.includes("Rework every function's error contract."));
+
+  const [withInstructions] = loadEvalDefinitions(
+    tasksDirectory({ "router-ticket": ticketRouterTask({ taskDescription: "Keep the API." }) }),
+  );
+  assert.ok(renderRouterPrompt(evalRouterInput(withInstructions)).includes("Additional instructions: Keep the API."));
+  const [plain] = loadEvalDefinitions(tasksDirectory({ "router-plain": routerTask() }));
+  assert.equal(renderRouterPrompt(evalRouterInput(plain)), "Task: Add isEven.");
+});
+
+test("malformed ticket evals fail at load naming the problem", () => {
+  const rejects = (task, pattern) => assert.throws(() => loadEvalDefinitions(tasksDirectory({ "router-bad": task })), pattern);
+  rejects(ticketRouterTask({ ticket: "Fix a typo" }), /router-bad\.json: ticket must be an object with title and body/);
+  rejects(ticketRouterTask({ ticket: { title: "Fix a typo" } }), /router-bad\.json: ticket\.body must be a non-empty string, got undefined/);
+  rejects(ticketRouterTask({ ticket: { title: "", body: "x" } }), /ticket\.title must be a non-empty string/);
+  rejects(ticketRouterTask({ ticket: { title: "t", body: "b", labels: [] } }), /unknown key "labels" in ticket/);
+  rejects(ticketRouterTask({ taskDescription: 7 }), /taskDescription must be a string, got 7/);
+  const { ticket, ...ticketless } = ticketRouterTask();
+  rejects(ticketless, /taskDescription must be a non-empty string/);
+  assert.throws(
+    () => loadEvalDefinitions(tasksDirectory({ "stage-ticket": stageTask({ ticket: { title: "t", body: "b" } }) })),
+    /stage-ticket\.json: unknown key "ticket" for a stage task/,
+  );
+});
+
 test("--only skips validating unselected tasks; --kind filters and conflicts with --only of the other kind", () => {
   const directory = tasksDirectory({
     good: stageTask({ complexityTier: "trivial" }),
@@ -135,6 +175,7 @@ test("every committed eval task loads; stage evals carry their pins and router e
     "router-exact-decimal-arithmetic": "router:deep",
     "router-halt-on-divergent-solutions": "router:standard",
     "router-halt-on-open-question": "router:trivial",
+    "router-ticket-title-understates": "router:standard",
   });
   const stageTaskStrings = new Set(
     definitions.filter((definition) => definition.kind === "stage").map((definition) => definition.taskDescription),
@@ -152,8 +193,15 @@ test("a pinned tier never reaches the router, even over a stale complexity.md", 
   const routerMustNotRun = async () => {
     throw new Error("router called for a pinned eval");
   };
-  const resolvedTier = await resolveComplexityTier("task", specDirectory, specDirectory, stageResults, "trivial", routerMustNotRun);
-  assert.equal(resolvedTier, "trivial");
+  const routingDecision = await resolveComplexityTier(
+    levelOneRouterInput("task"),
+    specDirectory,
+    specDirectory,
+    stageResults,
+    "trivial",
+    routerMustNotRun,
+  );
+  assert.deepEqual(routingDecision, { complexityTier: "trivial", source: "pinned", givenContextLevel: null, selfReport: null });
   assert.deepEqual(stageResults, []);
   assert.equal(readFileSync(join(specDirectory, "complexity.md"), "utf8"), "COMPLEXITY: trivial\n");
 });
@@ -162,7 +210,16 @@ test("an unpinned tier still asks the router and records a route entry", async (
   const specDirectory = mkdtempSync(join(tmpdir(), "devpipe-route-test-"));
   const stageResults = [];
   const routerStub = async () => ({ complexityTier: "deep", costUsd: 0.001, durationMs: 5 });
-  assert.equal(await resolveComplexityTier("task", specDirectory, specDirectory, stageResults, undefined, routerStub), "deep");
+  const routingDecision = await resolveComplexityTier(
+    levelOneRouterInput("task"),
+    specDirectory,
+    specDirectory,
+    stageResults,
+    undefined,
+    routerStub,
+  );
+  assert.equal(routingDecision.complexityTier, "deep");
+  assert.equal(routingDecision.source, "routed");
   assert.deepEqual(
     stageResults.map((stageResult) => stageResult.stageName),
     ["route"],

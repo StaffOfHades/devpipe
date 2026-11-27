@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import type { ContextLevel, ContextSufficiency, RoutingDecision, RoutingSource } from "./routerInput.js";
 
 // Cost blends four differently priced quantities; these are the quantities. Summed over
 // every model the stage's session used. thinkingTokens are already inside outputTokens.
@@ -46,6 +47,14 @@ export interface RunLogStageEntry {
   tokenUsage: StageTokenUsage | null;
 }
 
+export interface RunLogRouting {
+  source: RoutingSource;
+  givenContextLevel: ContextLevel | null;
+  judgedContextLevel: ContextLevel | null;
+  contextSufficiency: ContextSufficiency | null;
+  contextWhy: string | null;
+}
+
 export interface RunLogEntry {
   schemaVersion: 1;
   runId: string;
@@ -55,6 +64,8 @@ export interface RunLogEntry {
   specDirectoryName: string;
   taskDescription: string;
   complexityTier: string | null;
+  // Absent on lines written before specs/0022; null when the run ended before routing resolved.
+  routing: RunLogRouting | null;
   resumedFromNode: string | null;
   manualStages: string[] | null;
   outcome: string;
@@ -81,6 +92,18 @@ export function runLogStageEntries(
       tokenUsage: tokenUsage ?? null,
     }),
   );
+}
+
+// The one mapping from a routing decision to its log fields, shared by every run-log writer.
+export function runLogRouting(routingDecision: RoutingDecision | undefined): RunLogRouting | null {
+  if (routingDecision === undefined) return null;
+  return {
+    source: routingDecision.source,
+    givenContextLevel: routingDecision.givenContextLevel,
+    judgedContextLevel: routingDecision.selfReport?.judgedContextLevel ?? null,
+    contextSufficiency: routingDecision.selfReport?.contextSufficiency ?? null,
+    contextWhy: routingDecision.selfReport?.contextWhy ?? null,
+  };
 }
 
 export function runLogFilePath(): string {

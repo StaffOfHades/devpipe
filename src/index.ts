@@ -15,7 +15,12 @@ import { runEvalHarness } from "./evals.js";
 import { pipelineNodeNames, runPipeline, type PipelineNodeName } from "./pipeline.js";
 import { postStandaloneReview, runStandaloneReview } from "./review.js";
 import { publishTicketBreakdown, runTicketBreakdown } from "./tickets.js";
-import { fetchTrackerTicket, publishMergeRequestTicketNote, trackerTicketMarkdown } from "./tracker.js";
+import {
+  fetchTrackerTicket,
+  issueTaskDescription,
+  publishMergeRequestTicketNote,
+  trackerTicketMarkdown,
+} from "./tracker.js";
 import { runBranchName, worktreesRootForRepository } from "./worktree.js";
 
 async function main(): Promise<void> {
@@ -133,10 +138,7 @@ async function main(): Promise<void> {
     issueMarkdown = trackerTicketMarkdown(trackerTicket);
     issueReference = trackerTicket.ticketReference;
     console.log(`issue: ${trackerTicket.trackerType} ${trackerTicket.ticketReference} — ${trackerTicket.title}`);
-    taskDescription =
-      `Implement ${trackerTicket.trackerType} ticket ${trackerTicket.ticketReference}: ${trackerTicket.title}. ` +
-      `The full ticket text is in the spec directory's issue.md.` +
-      (taskDescription ? ` Additional instructions: ${taskDescription}` : "");
+    taskDescription = issueTaskDescription(trackerTicket, taskDescription);
   } else if (issueFlagValue) {
     issueReference = issueFlagValue;
   }
