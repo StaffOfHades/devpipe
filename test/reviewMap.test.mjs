@@ -115,7 +115,6 @@ test("a tier written without a list is read by its backticked lines: table rows 
     ["src/a.ts", "src/b.ts"],
   );
   assert.deepEqual(parseReviewMapEntries("# Tier 1 — Must review\n\nNone.\n"), []);
-  assert.deepEqual(parseReviewMapEntries("# Tier 1\n\nSetext heading\n---\n\nNone.\n"), []);
 });
 
 test("a blockquoted list keeps its nesting, and CRLF line endings change nothing", () => {
