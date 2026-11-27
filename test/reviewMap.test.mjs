@@ -57,6 +57,40 @@ test("entries are column-0 bullets placed by their first backticked path or path
   assert.deepEqual(parseReviewMapEntries("# Tier 2 — Verify the assumption\n"), []);
 });
 
+test("every list style a model writes by habit is an entry; nested items and thematic breaks are not", () => {
+  const tierDocument = [
+    "# Tier 1 — Must review",
+    "* `src/a.ts` star",
+    "+ `src/b.ts` plus",
+    "1. `src/c.ts` numbered",
+    "2) `src/d.ts` numbered with a paren",
+    "-\t`src/e.ts` tab after the dash",
+    "   - `src/nested.ts` indented to the content column of the item above",
+    "",
+    "   - `src/nested-after-gap.ts` still nested",
+    "* * *",
+    "---",
+    "**bold prose, not an item**",
+  ].join("\n");
+  assert.deepEqual(
+    parseReviewMapEntries(tierDocument).map((entry) => entry.path),
+    ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts"],
+  );
+  const wholeListIndented = "# Tier 1\n\n  - `src/a.ts` one\n  - `src/b.ts` two\n    - `src/c.ts` nested\n";
+  assert.deepEqual(parseReviewMapEntries(wholeListIndented).map((entry) => entry.path), ["src/a.ts", "src/b.ts"]);
+  const itemAfterProse = "- `src/a.ts` one\nprose at column 0\n  - `src/b.ts` an entry again\n";
+  assert.equal(parseReviewMapEntries(itemAfterProse).length, 2);
+});
+
+test("tier 1 written as a numbered, starred or indented list still halts at 5 entries", () => {
+  const entryLines = (bulletFor) =>
+    Array.from({ length: 5 }, (_, index) => `${bulletFor(index)}\`src/file${index}.ts:1-5\` question ${index}?`).join("\n") + "\n";
+  for (const bulletFor of [(index) => `${index + 1}. `, () => "* ", () => "  - ", () => "-\t"]) {
+    const haltCondition = reviewMapHaltCondition(specFolderWithMap({ 1: entryLines(bulletFor) }));
+    assert.equal(haltCondition?.haltReason, "tier 1 has 5 entries, cap is 4");
+  }
+});
+
 test("a full, consistent map reports nothing and prints a clean line", () => {
   const specDirectory = specFolderWithMap({ 1: "- `src/a.ts:1-9` judgment call?\n", 4: "- `test/a.test.ts` tests\n" });
   const findings = reviewMapFindings(["src/a.ts", "test/a.test.ts"], specDirectory);
