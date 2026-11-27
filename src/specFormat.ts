@@ -269,6 +269,7 @@ export function parseReviewMapEntries(tierDocument: string): ReviewMapEntry[] {
     entryContentColumn = columnAfterWhitespace(bulletIndentation.length + bulletMarker.length, bulletGap);
     entryLines.push(line);
   }
+  if (entryLines.length === 0) entryLines = entryLinesOfDocumentWithoutList(documentLines);
   return entryLines.map((entryLine) => {
     const backtickedToken = /`([^`]+)`/.exec(entryLine)?.[1]?.trim();
     if (backtickedToken === undefined) return { path: undefined, lineRange: undefined };
