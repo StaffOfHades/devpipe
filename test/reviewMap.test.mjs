@@ -334,7 +334,7 @@ test("standalone opens review.md with a devpipe note on an AC8 condition, and le
 
   const crowdedWorkspace = specFolderWithMap({ 1: tierOneEntries(5) });
   writeFileSync(join(crowdedWorkspace, "review.md"), "VERDICT: APPROVE\n");
-  noteReviewMapConditionInReview(crowdedWorkspace);
+  assert.equal(noteReviewMapConditionInReview(crowdedWorkspace), true);
   const notedReview = readFileSync(join(crowdedWorkspace, "review.md"), "utf8");
   assert.match(notedReview, /^devpipe note: tier 1 has 5 entries, cap is 4 — .*split/);
   assert.match(notedReview, /\nVERDICT: APPROVE\n$/);
