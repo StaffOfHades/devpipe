@@ -144,6 +144,71 @@ test("tier 1 written as a table, as per-entry headings or as a blockquoted list 
   assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fourRowTable })), undefined);
 });
 
+test("a bullet without a backticked token is a group heading when its nested items carry one", () => {
+  const groupedByKind = [
+    "# Tier 1 — Must review",
+    "",
+    "- Security boundary",
+    "  - `src/auth.ts:10-20` is the token still checked?",
+    "    - why: `verifyToken` moved, sub-detail of the entry above",
+    "  - `./src/session.ts` does logout clear it?",
+    "- **Public contract**",
+    "  - Exports",
+    "    - `src/index.ts:3` is the new export intended?",
+    "- a finding written without a path",
+    "  - why: nothing nested names one either",
+  ].join("\n");
+  assert.deepEqual(parseReviewMapEntries(groupedByKind), [
+    { path: "src/auth.ts", lineRange: "10-20" },
+    { path: "src/session.ts", lineRange: undefined },
+    { path: "src/index.ts", lineRange: "3" },
+    { path: undefined, lineRange: undefined },
+  ]);
+  const findingWithKeyedDetail = "- **Finding 1**: the cap fails open\n  - File: `src/a.ts:1-5`\n  - Question: should it halt?\n";
+  assert.deepEqual(parseReviewMapEntries(findingWithKeyedDetail), [{ path: "src/a.ts", lineRange: "1-5" }]);
+});
+
+test("a file bullet whose nested items open with a bare line range is one entry per range", () => {
+  const groupedByFile = [
+    "- `src/a.ts`",
+    "  - `10-20` is the swap intended?",
+    "  - `:30` and this default?",
+    "  - `L40-L52` irreversible delete?",
+    "- `src/b.ts:1-9` one question",
+    "  - why: `clamp(5, 10, 0)` now returns 5",
+    "  - the requirement says nothing",
+  ].join("\n");
+  assert.deepEqual(parseReviewMapEntries(groupedByFile), [
+    { path: "src/a.ts", lineRange: "10-20" },
+    { path: "src/a.ts", lineRange: "30" },
+    { path: "src/a.ts", lineRange: "40-52" },
+    { path: "src/b.ts", lineRange: "1-9" },
+  ]);
+});
+
+test("tier 1 grouped under category or file bullets still halts at 5 entries, and its nested paths count as placed", () => {
+  const nestedEntries = (firstIndex, entryCount, bullet = "  - ") =>
+    Array.from({ length: entryCount }, (_, offset) => `${bullet}\`src/file${firstIndex + offset}.ts:1-5\` question?`).join("\n");
+  const groupedLayouts = [
+    `- Security\n${nestedEntries(0, 3)}\n- Contracts\n${nestedEntries(3, 2)}\n`,
+    `1. **Security**\n${nestedEntries(0, 3, "   - ")}\n2. **Contracts**\n${nestedEntries(3, 2, "   * ")}\n`,
+    `> - Security\n${nestedEntries(0, 3, ">   - ")}\n> - Contracts\n${nestedEntries(3, 2, ">   - ")}\n`,
+    `- Judgment calls\n  - Parser\n${nestedEntries(0, 4, "    - ")}\n  - Gate\n${nestedEntries(4, 1, "    - ")}\n`,
+  ];
+  const changedPaths = Array.from({ length: 5 }, (_, index) => `src/file${index}.ts`);
+  for (const tierOneBody of groupedLayouts) {
+    const specDirectory = specFolderWithMap({ 1: tierOneBody });
+    assert.equal(reviewMapHaltCondition(specDirectory)?.haltReason, "tier 1 has 5 entries, cap is 4");
+    assert.deepEqual(reviewMapFindings(changedPaths, specDirectory), noFindings);
+  }
+  const fiveRangesInOneFile = "- `src/a.ts`\n" + Array.from({ length: 5 }, (_, index) => `  - \`${index * 10 + 1}-${index * 10 + 9}\` question?`).join("\n") + "\n";
+  assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fiveRangesInOneFile }))?.haltReason, "tier 1 has 5 entries, cap is 4");
+  const fourGrouped = `- Security\n${nestedEntries(0, 2)}\n- Contracts\n${nestedEntries(2, 2)}\n`;
+  assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fourGrouped })), undefined);
+  const fourEntriesWithDetail = Array.from({ length: 4 }, (_, index) => `- \`src/file${index}.ts\` question?\n  - why: \`value\` changes\n  - where: \`caller.ts\`\n`).join("");
+  assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fourEntriesWithDetail })), undefined);
+});
+
 test("an empty tier 1 that says so in prose does not halt", () => {
   for (const emptyTierOneBody of ["None.\n", "No must-review areas in this change.\n", "## Entries\n\nNone.\n", ""]) {
     assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: emptyTierOneBody })), undefined);
