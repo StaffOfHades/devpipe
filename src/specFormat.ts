@@ -211,7 +211,7 @@ export function formatSpecFormatFinding(specFormatFinding: SpecFormatFinding): s
 }
 
 export interface ReviewMapEntry {
-  // Undefined when the bullet names no backticked path; it still counts toward the tier 1 cap.
+  // Undefined when the entry names no backticked path; it still counts toward the tier 1 cap.
   path: string | undefined;
   lineRange: string | undefined;
 }
