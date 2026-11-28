@@ -400,6 +400,38 @@ test("a map halt pre-empts the REQUEST_CHANGES edge and resumes implement with t
   assert.equal(printed.match(/--retry-context/g).length, 1);
 });
 
+test("a map halt that pre-empts the implement edge names the model the edge would have run", () => {
+  assert.equal(implementModelAfterPreemptedReviewEdge("claude-sonnet-5-5", "claude-sonnet-5-5", false), "claude-opus-5-5");
+  assert.equal(implementModelAfterPreemptedReviewEdge("claude-opus-5-5", "claude-opus-5-5", false), "claude-opus-5-5");
+  assert.equal(implementModelAfterPreemptedReviewEdge("claude-opus-5-5", "claude-opus-5-5", true), "claude-opus-5-5");
+  assert.equal(implementModelAfterPreemptedReviewEdge("claude-opus-5-5", "claude-sonnet-5-5", true), "claude-opus-5-5");
+  assert.equal(implementModelAfterPreemptedReviewEdge("some-custom-model", "some-custom-model", false), "some-custom-model");
+
+  const implementResumeFlags = " --issue 44 --implement-model claude-opus-5-5";
+  const requestChangesSpecDirectory = specFolderWithMap({ 1: tierOneEntries(5) });
+  writeFileSync(join(requestChangesSpecDirectory, "review.md"), "VERDICT: REQUEST_CHANGES\n");
+  const requestChangesGate = printedLinesOf(() =>
+    reviewGateBeforeVerdictEdge(requestChangesSpecDirectory, " --issue 44 --implement-model claude-sonnet-5-5", implementResumeFlags),
+  );
+  assert.match(
+    requestChangesGate.printed,
+    /devpipe --issue 44 --implement-model claude-opus-5-5 --retry-context review\.md --spec \S+ --from implement$/,
+  );
+  assert.equal(requestChangesGate.printed.match(/--implement-model/g).length, 1);
+
+  const approvedSpecDirectory = specFolderWithMap({ 1: tierOneEntries(5) });
+  writeFileSync(join(approvedSpecDirectory, "review.md"), "VERDICT: APPROVE\n");
+  const approvedGate = printedLinesOf(() => reviewGateBeforeVerdictEdge(approvedSpecDirectory, " --issue 44", implementResumeFlags));
+  assert.match(approvedGate.printed, /devpipe --issue 44 --spec \S+ --from merge-request$/);
+
+  const missingTierOneSpecDirectory = specFolderWithMap({}, { omit: ["review-tier-1.md"] });
+  writeFileSync(join(missingTierOneSpecDirectory, "review.md"), "VERDICT: REQUEST_CHANGES\n");
+  const missingTierOneGate = printedLinesOf(() =>
+    reviewGateBeforeVerdictEdge(missingTierOneSpecDirectory, " --issue 44", implementResumeFlags),
+  );
+  assert.match(missingTierOneGate.printed, /devpipe --issue 44 --spec \S+ --from review$/);
+});
+
 test("a map halt after APPROVE resumes at merge-request; a clean map passes the verdict to its edge", () => {
   const crowdedSpecDirectory = specFolderWithMap({ 1: tierOneEntries(5) });
   writeFileSync(join(crowdedSpecDirectory, "review.md"), "VERDICT: APPROVE\n");
