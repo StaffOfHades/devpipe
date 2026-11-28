@@ -47,6 +47,13 @@ const stageModelTable: Record<string, Record<ComplexityTier, string>> = {
     standard: "claude-sonnet-5-5",
     deep: "claude-opus-5-5",
   },
+  // Trivial runs skip tdd in code; the row exists so the table stays total. tdd writes
+  // implement's gate, so it gets implement's model (upward bias, design direction 4).
+  tdd: {
+    trivial: "claude-sonnet-5-5",
+    standard: "claude-opus-5-5",
+    deep: "claude-opus-5-5",
+  },
   implement: {
     trivial: "claude-sonnet-5-5",
     standard: "claude-opus-5-5",
