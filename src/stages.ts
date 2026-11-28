@@ -1,8 +1,18 @@
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
-import { basename } from "node:path";
+import { existsSync } from "node:fs";
+import { basename, join } from "node:path";
 import type { WriteScope } from "./guardrails.js";
 import { loadPromptFile } from "./prompts.js";
 import { reviewMapFileNames, specDocumentLineCap } from "./specFormat.js";
+import { tddStubToken, type TestFramework } from "./tdd.js";
+
+// What code knows about the tdd stage's work, computed by the pipeline from the worktree;
+// each stage's prompt takes only the part it needs.
+export interface TddPromptContext {
+  detectedTestFrameworks?: TestFramework[];
+  tddFilePaths?: string[];
+  tddFilesChangedSinceUnmark?: string[];
+}
 
 export interface PipelineStageDefinition {
   stageName: string;
@@ -14,9 +24,9 @@ export interface PipelineStageDefinition {
   // log has recorded for the stage. Interactive sessions are uncapped — the human is.
   maximumTurns: number;
   systemPrompt: string;
-  buildPrompt: (specDirectory: string, taskDescription: string, baseCommitSha?: string) => string;
-  buildRetryPrompt?: (specDirectory: string, retryContextFileName: string) => string;
-  buildInteractivePrompt?: (specDirectory: string, taskDescription: string) => string;
+  buildPrompt: (specDirectory: string, taskDescription: string, baseCommitSha?: string, tddPromptContext?: TddPromptContext) => string;
+  buildRetryPrompt?: (specDirectory: string, retryContextFileName: string, tddPromptContext?: TddPromptContext) => string;
+  buildInteractivePrompt?: (specDirectory: string, taskDescription: string, tddPromptContext?: TddPromptContext) => string;
   interactive?: boolean;
   outputArtifact: string;
 }
@@ -60,6 +70,53 @@ function implementationNotesInstruction(specDirectory: string): string {
     `Record in ${specDirectory}/implementation-notes.md only your decisions and your departures ` +
     `from the solution, one DECIDED: line each with a one-line why — a decision log, not an ` +
     `account of steps, checks, or test runs. ${specAuthoringInstruction}`
+  );
+}
+
+export const tddPlanFileName = "plan.md";
+
+function tddWorkInstruction(specDirectory: string, tddPromptContext: TddPromptContext | undefined): string {
+  const detectedTestFrameworks = tddPromptContext?.detectedTestFrameworks ?? [];
+  const frameworkSentence =
+    detectedTestFrameworks.length > 0 ? `Test frameworks detected in this repository: ${detectedTestFrameworks.join(", ")}. ` : "";
+  return (
+    `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md and ${specDirectory}/solution.md. ` +
+    frameworkSentence +
+    `Write the failing tests for the DECIDED solution into the repository, each under its framework's ` +
+    `expected-failure marker, and ${specDirectory}/${tddPlanFileName}: every acceptance criterion in ` +
+    `requirements.md mapped to at least one test (file and test name) or to a one-line reason it is not ` +
+    `unit-testable, then the implementation outline, each test mapped to an outline step. ${specAuthoringInstruction}`
+  );
+}
+
+// AC5: a spec folder without plan.md (an older run, or a trivial one) gets today's prompt.
+function implementTddTargetInstruction(specDirectory: string, tddPromptContext: TddPromptContext | undefined): string {
+  if (!existsSync(join(specDirectory, tddPlanFileName))) return "";
+  const tddFilePaths = tddPromptContext?.tddFilePaths ?? [];
+  const fileListText = tddFilePaths.length > 0 ? ` (${tddFilePaths.join(", ")})` : "";
+  return (
+    `Read ${specDirectory}/${tddPlanFileName} too: its outline is your order of work, and the tests the tdd stage ` +
+    `wrote${fileListText} are your target — make them pass. devpipe has already removed their expected-failure ` +
+    `markers. Replace every placeholder whose file name carries ${tddStubToken} with real code at the real path ` +
+    `and delete the placeholder; validate fails while one remains. Change a tdd-written file only when its test ` +
+    `is wrong, with a DECIDED: line in implementation-notes.md naming the file, why the test was wrong and the ` +
+    `fix. If you judge a test wrong but cannot say why or how to fix it, write an OPEN: line in ` +
+    `implementation-notes.md naming it and stop: the run halts for the human. `
+  );
+}
+
+function reviewTddInstruction(specDirectory: string, tddPromptContext: TddPromptContext | undefined): string {
+  if (!existsSync(join(specDirectory, tddPlanFileName))) return "";
+  const changedTddFiles = tddPromptContext?.tddFilesChangedSinceUnmark ?? [];
+  const changedFilesSentence =
+    changedTddFiles.length > 0
+      ? `Implement changed these tdd-written test files: ${changedTddFiles.join(", ")}. Each needs a DECIDED: ` +
+        `line in implementation-notes.md naming it, why the test was wrong and the fix; a changed file without ` +
+        `one is a finding.`
+      : `Implement changed no tdd-written test file.`;
+  return (
+    ` The tests mapped in ${specDirectory}/${tddPlanFileName} were written before the code by the tdd stage; ` +
+    `check the work against that file's acceptance-criteria map and outline. ${changedFilesSentence}`
   );
 }
 
@@ -173,21 +230,44 @@ export const pipelineStages: PipelineStageDefinition[] = [
     outputArtifact: "solution.md",
   },
   {
+    stageName: "tdd",
+    // Bash runs the suite; the shell still cannot change the repository (non-owning scope),
+    // so Write/Edit, path-checked and committed per file, is the only way tests get in.
+    allowedTools: ["Read", "Glob", "Grep", "Bash", "Write", "Edit"],
+    disallowedTools: ["WebSearch", "WebFetch"],
+    writeScope: "spec-folder-and-tests",
+    // No run log yet; between research's and implement's caps until one exists.
+    maximumTurns: 120,
+    systemPrompt: loadPromptFile("tdd.md"),
+    buildPrompt: (specDirectory, taskDescription, _baseCommitSha, tddPromptContext) =>
+      `Task: ${taskDescription}\n\n${tddWorkInstruction(specDirectory, tddPromptContext)}`,
+    buildInteractivePrompt: (specDirectory, taskDescription, tddPromptContext) =>
+      `Task: ${taskDescription}\n\n${tddWorkInstruction(specDirectory, tddPromptContext)} ` +
+      `Then present in chat, tersely: the tests by file and name, the outline, and your concerns. I will ` +
+      `adjust; fold each adjustment into the tests and ${tddPlanFileName}. ${editInPlaceInstruction}` +
+      `Anything decided in this conversation must land in the files — the transcript is discarded. ` +
+      `${openQuestionsInFileInstruction} Iterate until I approve.`,
+    interactive: true,
+    outputArtifact: tddPlanFileName,
+  },
+  {
     stageName: "implement",
     allowedTools: ["Read", "Glob", "Grep", "Edit", "Write", "Bash"],
     disallowedTools: ["WebSearch", "WebFetch"],
     writeScope: "repository",
     maximumTurns: 250,
     systemPrompt: loadPromptFile("implement.md"),
-    buildPrompt: (specDirectory) =>
+    buildPrompt: (specDirectory, _taskDescription, _baseCommitSha, tddPromptContext) =>
       `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md, and ` +
       `${specDirectory}/solution.md. Implement the DECIDED solution. ` +
+      implementTddTargetInstruction(specDirectory, tddPromptContext) +
       `${implementationNotesInstruction(specDirectory)} Run tests before declaring completion.`,
-    buildRetryPrompt: (specDirectory, retryContextFileName) =>
+    buildRetryPrompt: (specDirectory, retryContextFileName, tddPromptContext) =>
       `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md, ` +
       `${specDirectory}/solution.md, and ${specDirectory}/${retryContextFileName}. Your ` +
       `previous implementation attempt did not pass; ${retryContextFileName} records exactly ` +
       `what failed or was found wanting. Address every item in it. ` +
+      implementTddTargetInstruction(specDirectory, tddPromptContext) +
       `${implementationNotesInstruction(specDirectory)} Update the notes in place: a decision ` +
       `this attempt changes gets a new DECIDED: line superseding the old one, never a history ` +
       `of attempts. Run tests before declaring completion.`,
@@ -202,9 +282,10 @@ export const pipelineStages: PipelineStageDefinition[] = [
     writeScope: "spec-folder",
     maximumTurns: 80,
     systemPrompt: loadPromptFile("review.md"),
-    buildPrompt: (specDirectory, _taskDescription, baseCommitSha) =>
+    buildPrompt: (specDirectory, _taskDescription, baseCommitSha, tddPromptContext) =>
       `Read ${specDirectory}/requirements.md and ${specDirectory}/solution.md; consult ` +
-      `${specDirectory}/implementation-notes.md for recorded reasoning behind departures. ` +
+      `${specDirectory}/implementation-notes.md for recorded reasoning behind departures.` +
+      `${reviewTddInstruction(specDirectory, tddPromptContext)} ` +
       `The run started from commit ${baseCommitSha ?? "(see base-commit.md)"}; run ` +
       `git diff ${baseCommitSha ?? "<base commit>"} via Bash to see all changes. Write ` +
       `${specDirectory}/review.md with findings and a verdict line: VERDICT: APPROVE or ` +
