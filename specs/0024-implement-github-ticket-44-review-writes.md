@@ -33,6 +33,9 @@ DECIDED: the completeness check is print-only in both modes — unplaced files, 
 DECIDED: `--post` publishes review.md followed by the map files; a body over the 65,536 UTF-16-unit cap is refused and reported, never truncated.
 DECIDED: the merge-request description names tier 1 and 2 areas as places to look and never copies entries.
 DECIDED: no new marker line and no format rule change — map files join the existing lint lists; specFormatVersion stays 2.
+DECIDED: a pure rename with no references to the old path left in the repo is tier 4 — outside links are never checkable from the diff, and the reviewer put one in tier 2 under "unsure, go higher".
+DECIDED: the spec-authoring skill bans a marker word opening a line or bullet as a label — the reviewer wrote `- DECIDED … honoured` compliance bullets that the lint flags; the lint rule is unchanged.
+DECIDED: the rename eval asks for the rename in requirements and accepts tier 2 or 4 — an unrequested rename is rightly tier 1 scope creep, and tier 2 is a cautious miss, not a wrong one.
 
 ## Chosen solution
 
@@ -48,7 +51,9 @@ Status-quo over a dedicated module and quick-and-dirty. Flat files beside review
 ## Verification
 
 - Unit, 2026-11-27: `npm test` 196 pass, 0 fail. The new tests cover each placement case (complete, one uncovered, rename, deletion, split by range, duplicate without ranges, empty tier, missing map file) through real git, the halts and their resume commands, retirement, the standalone note and post assembly.
-- Not run live: the regression evals `review-map-tiers-weak-test` (must fail on the pre-change prompt) and `merge-request-names-review-areas`, and the four existing expectedVerdict evals, whose outcomes the new halts could change. Paid runs, owner's call before merge.
+- Live, 2026-11-28: full eval suite 15 of 16 pass ($3.67), including `merge-request-names-review-areas` and every existing expectedVerdict eval; the one failure, `review-map-tiers-weak-test`, put the unrequested rename in tier 1.
+- Live, 2026-11-28, after the rename rule, eval fixture fix and skill rule: `review-map-tiers-weak-test`, `halt-on-weakened-tests` and `review-lint-clean-on-correct-clamp` (twice) pass; that lint eval had failed 2 of 2 on `- DECIDED` label bullets before the skill rule.
+- Not run live: `review-map-tiers-weak-test` on the pre-change prompt (expected to fail, no tier files). Plan, solution and implement evals not re-run since the skill rule.
 - Not run live: standalone review on a scratch PR and `--post` to a real forge.
 
 Related: [spec format lint](./0020-stop-spec-format-drift-every-spec-writin.md) and [solution stage](./0010-solution-stage.md) define the seams this change reuses.

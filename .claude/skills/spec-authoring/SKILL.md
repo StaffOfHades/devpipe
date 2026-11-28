@@ -33,6 +33,8 @@ Each unit of work gets `specs/NNNN-slug/` containing:
    there. Keep decisions in their own section and open questions in a final section of their own.
    A marker word never opens a wrapped continuation line: the lint reads every line start, indented or
    not, so a wrap beginning `DECIDED supersedes` is flagged as a malformed marker — reflow the wrap.
+   Nor does one open a line or bullet as a label: `- DECIDED inclusive bounds: honoured` is flagged
+   too — write `- The DECIDED inclusive bounds hold`.
 5. Reference code as `path/to/file.ts:123`. No fenced blocks of any kind in working spec documents —
    not code, not command output, not logs: summarize what output showed in a line instead.
 6. Check earlier specs in `specs/` for conflicting or related decisions before writing new ones.
