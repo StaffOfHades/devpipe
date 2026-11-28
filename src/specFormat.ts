@@ -286,31 +286,50 @@ function reviewMapEntryOfLine(entryLine: string): ReviewMapEntry {
 
 const leadingBacktickedLineRangePattern = /^`\s*(:?L?)(\d+)(?:\s*-\s*L?(\d+))?\s*`/;
 
+// A lone number is a line only where the caller says so: under an entry with its own text it
+// is as likely a quoted value ("`5` retries by default"), so there a range needs a `:` or `L`
+// prefix or a span.
+function leadingBacktickedLineRange(itemText: string, loneNumberIsLine: boolean): string | undefined {
+  const rangeMatch = leadingBacktickedLineRangePattern.exec(itemText);
+  if (rangeMatch === null) return undefined;
+  const [, linePrefix, startLine, endLine] = rangeMatch;
+  if (linePrefix === "" && endLine === undefined && !loneNumberIsLine) return undefined;
+  return endLine === undefined ? startLine : `${startLine}-${endLine}`;
+}
+
+// An entry of a file stays an entry beside the items nested in it that open with a backticked
+// line range: each is a further entry of that file, and the entry may carry a question of its
+// own. Its other nested items are sub-detail ("why: `x`") and count nothing.
+function entryBesideItsNestedRanges(entryOfFile: ReviewMapEntry, nestedItems: ReviewMapListItem[]): ReviewMapEntry[] {
+  const entriesOfNestedRanges = nestedItems.flatMap((nestedItem) => {
+    const lineRange = leadingBacktickedLineRange(nestedItem.text, false);
+    return lineRange === undefined ? [] : [{ path: entryOfFile.path, lineRange }];
+  });
+  return [entryOfFile, ...entriesOfNestedRanges];
+}
+
 // The entries are the outermost items that carry a backticked token. An item with none is a
 // group heading ("- Security boundary") when items nested in it carry one, at any depth: they
 // are counted in its place, or a tier 1 grouped by kind would pass the cap with any number of
-// entries. Under an item that does carry a token, nested items are its sub-detail ("why: `x`")
-// and count nothing — except items that open with a backticked line range, which are further
-// entries of that file, one per range. The item itself stays an entry beside them, since it
-// may carry a question of its own; only a bare file heading (the path and nothing else) is
-// replaced by its ranges. A lone number is a line only under such a heading: under an entry
-// with its own text it is as likely a quoted value ("`5` retries by default"), so there a
-// range needs a `:` or `L` prefix or a span. Empty when nothing in the item carries a token.
+// entries. A bare file heading (the path, with or without a range, and nothing else but
+// punctuation) asks no question of its own, so every item nested directly in it is one entry
+// of that file in its place — whether it opens with a backticked range or is a question in
+// prose, or four files grouped this way would hold any number of questions under the cap. Such
+// an entry takes its own leading range when one parses, the heading's otherwise. Empty when
+// nothing in the item carries a token.
 function backtickedEntriesOfListItem(listItem: ReviewMapListItem): ReviewMapEntry[] {
   const entryOfItem = reviewMapEntryOfLine(listItem.text);
   if (entryOfItem.path === undefined) return listItem.nestedItems.flatMap(backtickedEntriesOfListItem);
-  const itemIsBareFileHeading =
-    entryOfItem.lineRange === undefined && !/[\p{L}\p{N}]/u.test(listItem.text.replace(/`[^`]+`/, ""));
-  const entriesOfNestedRanges = listItem.nestedItems.flatMap((nestedItem) => {
-    const rangeMatch = leadingBacktickedLineRangePattern.exec(nestedItem.text);
-    if (rangeMatch === null) return [];
-    const [, linePrefix, startLine, endLine] = rangeMatch;
-    if (linePrefix === "" && endLine === undefined && !itemIsBareFileHeading) return [];
-    return [{ path: entryOfItem.path, lineRange: endLine === undefined ? startLine : `${startLine}-${endLine}` }];
-  });
-  return itemIsBareFileHeading && entriesOfNestedRanges.length > 0
-    ? entriesOfNestedRanges
-    : [entryOfItem, ...entriesOfNestedRanges];
+  const itemIsBareFileHeading = !/[\p{L}\p{N}]/u.test(listItem.text.replace(/`[^`]+`/, ""));
+  if (!itemIsBareFileHeading || listItem.nestedItems.length === 0) {
+    return entryBesideItsNestedRanges(entryOfItem, listItem.nestedItems);
+  }
+  return listItem.nestedItems.flatMap((nestedItem) =>
+    entryBesideItsNestedRanges(
+      { path: entryOfItem.path, lineRange: leadingBacktickedLineRange(nestedItem.text, true) ?? entryOfItem.lineRange },
+      nestedItem.nestedItems,
+    ),
+  );
 }
 
 // A top-level item with no backticked token anywhere in it is still one entry: a finding
