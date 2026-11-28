@@ -1031,15 +1031,15 @@ export async function runPipeline(
     } else if (currentNode === "implement") {
       currentNode = "validate";
     } else if (currentNode === "review") {
-      const implementModelOfReviewEdge = implementModelAfterPreemptedReviewEdge(
-        implementModelIdentifier,
-        startingImplementModelIdentifier,
-        sameModelRetrySpent,
-      );
       const reviewGate = reviewGateBeforeVerdictEdge(
         specDirectory,
         persistentResumeFlags,
-        `${issueResumeFlags} --implement-model ${implementModelOfReviewEdge}`,
+        implementResumeFlagsAfterPreemptedReviewEdge(
+          issueReference,
+          implementModelIdentifier,
+          startingImplementModelIdentifier,
+          sameModelRetrySpent,
+        ),
       );
       if (reviewGate.haltOutcome !== undefined) {
         pipelineOutcome = reviewGate.haltOutcome;
