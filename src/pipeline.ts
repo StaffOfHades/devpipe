@@ -1011,7 +1011,16 @@ export async function runPipeline(
     } else if (currentNode === "implement") {
       currentNode = "validate";
     } else if (currentNode === "review") {
-      const reviewGate = reviewGateBeforeVerdictEdge(specDirectory, persistentResumeFlags);
+      const implementModelOfReviewEdge = implementModelAfterPreemptedReviewEdge(
+        implementModelIdentifier,
+        startingImplementModelIdentifier,
+        sameModelRetrySpent,
+      );
+      const reviewGate = reviewGateBeforeVerdictEdge(
+        specDirectory,
+        persistentResumeFlags,
+        `${issueResumeFlags} --implement-model ${implementModelOfReviewEdge}`,
+      );
       if (reviewGate.haltOutcome !== undefined) {
         pipelineOutcome = reviewGate.haltOutcome;
         return stageResults;
