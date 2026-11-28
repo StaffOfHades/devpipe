@@ -3,6 +3,11 @@ type: feature-summary
 title: Review priority map for the human reviewer
 description: The review stage writes four tier files and a coverage map that place each changed file by the depth of check it needs, with halts on an oversized tier 1 and a print-only completeness check.
 tags: [review, reviewer, review-map, evals, spec-format]
+generated:
+  by: devpipe/merge-request
+  at: "2026-11-28T02:54:44.346Z"
+sources:
+  - "#44"
 ---
 
 # Review priority map for the human reviewer
