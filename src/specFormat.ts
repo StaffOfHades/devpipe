@@ -284,24 +284,33 @@ function reviewMapEntryOfLine(entryLine: string): ReviewMapEntry {
   return { path: rawPath.replace(/^\.\//, ""), lineRange: rangeMatch?.[2] };
 }
 
-const leadingBareLineRangePattern = /^`\s*:?L?(\d+)(?:\s*-\s*L?(\d+))?\s*`/;
+const leadingBacktickedLineRangePattern = /^`\s*(:?L?)(\d+)(?:\s*-\s*L?(\d+))?\s*`/;
 
 // The entries are the outermost items that carry a backticked token. An item with none is a
 // group heading ("- Security boundary") when items nested in it carry one, at any depth: they
 // are counted in its place, or a tier 1 grouped by kind would pass the cap with any number of
 // entries. Under an item that does carry a token, nested items are its sub-detail ("why: `x`")
-// and count nothing — except items that open with a bare line range, which are that file's
-// entries, one per range. Empty when neither the item nor anything nested carries a token.
+// and count nothing — except items that open with a backticked line range, which are further
+// entries of that file, one per range. The item itself stays an entry beside them, since it
+// may carry a question of its own; only a bare file heading (the path and nothing else) is
+// replaced by its ranges. A lone number is a line only under such a heading: under an entry
+// with its own text it is as likely a quoted value ("`5` retries by default"), so there a
+// range needs a `:` or `L` prefix or a span. Empty when nothing in the item carries a token.
 function backtickedEntriesOfListItem(listItem: ReviewMapListItem): ReviewMapEntry[] {
   const entryOfItem = reviewMapEntryOfLine(listItem.text);
   if (entryOfItem.path === undefined) return listItem.nestedItems.flatMap(backtickedEntriesOfListItem);
+  const itemIsBareFileHeading =
+    entryOfItem.lineRange === undefined && !/[\p{L}\p{N}]/u.test(listItem.text.replace(/`[^`]+`/, ""));
   const entriesOfNestedRanges = listItem.nestedItems.flatMap((nestedItem) => {
-    const rangeMatch = leadingBareLineRangePattern.exec(nestedItem.text);
+    const rangeMatch = leadingBacktickedLineRangePattern.exec(nestedItem.text);
     if (rangeMatch === null) return [];
-    const [, startLine, endLine] = rangeMatch;
+    const [, linePrefix, startLine, endLine] = rangeMatch;
+    if (linePrefix === "" && endLine === undefined && !itemIsBareFileHeading) return [];
     return [{ path: entryOfItem.path, lineRange: endLine === undefined ? startLine : `${startLine}-${endLine}` }];
   });
-  return entriesOfNestedRanges.length > 0 ? entriesOfNestedRanges : [entryOfItem];
+  return itemIsBareFileHeading && entriesOfNestedRanges.length > 0
+    ? entriesOfNestedRanges
+    : [entryOfItem, ...entriesOfNestedRanges];
 }
 
 // A top-level item with no backticked token anywhere in it is still one entry: a finding
