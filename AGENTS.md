@@ -94,7 +94,7 @@ Only what is still open. The dated verification history lives on each spec's iss
 - Escalation: the same-model retry, declining with `--retry-context`, retry-cap exhaustion, and fable-5-2 running a stage (fable-5-1 ran implement once, 2026-10-29, after a live approval halt).
 - Halts never fired live: plan usage limit, turn cap, stage-ended-early, validation timeout.
 - All of PR #3 beyond the unit suite: gates on `--stages` runs, review-round retirement, base-commit validation config, `task.md` resume, non-owning shell refusals, stage leftovers set aside, `tokenUsage` in a live run-log line.
-- Cleanup: interrupted-cleanup reuse and `--force` by name. Configured `publishOnMergeRequest` (only the flag override exercised).
+- Cleanup: interrupted-cleanup reuse. Configured `publishOnMergeRequest` (only the flag override exercised).
 - Router level 2 input (ticket text on `--issue` runs, forced re-rating from issue.md) and the router self-report (CONTEXT-LEVEL / CONTEXT-SUFFICIENCY, complexity.md and run-log `routing`): unit-tested only; the new prompt and `router-ticket-title-understates` eval never run live.
 - Review map (0024): the tier prompt and the two evals (`review-map-tiers-weak-test`, `merge-request-names-review-areas`) never run live, nor shown failing on the old prompts; the four expectedVerdict evals not rerun against the new review prompt; AC8 halts, the stage-end map check and standalone map/note/`--post` body unit-tested only.
 - `runPipeline`'s eval tier-pin forwarding has no unit test (seen working live). The plan.md rule behind halt-on-divergent-solutions has one passing sample.
