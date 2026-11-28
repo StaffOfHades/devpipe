@@ -480,6 +480,30 @@ test("a map halt that pre-empts the implement edge names the model the edge woul
   assert.match(missingTierOneGate.printed, /devpipe --issue 44 --spec \S+ --from review$/);
 });
 
+test("the implement-resume flags of a map halt keep the issue and name exactly one implement model", () => {
+  assert.equal(
+    implementResumeFlagsAfterPreemptedReviewEdge("44", "claude-sonnet-5-5", "claude-sonnet-5-5", false),
+    " --issue 44 --implement-model claude-opus-5-5",
+  );
+  assert.equal(
+    implementResumeFlagsAfterPreemptedReviewEdge(undefined, "claude-opus-5-5", "claude-sonnet-5-5", true),
+    " --implement-model claude-opus-5-5",
+  );
+
+  // After an --implement-model override the persistent flags already carry the flag.
+  const specDirectory = specFolderWithMap({ 1: tierOneEntries(5) });
+  writeFileSync(join(specDirectory, "review.md"), "VERDICT: REQUEST_CHANGES\n");
+  const { printed } = printedLinesOf(() =>
+    reviewGateBeforeVerdictEdge(
+      specDirectory,
+      " --issue 44 --implement-model claude-sonnet-5-5",
+      implementResumeFlagsAfterPreemptedReviewEdge("44", "claude-sonnet-5-5", "claude-sonnet-5-5", false),
+    ),
+  );
+  assert.match(printed, /devpipe --issue 44 --implement-model claude-opus-5-5 --retry-context review\.md --spec \S+ --from implement$/);
+  assert.equal(printed.match(/--implement-model/g).length, 1);
+});
+
 test("a map halt after APPROVE resumes at merge-request; a clean map passes the verdict to its edge", () => {
   const crowdedSpecDirectory = specFolderWithMap({ 1: tierOneEntries(5) });
   writeFileSync(join(crowdedSpecDirectory, "review.md"), "VERDICT: APPROVE\n");
