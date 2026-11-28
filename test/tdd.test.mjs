@@ -1,0 +1,334 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileWriteDenialReason, bashDenialReason } from "../dist/guardrails.js";
+import {
+  addedLineNumbersOfDiff,
+  confirmTddTestsRed,
+  countTddMarkers,
+  countTestDeclarations,
+  detectTestFrameworks,
+  isTddWritablePath,
+  stripTddMarkers,
+  tddFilesChangedSinceUnmark,
+  tddUnmarkCommitSubject,
+  tddValidationFailures,
+} from "../dist/tdd.js";
+import {
+  implementEntryHaltDecision,
+  implementExitHaltDecision,
+  pipelineNodeNames,
+  runValidationNode,
+  solutionGateHaltDecision,
+  stageSkippedAtTier,
+  tddEntryHaltDecision,
+  tddExitHaltDecision,
+} from "../dist/pipeline.js";
+import { pipelineStages } from "../dist/stages.js";
+
+const temporaryDirectory = (prefix = "devpipe-tdd-test-") => mkdtempSync(join(tmpdir(), prefix));
+const denied = (reason) => assert.ok(reason !== undefined, "expected a denial");
+const allowed = (reason) => assert.equal(reason, undefined);
+
+test("AC2: tdd writes only test-shaped worktree paths and only plan.md in the spec folder", () => {
+  for (const relativePath of [
+    "test/average.test.js",
+    "src/__tests__/average.ts",
+    "tests/fixtures/data.json",
+    "lib/average.test.ts",
+    "spec/models/user_spec.rb",
+    "spec/support/helpers.rb",
+    "app/models/user_spec.rb",
+    "src/average.spec.ts",
+    "src/average.spec.mjs",
+    "src/average.devpipe_tdd_stub.js",
+    "app/models/DevpipeTddStub.rb",
+    "src/devpipe-tdd-stub/index.ts",
+    "src/Testing/helper.ts",
+  ]) {
+    assert.equal(isTddWritablePath(relativePath), true, relativePath);
+  }
+  for (const relativePath of ["src/average.js", "app/models/user.rb", "README.md", "specs/0001-x.md", "src/average.specs.ts", "src/spec.ts", "package.json"]) {
+    assert.equal(isTddWritablePath(relativePath), false, relativePath);
+  }
+
+  const workingDirectory = temporaryDirectory("devpipe-tdd-guardrails-");
+  const specDirectory = join(workingDirectory, "specs", "0001-x");
+  mkdirSync(specDirectory, { recursive: true });
+  mkdirSync(join(workingDirectory, ".git"));
+  writeFileSync(join(workingDirectory, ".devpipe.json"), "{}\n");
+  const context = { stageName: "tdd", workingDirectory, specDirectory, writeScope: "spec-folder-and-tests" };
+  allowed(fileWriteDenialReason("specs/0001-x/plan.md", context));
+  denied(fileWriteDenialReason("specs/0001-x/solution.md", context));
+  denied(fileWriteDenialReason("specs/0001-x/implementation-notes.md", context));
+  allowed(fileWriteDenialReason("test/average.test.js", context));
+  allowed(fileWriteDenialReason(join(workingDirectory, "spec", "average_spec.rb"), context));
+  denied(fileWriteDenialReason("src/average.js", context));
+  denied(fileWriteDenialReason(join(tmpdir(), "test", "outside.test.js"), context));
+  denied(fileWriteDenialReason(".devpipe.json", context));
+  denied(fileWriteDenialReason(".git/test", context));
+  assert.match(bashDenialReason("echo x > test/a.test.js", context) ?? "", /never changes the repository/);
+});
+
+test("framework detection reads package.json scripts and dependencies and Gemfile.lock", () => {
+  const repositoryWith = (files) => {
+    const directory = temporaryDirectory("devpipe-tdd-frameworks-");
+    for (const [fileName, content] of Object.entries(files)) writeFileSync(join(directory, fileName), content);
+    return directory;
+  };
+  const manifest = (fields) => JSON.stringify(fields);
+  assert.deepEqual(detectTestFrameworks(repositoryWith({})), []);
+  assert.deepEqual(detectTestFrameworks(repositoryWith({ "package.json": manifest({ scripts: { test: "npm run build && node --test" } }) })), ["node:test"]);
+  assert.deepEqual(detectTestFrameworks(repositoryWith({ "package.json": manifest({ devDependencies: { jest: "^29.7.0" } }) })), ["jest"]);
+  assert.deepEqual(detectTestFrameworks(repositoryWith({ "package.json": manifest({ devDependencies: { jest: "^26.0.0" } }) })), []);
+  assert.deepEqual(detectTestFrameworks(repositoryWith({ "package.json": manifest({ devDependencies: { jest: "^26.0.0", "jest-circus": "^26.0.0" } }) })), ["jest"]);
+  assert.deepEqual(
+    detectTestFrameworks(repositoryWith({ "package.json": manifest({ devDependencies: { jest: "^29.0.0" }, jest: { testRunner: "jest-jasmine2" } }) })),
+    [],
+  );
+  assert.deepEqual(detectTestFrameworks(repositoryWith({ "package.json": manifest({ devDependencies: { vitest: "^4.1.0" } }) })), ["vitest"]);
+  assert.deepEqual(detectTestFrameworks(repositoryWith({ "package.json": manifest({ scripts: { test: "mocha" } }) })), []);
+  assert.deepEqual(detectTestFrameworks(repositoryWith({ "Gemfile.lock": "GEM\n  specs:\n    rspec-rails (7.0.1)\n" })), ["rspec"]);
+  assert.deepEqual(detectTestFrameworks(repositoryWith({ "Gemfile.lock": "GEM\n  specs:\n    minitest (5.0)\n" })), []);
+});
+
+test("markers and declarations are counted per language; stripping touches only the given lines", () => {
+  const nodeText = 'test("a", { todo: true }, async () => {});\ntest("b", { todo: true }, () => {});\nt.test("sub", () => {});\n';
+  assert.equal(countTddMarkers(nodeText, "test/a.test.js"), 2);
+  assert.equal(countTestDeclarations(nodeText.split("\n"), "test/a.test.js"), 2);
+  assert.equal(countTddMarkers('test.failing("a", () => {});\nit.fails("b", () => {});\n', "a.spec.ts"), 2);
+  assert.equal(countTddMarkers('  pending("devpipe tdd")\n  pending "devpipe tdd"\n  pending("other")\n', "spec/a_spec.rb"), 2);
+  assert.equal(countTestDeclarations(['  it "adds" do', "  specify { expect(1) }", "  it(\"x\") { }", "  item = 1"], "spec/a_spec.rb"), 3);
+  assert.equal(countTddMarkers("{ todo: true }", "fixtures/data.json"), 0);
+
+  assert.equal(stripTddMarkers(nodeText, "test/a.test.js", new Set([2])), 'test("a", { todo: true }, async () => {});\ntest("b", () => {});\nt.test("sub", () => {});\n');
+  assert.equal(stripTddMarkers('test.failing("a", fn);\nit.fails("b", fn);', "a.spec.ts", new Set([1, 2])), 'test("a", fn);\nit("b", fn);');
+  assert.equal(
+    stripTddMarkers('it "adds" do\n  pending("devpipe tdd")\n  expect(add(1, 2)).to eq(3)\nend', "spec/a_spec.rb", new Set([1, 2, 3, 4])),
+    'it "adds" do\n  expect(add(1, 2)).to eq(3)\nend',
+  );
+  assert.deepEqual([...addedLineNumbersOfDiff("@@ -0,0 +1,3 @@\n+a\n+b\n+c\n@@ -10 +12 @@\n-x\n+y\n@@ -20,2 +24,0 @@\n")], [1, 2, 3, 12]);
+});
+
+function gitIn(directory, ...gitArguments) {
+  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...gitArguments], { cwd: directory, stdio: "pipe" }).toString().trim();
+}
+
+// A node:test target with one pre-existing todo test the check must never count or strip.
+function nodeTestRepository() {
+  const repositoryDirectory = temporaryDirectory("devpipe-tdd-repo-");
+  mkdirSync(join(repositoryDirectory, "src"));
+  mkdirSync(join(repositoryDirectory, "test"));
+  writeFileSync(join(repositoryDirectory, "package.json"), JSON.stringify({ type: "module", scripts: { test: "node --test" } }));
+  writeFileSync(join(repositoryDirectory, ".devpipe.json"), JSON.stringify({ validationCommands: ["node --test"] }));
+  writeFileSync(join(repositoryDirectory, "src", "calculator.js"), "export const add = (left, right) => left + right;\n");
+  writeFileSync(
+    join(repositoryDirectory, "test", "calculator.test.js"),
+    'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { add } from "../src/calculator.js";\n\n' +
+      'test("add sums", () => {\n  assert.equal(add(2, 3), 5);\n});\n\ntest("someday", { todo: true }, () => {\n  assert.fail("not yet");\n});\n',
+  );
+  gitIn(repositoryDirectory, "init", "--quiet");
+  gitIn(repositoryDirectory, "add", "-A");
+  gitIn(repositoryDirectory, "commit", "--quiet", "-m", "baseline");
+  const specDirectory = join(repositoryDirectory, "specs", "0001-average");
+  mkdirSync(specDirectory, { recursive: true });
+  writeFileSync(join(specDirectory, "base-commit.md"), `BASE-COMMIT: ${gitIn(repositoryDirectory, "rev-parse", "HEAD")}\n`);
+  writeFileSync(join(repositoryDirectory, ".gitignore"), "specs/\n");
+  gitIn(repositoryDirectory, "add", ".gitignore");
+  gitIn(repositoryDirectory, "commit", "--quiet", "-m", "ignore specs");
+  return { repositoryDirectory, specDirectory, baseCommitSha: gitIn(repositoryDirectory, "rev-parse", "HEAD~1") };
+}
+
+function tddCheckpoint(repositoryDirectory, relativePath, content) {
+  writeFileSync(join(repositoryDirectory, relativePath), content);
+  gitIn(repositoryDirectory, "add", "--", relativePath);
+  gitIn(repositoryDirectory, "commit", "--quiet", "-m", `agent(tdd): checkpoint ${relativePath}`);
+}
+
+const averageTests =
+  'import { test } from "node:test";\nimport assert from "node:assert/strict";\nconst averageModulePath = "../src/average.js";\n\n' +
+  'test("average of three numbers", { todo: true }, async () => {\n  const { average } = await import(averageModulePath);\n  assert.equal(average([2, 4, 6]), 4);\n});\n';
+const appendedCalculatorTest =
+  '\ntest("add of negatives", { todo: true }, async () => {\n  const { subtractAll } = await import("../src/" + "calculator.js");\n  assert.equal(subtractAll(5, 2), 3);\n});\n';
+
+test("AC2a: the red check confirms marked failures, removes tdd's markers only, and commits the unmark", () => {
+  const { repositoryDirectory, specDirectory, baseCommitSha } = nodeTestRepository();
+  tddCheckpoint(repositoryDirectory, "test/average.test.js", averageTests);
+  const existingTestPath = join(repositoryDirectory, "test", "calculator.test.js");
+  tddCheckpoint(repositoryDirectory, "test/calculator.test.js", readFileSync(existingTestPath, "utf8") + appendedCalculatorTest);
+  assert.deepEqual(tddValidationFailures(repositoryDirectory, baseCommitSha), [
+    "FAILED: 1 tdd expected-failure marker(s) remain in test/average.test.js",
+    "FAILED: 1 tdd expected-failure marker(s) remain in test/calculator.test.js",
+  ]);
+
+  assert.equal(implementEntryHaltDecision(repositoryDirectory, specDirectory), undefined);
+  assert.equal(gitIn(repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
+  assert.doesNotMatch(readFileSync(join(repositoryDirectory, "test", "average.test.js"), "utf8"), /todo/);
+  const calculatorTests = readFileSync(existingTestPath, "utf8");
+  assert.match(calculatorTests, /test\("someday", \{ todo: true \}/);
+  assert.match(calculatorTests, /test\("add of negatives", async/);
+  assert.deepEqual(tddValidationFailures(repositoryDirectory, baseCommitSha), []);
+  assert.equal(implementEntryHaltDecision(repositoryDirectory, specDirectory), undefined, "a second entry is a no-op");
+
+  assert.equal(runValidationNode(repositoryDirectory, baseCommitSha).passed, false);
+  writeFileSync(join(repositoryDirectory, "src", "average.js"), "export const average = (numbers) => numbers.reduce((sum, n) => sum + n, 0) / numbers.length;\n");
+  writeFileSync(join(repositoryDirectory, "src", "calculator.js"), "export const add = (left, right) => left + right;\nexport const subtractAll = (left, right) => left - right;\n");
+  assert.equal(runValidationNode(repositoryDirectory, baseCommitSha).passed, true);
+  assert.deepEqual(tddFilesChangedSinceUnmark(repositoryDirectory, baseCommitSha), []);
+  writeFileSync(join(repositoryDirectory, "test", "average.test.js"), averageTests.replace("[2, 4, 6]), 4", "[2, 4]), 3"));
+  assert.deepEqual(tddFilesChangedSinceUnmark(repositoryDirectory, baseCommitSha), ["test/average.test.js"]);
+});
+
+test("AC2a: a marked test that passes before implement halts at tdd and nothing is unmarked", () => {
+  const { repositoryDirectory, specDirectory } = nodeTestRepository();
+  tddCheckpoint(repositoryDirectory, "test/early.test.js", 'import { test } from "node:test";\n\ntest("already green", { todo: true }, () => {});\n');
+  const haltDecision = implementEntryHaltDecision(repositoryDirectory, specDirectory);
+  assert.equal(haltDecision.resumeNode, "tdd");
+  assert.match(haltDecision.haltReason, /^tdd red check:/);
+  assert.ok(haltDecision.detailLines.some((line) => /"already green" \(test\/early\.test\.js:3\) passes before implement/.test(line)), haltDecision.detailLines.join("\n"));
+  assert.notEqual(gitIn(repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
+  assert.match(readFileSync(join(repositoryDirectory, "test", "early.test.js"), "utf8"), /todo: true/);
+});
+
+test("AC2a: an unmarked test, a placeholder import, or another failing test halts", () => {
+  const unmarked = nodeTestRepository();
+  tddCheckpoint(unmarked.repositoryDirectory, "test/unmarked.test.js", 'import { test } from "node:test";\n\ntest("no marker", async () => {});\n');
+  assert.match(implementEntryHaltDecision(unmarked.repositoryDirectory, unmarked.specDirectory).detailLines.join("\n"), /1 tests added but only 0 carry/);
+
+  const placeholderImport = nodeTestRepository();
+  tddCheckpoint(
+    placeholderImport.repositoryDirectory,
+    "test/stubbed.test.js",
+    'import { test } from "node:test";\n\ntest("x", { todo: true }, async () => { await import("../src/average.devpipe_tdd_stub.js"); });\n',
+  );
+  assert.match(implementEntryHaltDecision(placeholderImport.repositoryDirectory, placeholderImport.specDirectory).detailLines.join("\n"), /placeholder/);
+
+  const otherFailure = nodeTestRepository();
+  writeFileSync(join(otherFailure.repositoryDirectory, "src", "calculator.js"), "export const add = () => 0;\n");
+  tddCheckpoint(otherFailure.repositoryDirectory, "test/average.test.js", averageTests);
+  const haltDecision = implementEntryHaltDecision(otherFailure.repositoryDirectory, otherFailure.specDirectory);
+  assert.match(haltDecision.detailLines.join("\n"), /"add sums" \(test\/calculator\.test\.js:5\) fails and is not a tdd test/);
+});
+
+test("AC2a: tests still green with markers removed have their markers restored and halt", () => {
+  const { repositoryDirectory, specDirectory, baseCommitSha } = nodeTestRepository();
+  // Fails only while the red check's reporter is injected, so the marked run is red and the unmarked one green.
+  const reporterSensitiveTest =
+    'import { test } from "node:test";\n\ntest("vacuous", { todo: true }, () => {\n  if ((process.env.NODE_OPTIONS ?? "").includes("tddReporter")) throw new Error("marked run");\n});\n';
+  tddCheckpoint(repositoryDirectory, "test/vacuous.test.js", reporterSensitiveTest);
+  const runLabels = [];
+  const outcome = confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["node:test"], (extraEnvironment, runLabel) => {
+    runLabels.push(runLabel);
+    try {
+      execFileSync("node", ["--test"], { cwd: repositoryDirectory, stdio: "pipe", env: { ...process.env, NODE_TEST_CONTEXT: "", ...extraEnvironment } });
+      return { passed: true, failureReport: "" };
+    } catch {
+      return { passed: false, failureReport: "failed" };
+    }
+  });
+  assert.deepEqual(runLabels, ["tdd red check (marked)", "tdd red check (unmarked)"]);
+  assert.equal(outcome.outcome, "halt");
+  assert.match(outcome.haltReason, /pass with their markers removed/);
+  assert.equal(readFileSync(join(repositoryDirectory, "test", "vacuous.test.js"), "utf8"), reporterSensitiveTest);
+  assert.notEqual(gitIn(repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
+  assert.equal(implementEntryHaltDecision(join(repositoryDirectory), specDirectory).resumeNode, "tdd");
+});
+
+test("AC2b: a placeholder tdd created fails validate while it exists; one already in the repo never does", () => {
+  const { repositoryDirectory, specDirectory, baseCommitSha } = nodeTestRepository();
+  writeFileSync(join(repositoryDirectory, "src", "legacy.devpipe_tdd_stub.js"), "export {};\n");
+  gitIn(repositoryDirectory, "add", "-A");
+  gitIn(repositoryDirectory, "commit", "--quiet", "-m", "a stub the project already had");
+  tddCheckpoint(repositoryDirectory, "src/legacy.devpipe_tdd_stub.js", "export const touched = true;\n");
+  tddCheckpoint(repositoryDirectory, "src/average.devpipe_tdd_stub.js", "export const average = () => 0;\n");
+  assert.deepEqual(tddValidationFailures(repositoryDirectory, baseCommitSha), [
+    "FAILED: tdd placeholder still exists — src/average.devpipe_tdd_stub.js (replace it with real code at the real path and delete it)",
+  ]);
+  const validation = runValidationNode(repositoryDirectory, baseCommitSha);
+  assert.equal(validation.passed, false);
+  assert.match(validation.failureReport, /tdd placeholder still exists/);
+  gitIn(repositoryDirectory, "rm", "--quiet", "src/average.devpipe_tdd_stub.js");
+  assert.deepEqual(tddValidationFailures(repositoryDirectory, baseCommitSha), []);
+  assert.equal(existsSync(specDirectory), true);
+});
+
+test("AC2c: tdd halts at entry without validationCommands or a supported framework", () => {
+  const { repositoryDirectory, specDirectory } = nodeTestRepository();
+  assert.equal(tddEntryHaltDecision(repositoryDirectory, specDirectory), undefined);
+
+  const noFramework = temporaryDirectory("devpipe-tdd-entry-");
+  writeFileSync(join(noFramework, ".devpipe.json"), JSON.stringify({ validationCommands: ["make check"] }));
+  const noFrameworkHalt = tddEntryHaltDecision(noFramework, join(noFramework, "specs", "0001-x"));
+  assert.match(noFrameworkHalt.haltReason, /no supported test framework/);
+  assert.equal(noFrameworkHalt.resumeNode, "tdd");
+
+  const noCommands = temporaryDirectory("devpipe-tdd-entry-");
+  writeFileSync(join(noCommands, "package.json"), JSON.stringify({ scripts: { test: "node --test" } }));
+  const noCommandsHalt = tddEntryHaltDecision(noCommands, join(noCommands, "specs", "0001-x"));
+  assert.match(noCommandsHalt.haltReason, /needs validationCommands/);
+  assert.match(noCommandsHalt.detailLines.join("\n"), /COMPLEXITY: trivial.*complexity\.md/);
+});
+
+test("AC7b and AC7c: tdd's exit halts on an open question in plan.md, then on no worktree file written", () => {
+  const { repositoryDirectory, specDirectory } = nodeTestRepository();
+  writeFileSync(join(specDirectory, "plan.md"), "# Plan\n\nOPEN: should average of [] throw?\n");
+  assert.deepEqual(tddExitHaltDecision(repositoryDirectory, specDirectory), {
+    haltReason: "open questions in plan.md",
+    detailLines: ["OPEN: should average of [] throw?"],
+    resumeNode: "tdd",
+  });
+  writeFileSync(join(specDirectory, "plan.md"), "# Plan\n\nNothing here is unit-testable: the change is prompt text.\n");
+  const misratingHalt = tddExitHaltDecision(repositoryDirectory, specDirectory);
+  assert.match(misratingHalt.haltReason, /no unit-testable behavior/);
+  assert.match(misratingHalt.detailLines.join("\n"), /router misrated/);
+  assert.match(misratingHalt.detailLines.join("\n"), /complexity\.md/);
+  tddCheckpoint(repositoryDirectory, "test/average.test.js", averageTests);
+  assert.equal(tddExitHaltDecision(repositoryDirectory, specDirectory), undefined);
+});
+
+test("AC7a: an open question in implementation-notes.md halts before validate only when plan.md exists", () => {
+  const specDirectory = temporaryDirectory();
+  writeFileSync(join(specDirectory, "implementation-notes.md"), "DECIDED: x — y\nOPEN: test/average.test.js expects 3 for [2, 4]; is that right?\n");
+  assert.equal(implementExitHaltDecision(specDirectory), undefined);
+  writeFileSync(join(specDirectory, "plan.md"), "# Plan\n");
+  const haltDecision = implementExitHaltDecision(specDirectory);
+  assert.equal(haltDecision.resumeNode, "implement");
+  assert.match(haltDecision.detailLines[0], /^OPEN: test\/average\.test\.js/);
+});
+
+test("AC1: tdd sits between solution and implement, is skipped on trivial runs, and solution halts resume at it", () => {
+  assert.deepEqual(pipelineNodeNames.slice(pipelineNodeNames.indexOf("solution"), pipelineNodeNames.indexOf("implement") + 1), ["solution", "tdd", "implement"]);
+  const stageNames = pipelineStages.map((stageDefinition) => stageDefinition.stageName);
+  assert.equal(stageNames.indexOf("tdd"), stageNames.indexOf("solution") + 1);
+  assert.equal(stageNames.indexOf("implement"), stageNames.indexOf("tdd") + 1);
+  assert.equal(stageSkippedAtTier("tdd", "trivial"), true);
+  assert.equal(stageSkippedAtTier("solution", "trivial"), true);
+  assert.equal(stageSkippedAtTier("tdd", "standard"), false);
+  assert.equal(stageSkippedAtTier("tdd", "deep"), false);
+  assert.equal(stageSkippedAtTier("implement", "trivial"), false);
+
+  const specDirectory = temporaryDirectory();
+  writeFileSync(join(specDirectory, "solution.md"), "# Solution\n\nOPEN: robust or status-quo?\n");
+  assert.equal(solutionGateHaltDecision(specDirectory).resumeNode, "tdd");
+  writeFileSync(join(specDirectory, "solution.md"), "# Solution\n\nnothing decided\n");
+  assert.equal(solutionGateHaltDecision(specDirectory).resumeNode, "solution");
+  writeFileSync(join(specDirectory, "solution.md"), "# Solution\n\nDECIDED: solution robust — dominates\n");
+  assert.equal(solutionGateHaltDecision(specDirectory), undefined);
+});
+
+test("the tdd stage gets its tool set, write scope, interactivity and plan.md artifact", () => {
+  const tddStage = pipelineStages.find((stageDefinition) => stageDefinition.stageName === "tdd");
+  assert.deepEqual(tddStage.allowedTools, ["Read", "Glob", "Grep", "Bash", "Write", "Edit"]);
+  assert.equal(tddStage.writeScope, "spec-folder-and-tests");
+  assert.equal(tddStage.interactive, true);
+  assert.equal(tddStage.outputArtifact, "plan.md");
+  for (const marker of ["{ todo: true }", "test.failing(", "test.fails(", 'pending("devpipe tdd")', "devpipe_tdd_stub"]) {
+    assert.ok(tddStage.systemPrompt.includes(marker), marker);
+  }
+  const prompt = tddStage.buildPrompt("specs/0042-x", "task", undefined, { detectedTestFrameworks: ["node:test", "rspec"] });
+  assert.match(prompt, /Test frameworks detected in this repository: node:test, rspec\./);
+  assert.match(prompt, /specs\/0042-x\/plan\.md/);
+});

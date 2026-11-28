@@ -3,7 +3,14 @@ import { execFileSync, execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import { pipelineStages, stageToolSet, type PipelineStageDefinition } from "./stages.js";
+import { pipelineStages, stageToolSet, tddPlanFileName, type PipelineStageDefinition, type TddPromptContext } from "./stages.js";
+import {
+  confirmTddTestsRed,
+  detectTestFrameworks,
+  readTddRecord,
+  tddFilesChangedSinceUnmark,
+  tddValidationFailures,
+} from "./tdd.js";
 import { buildStageHooks } from "./hooks.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
 import {
@@ -90,6 +97,7 @@ export type PipelineNodeName =
   | "research"
   | "web-research"
   | "solution"
+  | "tdd"
   | "implement"
   | "validate"
   | "review"
@@ -99,6 +107,7 @@ export const pipelineNodeNames: PipelineNodeName[] = [
   "plan",
   "research",
   "solution",
+  "tdd",
   "implement",
   "validate",
   "review",
@@ -168,6 +177,17 @@ export function readBaseCommitSha(specDirectory: string, executionDirectory: str
   }
 }
 
+// Only a run whose spec folder holds plan.md hands implement and review anything about tdd,
+// so an older or trivial run's prompts stay as they were (AC5).
+function tddPromptContextFor(stageName: string, specDirectory: string, executionDirectory: string): TddPromptContext | undefined {
+  if (stageName === "tdd") return { detectedTestFrameworks: detectTestFrameworks(executionDirectory) };
+  if ((stageName !== "implement" && stageName !== "review") || !existsSync(join(specDirectory, tddPlanFileName))) return undefined;
+  const baseCommitSha = recordedBaseCommitSha(specDirectory);
+  return stageName === "implement"
+    ? { tddFilePaths: readTddRecord(executionDirectory, baseCommitSha)?.filePaths ?? [] }
+    : { tddFilesChangedSinceUnmark: tddFilesChangedSinceUnmark(executionDirectory, baseCommitSha) };
+}
+
 function defaultStagePrompt(
   stageDefinition: PipelineStageDefinition,
   specDirectory: string,
@@ -176,7 +196,30 @@ function defaultStagePrompt(
 ): string {
   const baseCommitSha =
     stageDefinition.stageName === "review" ? readBaseCommitSha(specDirectory, executionDirectory) : undefined;
-  return stageDefinition.buildPrompt(specDirectory, taskDescription, baseCommitSha);
+  return stageDefinition.buildPrompt(
+    specDirectory,
+    taskDescription,
+    baseCommitSha,
+    tddPromptContextFor(stageDefinition.stageName, specDirectory, executionDirectory),
+  );
+}
+
+function stageSessionPrompt(
+  stageDefinition: PipelineStageDefinition,
+  specDirectory: string,
+  taskDescription: string,
+  executionDirectory: string,
+  runInteractively: boolean,
+  retryContextFileName?: string,
+): string {
+  const tddPromptContext = tddPromptContextFor(stageDefinition.stageName, specDirectory, executionDirectory);
+  if (retryContextFileName && stageDefinition.buildRetryPrompt) {
+    return stageDefinition.buildRetryPrompt(specDirectory, retryContextFileName, tddPromptContext);
+  }
+  if (runInteractively && stageDefinition.buildInteractivePrompt) {
+    return stageDefinition.buildInteractivePrompt(specDirectory, taskDescription, tddPromptContext);
+  }
+  return defaultStagePrompt(stageDefinition, specDirectory, taskDescription, executionDirectory);
 }
 
 function stageDefinitionByName(stageName: string): PipelineStageDefinition {
@@ -277,12 +320,17 @@ interface ValidationOutcome {
   failureReport: string;
 }
 
-export function runValidationNode(workingDirectory: string, baseCommitSha?: string): ValidationOutcome {
-  const { validationCommands, timeoutSeconds } = readValidationConfig(workingDirectory, baseCommitSha);
-  if (validationCommands.length === 0) {
-    console.log("validate: no validationCommands in .devpipe.json — skipping");
-    return { passed: true, failureReport: "" };
-  }
+export function runValidationCommands(
+  workingDirectory: string,
+  validationConfig: ValidationConfig,
+  extraEnvironment: Record<string, string> = {},
+  runLabel = "validate",
+): ValidationOutcome {
+  const { validationCommands, timeoutSeconds } = validationConfig;
+  // NODE_TEST_CONTEXT is node:test's own parent-to-child signal; inherited by a target's
+  // `node --test` (devpipe run under a test runner) it forces TAP and drops every reporter.
+  const commandEnvironment: NodeJS.ProcessEnv = { ...process.env, ...extraEnvironment };
+  delete commandEnvironment.NODE_TEST_CONTEXT;
   const failureReports: string[] = [];
   for (const validationCommand of validationCommands) {
     try {
@@ -291,8 +339,9 @@ export function runValidationNode(workingDirectory: string, baseCommitSha?: stri
         stdio: "pipe",
         maxBuffer: validationOutputBufferBytes,
         timeout: timeoutSeconds * 1000,
+        env: commandEnvironment,
       });
-      console.log(`${paint("✓", "green", "bold")} ${paint(`validate pass — ${validationCommand}`, "green")}`);
+      console.log(`${paint("✓", "green", "bold")} ${paint(`${runLabel} pass — ${validationCommand}`, "green")}`);
     } catch (validationError) {
       const executionError = validationError as { stdout?: Buffer; stderr?: Buffer; code?: string };
       const combinedOutput = `${executionError.stdout ?? ""}\n${executionError.stderr ?? ""}`;
@@ -302,10 +351,27 @@ export function runValidationNode(workingDirectory: string, baseCommitSha?: stri
           ? `\ntimed out after ${timeoutSeconds}s (validationTimeoutSeconds in .devpipe.json)`
           : "";
       failureReports.push(`FAILED: ${validationCommand}${timeoutNote}\n${outputTail}`);
-      console.log(`${paint("✗", "red", "bold")} ${paint(`validate FAIL — ${validationCommand}`, "red")}`);
+      console.log(`${paint("✗", "red", "bold")} ${paint(`${runLabel} FAIL — ${validationCommand}`, "red")}`);
     }
   }
   return { passed: failureReports.length === 0, failureReport: failureReports.join("\n\n") };
+}
+
+// AC2b rides validate: a tdd marker or placeholder left behind fails it like a failing test,
+// so the report reaches validation.md and the implement retry loop unchanged.
+export function runValidationNode(workingDirectory: string, baseCommitSha?: string): ValidationOutcome {
+  const validationConfig = readValidationConfig(workingDirectory, baseCommitSha);
+  const tddFailures = tddValidationFailures(workingDirectory, baseCommitSha);
+  for (const tddFailure of tddFailures) console.log(`${paint("✗", "red", "bold")} ${paint(`validate ${tddFailure}`, "red")}`);
+  if (validationConfig.validationCommands.length === 0) {
+    console.log("validate: no validationCommands in .devpipe.json — skipping");
+    return { passed: tddFailures.length === 0, failureReport: tddFailures.join("\n") };
+  }
+  const commandOutcome = runValidationCommands(workingDirectory, validationConfig);
+  return {
+    passed: commandOutcome.passed && tddFailures.length === 0,
+    failureReport: [tddFailures.join("\n"), commandOutcome.failureReport].filter((report) => report !== "").join("\n\n"),
+  };
 }
 
 export async function runStage(
@@ -407,17 +473,130 @@ export function stageOutputHaltReason(
   return undefined;
 }
 
-function writeTrivialTierSolutionStub(specDirectory: string): void {
-  if (!existsSync(join(specDirectory, "solution.md"))) {
-    writeSpecFile(specDirectory, "solution.md", "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n");
+// Trivial runs skip the stages that pay off only on intermediate and complex work. tdd needs
+// no stub: a spec folder without plan.md is exactly today's implement (AC5).
+const stagesSkippedOnTrivialTier = new Set(["solution", "tdd"]);
+
+export function stageSkippedAtTier(stageName: string, complexityTier: ComplexityTier): boolean {
+  return complexityTier === "trivial" && stagesSkippedOnTrivialTier.has(stageName);
+}
+
+function announceTrivialTierSkip(stageName: string, specDirectory: string): void {
+  if (stageName === "solution") {
+    if (!existsSync(join(specDirectory, "solution.md"))) {
+      writeSpecFile(specDirectory, "solution.md", "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n");
+    }
+    console.log(`\n${paint("━━ solution", "cyan")} ${paint("skipped: trivial tier — status-quo auto-selected", "dim")}`);
+    return;
   }
-  console.log(`\n${paint("━━ solution", "cyan")} ${paint("skipped: trivial tier — status-quo auto-selected", "dim")}`);
+  console.log(`\n${paint(`━━ ${stageName}`, "cyan")} ${paint("skipped: trivial tier", "dim")}`);
 }
 
 function solutionIsDecided(solutionDocument: string): boolean {
   return extractMarkerLines(solutionDocument, "DECIDED:").some((decidedLine) =>
     decidedLine.toLowerCase().includes("solution"),
   );
+}
+
+export interface NodeHaltDecision {
+  haltReason: string;
+  detailLines: string[];
+  resumeNode: PipelineNodeName;
+}
+
+// Answering the open questions in the file is the go-ahead, so that halt resumes past the
+// solution session, at tdd (which a trivial tier skips on its own).
+export function solutionGateHaltDecision(specDirectory: string): NodeHaltDecision | undefined {
+  const solutionDocument = readSpecArtifact(specDirectory, "solution.md");
+  const openSolutionLines = extractUnresolvedMarkerLines(solutionDocument, "OPEN:");
+  if (openSolutionLines.length > 0) {
+    return { haltReason: "open questions in solution.md", detailLines: openSolutionLines, resumeNode: "tdd" };
+  }
+  if (!solutionIsDecided(solutionDocument)) {
+    return { haltReason: "solution.md has no DECIDED: solution line", detailLines: [], resumeNode: "solution" };
+  }
+  return undefined;
+}
+
+function complexityOverrideLine(specDirectory: string): string {
+  return `To run without tdd, set 'COMPLEXITY: trivial' in ${join(specDirectory, "complexity.md")} and resume --from tdd.`;
+}
+
+// AC2c, before any model is paid: tdd's tests need a command that runs them and a runner
+// whose expected-failure marker code knows.
+export function tddEntryHaltDecision(workingDirectory: string, specDirectory: string): NodeHaltDecision | undefined {
+  const { validationCommands } = readValidationConfig(workingDirectory, recordedBaseCommitSha(specDirectory));
+  if (validationCommands.length === 0) {
+    return {
+      haltReason: "tdd needs validationCommands in .devpipe.json to run the tests it writes",
+      detailLines: [complexityOverrideLine(specDirectory)],
+      resumeNode: "tdd",
+    };
+  }
+  if (detectTestFrameworks(workingDirectory).length === 0) {
+    return {
+      haltReason: "tdd found no supported test framework (node:test, jest on jest-circus, vitest, RSpec via rspec-rails)",
+      detailLines: [complexityOverrideLine(specDirectory)],
+      resumeNode: "tdd",
+    };
+  }
+  return undefined;
+}
+
+// An open question in plan.md is checked first: it is the more specific halt. A tdd run that
+// committed no worktree file found nothing unit-testable, which on this tier means the router
+// rated the task too high (AC7b); some criteria being untestable never halts.
+export function tddExitHaltDecision(workingDirectory: string, specDirectory: string): NodeHaltDecision | undefined {
+  const openPlanLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, tddPlanFileName), "OPEN:");
+  if (openPlanLines.length > 0) {
+    return { haltReason: `open questions in ${tddPlanFileName}`, detailLines: openPlanLines, resumeNode: "tdd" };
+  }
+  if (readTddRecord(workingDirectory, recordedBaseCommitSha(specDirectory)) === undefined) {
+    return {
+      haltReason: "tdd wrote no test: it found no unit-testable behavior in this change",
+      detailLines: [
+        "A standard or deep run with nothing to unit-test means the router misrated the task.",
+        complexityOverrideLine(specDirectory),
+      ],
+      resumeNode: "tdd",
+    };
+  }
+  return undefined;
+}
+
+// The red check at implement's entry (AC2a), on every path into implement, so a hand fix
+// resumed --from implement is checked too. After the unmark commit it is a no-op.
+export function implementEntryHaltDecision(workingDirectory: string, specDirectory: string): NodeHaltDecision | undefined {
+  const baseCommitSha = recordedBaseCommitSha(specDirectory);
+  const redCheck = confirmTddTestsRed(workingDirectory, baseCommitSha, detectTestFrameworks(workingDirectory), (extraEnvironment, runLabel) => {
+    const validationConfig = readValidationConfig(workingDirectory, baseCommitSha);
+    if (validationConfig.validationCommands.length === 0) {
+      return { passed: false, failureReport: "no validationCommands in .devpipe.json — the tdd tests cannot be run" };
+    }
+    return runValidationCommands(workingDirectory, validationConfig, extraEnvironment, runLabel);
+  });
+  if (redCheck.outcome === "confirmed") console.log(paint(redCheck.summaryLine, "dim"));
+  if (redCheck.outcome !== "halt") return undefined;
+  return {
+    haltReason: `tdd red check: ${redCheck.haltReason}`,
+    detailLines: [
+      ...redCheck.detailLines,
+      "Resume --from tdd to have the tests rewritten, or fix them by hand and resume --from implement — the check runs again.",
+    ],
+    resumeNode: "tdd",
+  };
+}
+
+// AC7a: implement judged a tdd test wrong and could not say why or how to fix it.
+export function implementExitHaltDecision(specDirectory: string): NodeHaltDecision | undefined {
+  if (!existsSync(join(specDirectory, tddPlanFileName))) return undefined;
+  const openNoteLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "implementation-notes.md"), "OPEN:");
+  if (openNoteLines.length === 0) return undefined;
+  return {
+    haltReason: "implement left open questions in implementation-notes.md about the tdd tests",
+    detailLines: [...openNoteLines, "Answer each with a DECIDED: line directly under it, then resume."],
+    resumeNode: "implement",
+  };
 }
 
 function stageRunsInteractively(stageDefinition: PipelineStageDefinition, interactiveEnabled: boolean): boolean {
@@ -875,10 +1054,21 @@ export async function runPipeline(
     };
 
     while (true) {
-    if (currentNode === "solution" && complexityTier === "trivial") {
-      writeTrivialTierSolutionStub(specDirectory);
-      currentNode = "implement";
+    if (stageSkippedAtTier(currentNode, complexityTier)) {
+      announceTrivialTierSkip(currentNode, specDirectory);
+      currentNode = currentNode === "solution" ? "tdd" : "implement";
       continue;
+    }
+
+    const nodeEntryHalt =
+      currentNode === "tdd"
+        ? tddEntryHaltDecision(executionDirectory, specDirectory)
+        : currentNode === "implement"
+          ? implementEntryHaltDecision(executionDirectory, specDirectory)
+          : undefined;
+    if (nodeEntryHalt) {
+      pipelineOutcome = haltPipeline(nodeEntryHalt.haltReason, nodeEntryHalt.detailLines, specDirectory, nodeEntryHalt.resumeNode, persistentResumeFlags);
+      return stageResults;
     }
 
     if (currentNode === "validate") {
@@ -926,12 +1116,14 @@ export async function runPipeline(
 
     const stageDefinition = stageDefinitionByName(currentNode);
     const runInteractively = retryContextFileName === undefined && stageRunsInteractively(stageDefinition, interactiveEnabled);
-    const stagePrompt =
-      retryContextFileName && stageDefinition.buildRetryPrompt
-        ? stageDefinition.buildRetryPrompt(specDirectory, retryContextFileName)
-        : runInteractively && stageDefinition.buildInteractivePrompt
-          ? stageDefinition.buildInteractivePrompt(specDirectory, taskDescription)
-          : defaultStagePrompt(stageDefinition, specDirectory, taskDescription, executionDirectory);
+    const stagePrompt = stageSessionPrompt(
+      stageDefinition,
+      specDirectory,
+      taskDescription,
+      executionDirectory,
+      runInteractively,
+      retryContextFileName,
+    );
     usageLimitResumeNode = currentNode;
     usageLimitResumeFlags =
       currentNode === "implement"
@@ -1004,32 +1196,25 @@ export async function runPipeline(
       currentNode = "research";
     } else if (currentNode === "research") {
       currentNode = "solution";
-    } else if (currentNode === "solution") {
-      const solutionDocument = readSpecArtifact(specDirectory, "solution.md");
-      const openSolutionLines = extractUnresolvedMarkerLines(solutionDocument, "OPEN:");
-      if (openSolutionLines.length > 0) {
+    } else if (currentNode === "solution" || currentNode === "tdd" || currentNode === "implement") {
+      const nodeExitHalt =
+        currentNode === "solution"
+          ? solutionGateHaltDecision(specDirectory)
+          : currentNode === "tdd"
+            ? tddExitHaltDecision(executionDirectory, specDirectory)
+            : implementExitHaltDecision(specDirectory);
+      if (nodeExitHalt) {
+        // usageLimitResumeFlags still holds this node's attempt flags: implement's model survives.
         pipelineOutcome = haltPipeline(
-          "open questions in solution.md",
-          openSolutionLines,
+          nodeExitHalt.haltReason,
+          nodeExitHalt.detailLines,
           specDirectory,
-          "implement",
-          persistentResumeFlags,
+          nodeExitHalt.resumeNode,
+          nodeExitHalt.resumeNode === "implement" ? usageLimitResumeFlags : persistentResumeFlags,
         );
         return stageResults;
       }
-      if (!solutionIsDecided(solutionDocument)) {
-        pipelineOutcome = haltPipeline(
-          "solution.md has no DECIDED: solution line",
-          [],
-          specDirectory,
-          "solution",
-          persistentResumeFlags,
-        );
-        return stageResults;
-      }
-      currentNode = "implement";
-    } else if (currentNode === "implement") {
-      currentNode = "validate";
+      currentNode = currentNode === "solution" ? "tdd" : currentNode === "tdd" ? "implement" : "validate";
     } else if (currentNode === "review") {
       const reviewGate = reviewGateBeforeVerdictEdge(
         specDirectory,
@@ -1231,17 +1416,24 @@ async function runManualStageSequence(
     .filter((stageName) => onlyStages.includes(stageName));
   for (const stageDefinition of pipelineStages) {
     if (!onlyStages.includes(stageDefinition.stageName)) continue;
-    if (stageDefinition.stageName === "solution" && complexityTier === "trivial") {
-      writeTrivialTierSolutionStub(specDirectory);
+    if (stageSkippedAtTier(stageDefinition.stageName, complexityTier)) {
+      announceTrivialTierSkip(stageDefinition.stageName, specDirectory);
       continue;
+    }
+    const nodeEntryHalt =
+      stageDefinition.stageName === "tdd"
+        ? tddEntryHaltDecision(workingDirectory, specDirectory)
+        : stageDefinition.stageName === "implement"
+          ? implementEntryHaltDecision(workingDirectory, specDirectory)
+          : undefined;
+    if (nodeEntryHalt) {
+      return haltPipeline(nodeEntryHalt.haltReason, nodeEntryHalt.detailLines, specDirectory, nodeEntryHalt.resumeNode, persistentResumeFlags);
     }
     const runInteractively = stageRunsInteractively(stageDefinition, interactiveEnabled);
     const stageOutputHalt = await runAgentNode(
       stageDefinition.stageName as PipelineNodeName,
       modelForStageAtTier(stageDefinition.stageName, complexityTier),
-      runInteractively && stageDefinition.buildInteractivePrompt
-        ? stageDefinition.buildInteractivePrompt(specDirectory, taskDescription)
-        : defaultStagePrompt(stageDefinition, specDirectory, taskDescription, workingDirectory),
+      stageSessionPrompt(stageDefinition, specDirectory, taskDescription, workingDirectory, runInteractively),
       specDirectory,
       workingDirectory,
       stageResults,
@@ -1308,15 +1500,16 @@ async function runManualStageSequence(
         return haltPipeline("open questions in requirements.md", openQuestionLines, specDirectory, "research", persistentResumeFlags);
       }
     }
-    if (stageDefinition.stageName === "solution") {
-      const solutionDocument = readSpecArtifact(specDirectory, "solution.md");
-      const openSolutionLines = extractUnresolvedMarkerLines(solutionDocument, "OPEN:");
-      if (openSolutionLines.length > 0) {
-        return haltPipeline("open questions in solution.md", openSolutionLines, specDirectory, "implement", persistentResumeFlags);
-      }
-      if (!solutionIsDecided(solutionDocument)) {
-        return haltPipeline("solution.md has no DECIDED: solution line", [], specDirectory, "solution", persistentResumeFlags);
-      }
+    const nodeExitHalt =
+      stageDefinition.stageName === "solution"
+        ? solutionGateHaltDecision(specDirectory)
+        : stageDefinition.stageName === "tdd"
+          ? tddExitHaltDecision(workingDirectory, specDirectory)
+          : stageDefinition.stageName === "implement"
+            ? implementExitHaltDecision(specDirectory)
+            : undefined;
+    if (nodeExitHalt) {
+      return haltPipeline(nodeExitHalt.haltReason, nodeExitHalt.detailLines, specDirectory, nodeExitHalt.resumeNode, persistentResumeFlags);
     }
     // A hand-picked stage list picks stages, not gates: implement is still followed by the
     // validate code gate, and a review without a verdict never reaches merge-request.
