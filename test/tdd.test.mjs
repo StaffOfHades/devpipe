@@ -103,6 +103,8 @@ test("markers and declarations are counted per language; stripping touches only 
   assert.equal(countTddMarkers('  pending("devpipe tdd")\n  pending "devpipe tdd"\n  pending("other")\n', "spec/a_spec.rb"), 2);
   assert.equal(countTestDeclarations(['  it "adds" do', "  specify { expect(1) }", "  it(\"x\") { }", "  item = 1"], "spec/a_spec.rb"), 3);
   assert.equal(countTddMarkers("{ todo: true }", "fixtures/data.json"), 0);
+  assert.equal(countTddMarkers("export const items = [{ todo: true }];\n", "test/fixtures/todos.js"), 0);
+  assert.equal(stripTddMarkers("const item = { todo: true };", "test/fixtures/todos.js", new Set([1])), "const item = { todo: true };");
 
   assert.equal(stripTddMarkers(nodeText, "test/a.test.js", new Set([2])), 'test("a", { todo: true }, async () => {});\ntest("b", () => {});\nt.test("sub", () => {});\n');
   assert.equal(stripTddMarkers('test.failing("a", fn);\nit.fails("b", fn);', "a.spec.ts", new Set([1, 2])), 'test("a", fn);\nit("b", fn);');
