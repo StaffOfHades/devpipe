@@ -2,13 +2,14 @@ import { query } from "@anthropic-ai/claude-agent-sdk";
 import { execFileSync, execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, relative } from "node:path";
 import { pipelineStages, stageToolSet, type PipelineStageDefinition } from "./stages.js";
 import { buildStageHooks } from "./hooks.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
 import {
   formatStageBanner,
   formatStageDone,
+  formatReviewMapReport,
   formatStageLintReport,
   paint,
   StageProgress,
@@ -54,6 +55,8 @@ import {
   extractMarkerLines,
   extractUnresolvedMarkerLines,
   lintSpecFolder,
+  reviewMapFindings,
+  reviewMapHaltCondition,
   reviewVerdict,
   snapshotSpecDocuments,
   specFormatStampLines,
@@ -478,8 +481,10 @@ async function runAgentNode(
   }
   const promptWithHumanEdits = humanSpecEdits ? humanEditNotice(humanSpecEdits, specDirectory) + stagePrompt : stagePrompt;
   if (nodeName === "review") {
-    const retiredReviewFileName = retirePreviousReview(specDirectory);
-    if (retiredReviewFileName) console.log(paint(`review: previous round kept as ${retiredReviewFileName}`, "dim"));
+    const retiredReviewFileNames = retirePreviousReview(specDirectory);
+    if (retiredReviewFileNames.length > 0) {
+      console.log(paint(`review: previous round kept as ${retiredReviewFileNames.join(", ")}`, "dim"));
+    }
   }
   const uncommittedEntriesBeforeStage = uncommittedRepositoryEntries(workingDirectory);
   const headShaBeforeStage = repositoryHeadSha(workingDirectory);
@@ -519,6 +524,13 @@ async function runAgentNode(
     }
   }
   console.log(stageEndFormatLintReport(specDirectory, specDocumentsBeforeStage));
+  if (nodeName === "review") {
+    console.log(
+      reviewMapReport(specDirectory, () =>
+        reviewMapChangedPaths(workingDirectory, readBaseCommitSha(specDirectory, workingDirectory), specDirectory),
+      ),
+    );
+  }
   // A spec-folder stage has no business committing: a moved branch head means commits no
   // gate has seen, and only a human can say whether they stay.
   const headShaAfterStage = repositoryHeadSha(workingDirectory);
@@ -549,6 +561,117 @@ export function stageEndFormatLintReport(specDirectory: string, specDocumentsBef
   } catch (lintError) {
     return paint(`format: lint failed — ${lintError instanceof Error ? lintError.message : String(lintError)}`, "dim");
   }
+}
+
+// The changed files the map must place: name-only with rename detection lists a renamed file
+// by its new path and a deleted one by its old path, without --stat's truncated names. Paths
+// inside the spec folder are the run's working documents, never reviewed code.
+export function reviewMapChangedPaths(repositoryDirectory: string, diffRange: string, specDirectory?: string): string[] {
+  const changedPaths = execFileSync("git", ["diff", "--name-only", "-M", "-z", diffRange], { cwd: repositoryDirectory, stdio: "pipe" })
+    .toString()
+    .split("\0")
+    .filter((changedPath) => changedPath !== "");
+  if (specDirectory === undefined) return changedPaths;
+  const specFolderPrefix = `${relative(canonicalPath(repositoryDirectory), canonicalPath(specDirectory))}/`;
+  return changedPaths.filter((changedPath) => !changedPath.startsWith(specFolderPrefix));
+}
+
+// Print-only (AC3), like the format line: a failure to compute it is printed, never raised.
+export function reviewMapReport(specDirectory: string, readChangedPaths: () => string[]): string {
+  try {
+    return formatReviewMapReport(reviewMapFindings(readChangedPaths(), specDirectory));
+  } catch (reviewMapError) {
+    return paint(`review map: check failed — ${reviewMapError instanceof Error ? reviewMapError.message : String(reviewMapError)}`, "dim");
+  }
+}
+
+export interface ReviewMapHaltDecision {
+  haltReason: string;
+  detailLines: string[];
+  resumeNode: PipelineNodeName;
+  retryContextFileName?: string;
+}
+
+// The AC8 halts run after the verdict gate and before its edge, pre-empting another implement
+// round. Resuming at the node the verdict would have chosen is the human's go-ahead; only a
+// missing tier 1 file needs the review itself rerun.
+export function reviewMapHaltDecision(
+  specDirectory: string,
+  verdict: "APPROVE" | "REQUEST_CHANGES",
+): ReviewMapHaltDecision | undefined {
+  const haltCondition = reviewMapHaltCondition(specDirectory);
+  if (!haltCondition) return undefined;
+  const { haltReason, detailLines } = haltCondition;
+  if (haltCondition.reviewMustRerun) return { haltReason, detailLines, resumeNode: "review" };
+  if (verdict === "APPROVE") return { haltReason, detailLines, resumeNode: "merge-request" };
+  return { haltReason, detailLines, resumeNode: "implement", retryContextFileName: "review.md" };
+}
+
+export type ReviewGateResult =
+  | { haltOutcome: string; verdict?: undefined }
+  | { haltOutcome?: undefined; verdict: "APPROVE" | "REQUEST_CHANGES" };
+
+// The implement model the REQUEST_CHANGES edge would run next, for a map halt that pre-empts
+// the edge: a failed review still costs the rung it would have cost. A step that needs
+// permission is not taken — the map halt asks the human one question, and climbing past the
+// auto-escalation cap keeps its own approval halt at the next failed gate.
+export function implementModelAfterPreemptedReviewEdge(
+  currentImplementModelIdentifier: string,
+  startingImplementModelIdentifier: string,
+  sameModelRetrySpent: boolean,
+): string {
+  const retryStep = resolveRetryStep(currentImplementModelIdentifier, startingImplementModelIdentifier, sameModelRetrySpent);
+  return retryStep.decision === "escalate" ? retryStep.nextModelIdentifier : currentImplementModelIdentifier;
+}
+
+function issueResumeFlagsOf(issueReference: string | undefined): string {
+  return issueReference ? ` --issue ${issueReference}` : "";
+}
+
+// Built from the issue reference, never from the persistent flags: those already carry
+// --implement-model after an override, and the resume command must name exactly one.
+export function implementResumeFlagsAfterPreemptedReviewEdge(
+  issueReference: string | undefined,
+  currentImplementModelIdentifier: string,
+  startingImplementModelIdentifier: string,
+  sameModelRetrySpent: boolean,
+): string {
+  const implementModelOfReviewEdge = implementModelAfterPreemptedReviewEdge(
+    currentImplementModelIdentifier,
+    startingImplementModelIdentifier,
+    sameModelRetrySpent,
+  );
+  return `${issueResumeFlagsOf(issueReference)} --implement-model ${implementModelOfReviewEdge}`;
+}
+
+// The one gate every review end passes, in the loop and on --stages runs, before its verdict's
+// edge. Order matters: a missing verdict halts first, since a map is not judged without a
+// review; the AC8 map halts come next, so they pre-empt the REQUEST_CHANGES → implement edge
+// and the loop's iteration cap, which callers consult only once a verdict is returned.
+// implementResumeFlags replace the persistent flags on a halt that resumes at implement, so
+// the loop can name the model its edge would have run.
+export function reviewGateBeforeVerdictEdge(
+  specDirectory: string,
+  persistentResumeFlags: string,
+  implementResumeFlags = persistentResumeFlags,
+): ReviewGateResult {
+  const verdict = reviewVerdict(readSpecArtifact(specDirectory, "review.md"));
+  if (verdict === "MISSING") {
+    return { haltOutcome: haltPipeline("review.md has no VERDICT line", [], specDirectory, "review", persistentResumeFlags) };
+  }
+  const haltDecision = reviewMapHaltDecision(specDirectory, verdict);
+  if (!haltDecision) return { verdict };
+  const retryContextFlag = haltDecision.retryContextFileName ? ` --retry-context ${haltDecision.retryContextFileName}` : "";
+  const resumeFlags = haltDecision.resumeNode === "implement" ? implementResumeFlags : persistentResumeFlags;
+  return {
+    haltOutcome: haltPipeline(
+      haltDecision.haltReason,
+      haltDecision.detailLines,
+      specDirectory,
+      haltDecision.resumeNode,
+      `${resumeFlags}${retryContextFlag}`,
+    ),
+  };
 }
 
 function haltPipeline(
@@ -665,7 +788,7 @@ export async function runPipeline(
   // a halt/resume cycle or the resumed run silently loses the issue link or
   // reverts implement to the routed model. The escalation-approval halt uses
   // issueResumeFlags alone so its fresh --implement-model is the only one.
-  const issueResumeFlags = issueReference ? ` --issue ${issueReference}` : "";
+  const issueResumeFlags = issueResumeFlagsOf(issueReference);
   const persistentResumeFlags =
     issueResumeFlags +
     (implementModelOverride ? ` --implement-model ${implementModelOverride}` : "");
@@ -908,10 +1031,23 @@ export async function runPipeline(
     } else if (currentNode === "implement") {
       currentNode = "validate";
     } else if (currentNode === "review") {
-      const verdict = reviewVerdict(readSpecArtifact(specDirectory, "review.md"));
-      if (verdict === "APPROVE") {
+      const reviewGate = reviewGateBeforeVerdictEdge(
+        specDirectory,
+        persistentResumeFlags,
+        implementResumeFlagsAfterPreemptedReviewEdge(
+          issueReference,
+          implementModelIdentifier,
+          startingImplementModelIdentifier,
+          sameModelRetrySpent,
+        ),
+      );
+      if (reviewGate.haltOutcome !== undefined) {
+        pipelineOutcome = reviewGate.haltOutcome;
+        return stageResults;
+      }
+      if (reviewGate.verdict === "APPROVE") {
         currentNode = "merge-request";
-      } else if (verdict === "REQUEST_CHANGES") {
+      } else {
         if (reviewIterationCount >= maximumReviewIterations) {
           pipelineOutcome = haltPipeline(
             `review still requesting changes after ${maximumReviewIterations} implement iterations`,
@@ -926,15 +1062,6 @@ export async function runPipeline(
         retryContextFileName = "review.md";
         if (escalateImplementModel(`review iteration ${reviewIterationCount}`)) return stageResults;
         currentNode = "implement";
-      } else {
-        pipelineOutcome = haltPipeline(
-          "review.md has no VERDICT line",
-          [],
-          specDirectory,
-          "review",
-          persistentResumeFlags,
-        );
-        return stageResults;
       }
     } else if (currentNode === "merge-request") {
       publishAfterMergeRequest(specDirectory, executionDirectory);
@@ -1208,11 +1335,9 @@ async function runManualStageSequence(
       }
     }
     if (stageDefinition.stageName === "review") {
-      const verdict = reviewVerdict(readSpecArtifact(specDirectory, "review.md"));
-      if (verdict === "MISSING") {
-        return haltPipeline("review.md has no VERDICT line", [], specDirectory, "review", persistentResumeFlags);
-      }
-      if (verdict === "REQUEST_CHANGES") {
+      const reviewGate = reviewGateBeforeVerdictEdge(specDirectory, persistentResumeFlags);
+      if (reviewGate.haltOutcome !== undefined) return reviewGate.haltOutcome;
+      if (reviewGate.verdict === "REQUEST_CHANGES") {
         return haltPipeline(
           "review requested changes",
           [],

@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { reviewMapFileNames } from "./specFormat.js";
 
 const humanEditDiffCharacterCap = 4000;
 
@@ -237,15 +238,24 @@ export function setAsideStageLeftovers(
 // The verdict gate reads review.md whole and REQUEST_CHANGES wins, so a second round written
 // under the first could never approve. Each round therefore starts without a review.md: the
 // previous one is kept beside it as review-round-N.md, and a review that dies leaves no
-// verdict behind to be mistaken for its own.
-export function retirePreviousReview(specDirectory: string): string | undefined {
-  const reviewFilePath = join(specDirectory, "review.md");
-  if (!existsSync(reviewFilePath)) return undefined;
-  const retiredRoundCount = readdirSync(specDirectory).filter((fileName) => /^review-round-\d+\.md$/.test(fileName)).length;
-  const retiredFileName = `review-round-${retiredRoundCount + 1}.md`;
-  renameSync(reviewFilePath, join(specDirectory, retiredFileName));
-  commitAllSpecChanges(specDirectory, `devpipe: retire review.md as ${retiredFileName}`);
-  return retiredFileName;
+// verdict behind to be mistaken for its own. The review map retires with it under the same N
+// (review-tier-1-round-N.md …), even when review.md is absent, so a stale map never describes
+// a newer diff. N is the highest retired round plus one, read over every retired name: a
+// round that retired only map files must not hand its number to the next round's review.md.
+export function retirePreviousReview(specDirectory: string): string[] {
+  const roundFileNames = ["review.md", ...reviewMapFileNames].filter((fileName) => existsSync(join(specDirectory, fileName)));
+  if (roundFileNames.length === 0) return [];
+  const retiredRoundNumbers = readdirSync(specDirectory)
+    .map((fileName) => /^review(?:-tier-\d|-coverage)?-round-(\d+)\.md$/.exec(fileName)?.[1])
+    .filter((roundDigits): roundDigits is string => roundDigits !== undefined)
+    .map(Number);
+  const roundNumber = Math.max(0, ...retiredRoundNumbers) + 1;
+  const retiredFileNames = roundFileNames.map((fileName) =>
+    fileName === "review.md" ? `review-round-${roundNumber}.md` : fileName.replace(/\.md$/, `-round-${roundNumber}.md`),
+  );
+  roundFileNames.forEach((fileName, index) => renameSync(join(specDirectory, fileName), join(specDirectory, retiredFileNames[index])));
+  commitAllSpecChanges(specDirectory, `devpipe: retire review round ${roundNumber} as ${retiredFileNames.join(", ")}`);
+  return retiredFileNames;
 }
 
 export function isInsideDirectory(absoluteFilePath: string, directory: string): boolean {
