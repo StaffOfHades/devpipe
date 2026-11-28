@@ -611,11 +611,30 @@ export type ReviewGateResult =
   | { haltOutcome: string; verdict?: undefined }
   | { haltOutcome?: undefined; verdict: "APPROVE" | "REQUEST_CHANGES" };
 
+// The implement model the REQUEST_CHANGES edge would run next, for a map halt that pre-empts
+// the edge: a failed review still costs the rung it would have cost. A step that needs
+// permission is not taken — the map halt asks the human one question, and climbing past the
+// auto-escalation cap keeps its own approval halt at the next failed gate.
+export function implementModelAfterPreemptedReviewEdge(
+  currentImplementModelIdentifier: string,
+  startingImplementModelIdentifier: string,
+  sameModelRetrySpent: boolean,
+): string {
+  const retryStep = resolveRetryStep(currentImplementModelIdentifier, startingImplementModelIdentifier, sameModelRetrySpent);
+  return retryStep.decision === "escalate" ? retryStep.nextModelIdentifier : currentImplementModelIdentifier;
+}
+
 // The one gate every review end passes, in the loop and on --stages runs, before its verdict's
 // edge. Order matters: a missing verdict halts first, since a map is not judged without a
 // review; the AC8 map halts come next, so they pre-empt the REQUEST_CHANGES → implement edge
 // and the loop's iteration cap, which callers consult only once a verdict is returned.
-export function reviewGateBeforeVerdictEdge(specDirectory: string, persistentResumeFlags: string): ReviewGateResult {
+// implementResumeFlags replace the persistent flags on a halt that resumes at implement, so
+// the loop can name the model its edge would have run.
+export function reviewGateBeforeVerdictEdge(
+  specDirectory: string,
+  persistentResumeFlags: string,
+  implementResumeFlags = persistentResumeFlags,
+): ReviewGateResult {
   const verdict = reviewVerdict(readSpecArtifact(specDirectory, "review.md"));
   if (verdict === "MISSING") {
     return { haltOutcome: haltPipeline("review.md has no VERDICT line", [], specDirectory, "review", persistentResumeFlags) };
@@ -623,13 +642,14 @@ export function reviewGateBeforeVerdictEdge(specDirectory: string, persistentRes
   const haltDecision = reviewMapHaltDecision(specDirectory, verdict);
   if (!haltDecision) return { verdict };
   const retryContextFlag = haltDecision.retryContextFileName ? ` --retry-context ${haltDecision.retryContextFileName}` : "";
+  const resumeFlags = haltDecision.resumeNode === "implement" ? implementResumeFlags : persistentResumeFlags;
   return {
     haltOutcome: haltPipeline(
       haltDecision.haltReason,
       haltDecision.detailLines,
       specDirectory,
       haltDecision.resumeNode,
-      `${persistentResumeFlags}${retryContextFlag}`,
+      `${resumeFlags}${retryContextFlag}`,
     ),
   };
 }
