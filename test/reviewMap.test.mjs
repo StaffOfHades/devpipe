@@ -205,6 +205,37 @@ test("an entry with its own range or question stays an entry beside its nested r
   ]);
 });
 
+test("every item nested in a bare file heading is one entry of that file, ranged or not", () => {
+  const questionsInProse = [
+    "- `src/a.ts`",
+    "  - lines 10-20: is the swap intended?",
+    "  - `parse()` contract intended?",
+    "    - why: `parse` now throws",
+    "  - `:30` and this default?",
+    "- `./src/b.ts`:",
+    "  - one question only",
+    "- `src/c.ts`",
+  ].join("\n");
+  assert.deepEqual(parseReviewMapEntries(questionsInProse), [
+    { path: "src/a.ts", lineRange: undefined },
+    { path: "src/a.ts", lineRange: undefined },
+    { path: "src/a.ts", lineRange: "30" },
+    { path: "src/b.ts", lineRange: undefined },
+    { path: "src/c.ts", lineRange: undefined },
+  ]);
+  const rangedHeadingWithQuestions = "- `src/a.ts:1-50`\n  - is the swap intended?\n  - `12` and this default?\n    - `L40-L44` and this one?\n";
+  assert.deepEqual(parseReviewMapEntries(rangedHeadingWithQuestions), [
+    { path: "src/a.ts", lineRange: "1-50" },
+    { path: "src/a.ts", lineRange: "12" },
+    { path: "src/a.ts", lineRange: "40-44" },
+  ]);
+  const rangedHeadingOverOtherRanges = "- `src/a.ts:1-9`\n  - `:30` is this default intended?\n";
+  assert.deepEqual(parseReviewMapEntries(rangedHeadingOverOtherRanges), [
+    { path: "src/a.ts", lineRange: "1-9" },
+    { path: "src/a.ts", lineRange: "30" },
+  ]);
+});
+
 test("a backticked number under an entry with its own text is a quoted value, not a line", () => {
   const entryWithNumericDetail = [
     "- `src/retry.ts:4-9` is the new default intended?",
