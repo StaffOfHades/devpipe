@@ -624,6 +624,26 @@ export function implementModelAfterPreemptedReviewEdge(
   return retryStep.decision === "escalate" ? retryStep.nextModelIdentifier : currentImplementModelIdentifier;
 }
 
+function issueResumeFlagsOf(issueReference: string | undefined): string {
+  return issueReference ? ` --issue ${issueReference}` : "";
+}
+
+// Built from the issue reference, never from the persistent flags: those already carry
+// --implement-model after an override, and the resume command must name exactly one.
+export function implementResumeFlagsAfterPreemptedReviewEdge(
+  issueReference: string | undefined,
+  currentImplementModelIdentifier: string,
+  startingImplementModelIdentifier: string,
+  sameModelRetrySpent: boolean,
+): string {
+  const implementModelOfReviewEdge = implementModelAfterPreemptedReviewEdge(
+    currentImplementModelIdentifier,
+    startingImplementModelIdentifier,
+    sameModelRetrySpent,
+  );
+  return `${issueResumeFlagsOf(issueReference)} --implement-model ${implementModelOfReviewEdge}`;
+}
+
 // The one gate every review end passes, in the loop and on --stages runs, before its verdict's
 // edge. Order matters: a missing verdict halts first, since a map is not judged without a
 // review; the AC8 map halts come next, so they pre-empt the REQUEST_CHANGES → implement edge
