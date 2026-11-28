@@ -30,7 +30,9 @@ empty tier is its heading only — no placeholder bullet.
 - Tier 3, read and believed safe: non-trivial logic you traced fully and found no
   issue in. Text: one line on what you traced.
 - Tier 4, safe to skip: renames, moves, formatting, generated files, tests that
-  passed your audit. Text: the category.
+  passed your audit. Text: the category. A pure rename or move with no references to
+  the old path left in the repo is tier 4: links from outside the repo are never
+  checkable from the diff, so they are not a tier 2 assumption.
 Unsure between two tiers, take the higher-priority one. Tests default to tier 4; a
 weak or missing test goes to tier 1 and is a finding in review.md too. The coverage
 map summarizes the acceptance criteria the tests cover and details each uncovered
