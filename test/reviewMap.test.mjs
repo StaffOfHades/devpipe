@@ -235,6 +235,19 @@ test("tier 1 grouped under category or file bullets still halts at 5 entries, an
   }
   const fiveRangesInOneFile = "- `src/a.ts`\n" + Array.from({ length: 5 }, (_, index) => `  - \`${index * 10 + 1}-${index * 10 + 9}\` question?`).join("\n") + "\n";
   assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fiveRangesInOneFile }))?.haltReason, "tier 1 has 5 entries, cap is 4");
+  const fourRangedParentsEachWithANestedRange = Array.from(
+    { length: 4 },
+    (_, index) => `- \`src/file${index}.ts:1-9\` is the swap intended?\n  - \`:30\` and is this default intended?\n`,
+  ).join("");
+  assert.equal(
+    reviewMapHaltCondition(specFolderWithMap({ 1: fourRangedParentsEachWithANestedRange }))?.haltReason,
+    "tier 1 has 8 entries, cap is 4",
+  );
+  const fourEntriesWithNumericDetail = Array.from(
+    { length: 4 },
+    (_, index) => `- \`src/file${index}.ts:1-9\` is the default intended?\n  - \`5\` retries by default\n  - \`10\` seconds timeout\n`,
+  ).join("");
+  assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fourEntriesWithNumericDetail })), undefined);
   const fourGrouped = `- Security\n${nestedEntries(0, 2)}\n- Contracts\n${nestedEntries(2, 2)}\n`;
   assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fourGrouped })), undefined);
   const fourEntriesWithDetail = Array.from({ length: 4 }, (_, index) => `- \`src/file${index}.ts\` question?\n  - why: \`value\` changes\n  - where: \`caller.ts\`\n`).join("");
