@@ -552,6 +552,16 @@ test("standalone opens review.md with a devpipe note on an AC8 condition, and le
   const notedReview = readFileSync(join(crowdedWorkspace, "review.md"), "utf8");
   assert.match(notedReview, /^devpipe note: tier 1 has 5 entries, cap is 4 — .*split/);
   assert.match(notedReview, /\nVERDICT: APPROVE\n$/);
+
+  // A re-run whose reviewer edited review.md in place still carries the earlier note.
+  writeFileSync(join(crowdedWorkspace, "review-tier-1.md"), tierOneEntries(6));
+  assert.equal(noteReviewMapConditionInReview(crowdedWorkspace), true);
+  const renotedReview = readFileSync(join(crowdedWorkspace, "review.md"), "utf8");
+  assert.equal(renotedReview.match(/devpipe note:/g).length, 1);
+  assert.match(renotedReview, /^devpipe note: tier 1 has 6 entries, cap is 4 — .*\n\nVERDICT: APPROVE\n$/);
+  writeFileSync(join(crowdedWorkspace, "review-tier-1.md"), tierOneEntries(2));
+  assert.equal(noteReviewMapConditionInReview(crowdedWorkspace), false);
+  assert.equal(readFileSync(join(crowdedWorkspace, "review.md"), "utf8"), "VERDICT: APPROVE\n");
 });
 
 test("the post body is review.md then each present map file under its tier heading", () => {
