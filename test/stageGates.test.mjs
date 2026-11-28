@@ -127,3 +127,15 @@ test("stage token usage sums the result's per-model usage and lands in the run-l
   assert.equal(runLogStageEntries([stage])[0].tokenUsage, null);
   assert.equal("resultText" in runLogStageEntries([stage])[0], false);
 });
+
+test("AC4: a tdd run that leaves no plan.md, or ends early with it unchanged, halts", async () => {
+  const { snapshotSpecDocuments, changedSpecDocuments } = await import("../dist/specFormat.js");
+  const tddStage = { stageName: "tdd", outputArtifact: "plan.md" };
+  const specDirectory = temporaryDirectory();
+  assert.equal(stageOutputHaltReason(tddStage, undefined, [], specDirectory), "tdd ended without writing plan.md");
+  const snapshotBefore = snapshotSpecDocuments(specDirectory);
+  writeFileSync(join(specDirectory, "plan.md"), "# Plan\n");
+  assert.deepEqual(changedSpecDocuments(snapshotBefore, specDirectory), ["plan.md"]);
+  assert.equal(stageOutputHaltReason(tddStage, "error_max_turns", ["plan.md"], specDirectory), undefined);
+  assert.equal(stageOutputHaltReason(tddStage, "error_max_turns", [], specDirectory), "tdd ended early (error_max_turns) and left plan.md unchanged");
+});

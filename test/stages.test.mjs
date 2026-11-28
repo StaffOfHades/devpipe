@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pipelineStages } from "../dist/stages.js";
@@ -18,6 +19,8 @@ const specWritingPrompts = [
   ["web-research buildPrompt", stageByName("web-research").buildPrompt(specDirectory, "- NEEDS-WEB: x?")],
   ["solution buildPrompt", stageByName("solution").buildPrompt(specDirectory, "task")],
   ["solution buildInteractivePrompt", stageByName("solution").buildInteractivePrompt(specDirectory, "task")],
+  ["tdd buildPrompt", stageByName("tdd").buildPrompt(specDirectory, "task", undefined, { detectedTestFrameworks: ["node:test"] })],
+  ["tdd buildInteractivePrompt", stageByName("tdd").buildInteractivePrompt(specDirectory, "task", { detectedTestFrameworks: ["node:test"] })],
   ["implement buildPrompt", stageByName("implement").buildPrompt(specDirectory, "task")],
   ["implement buildRetryPrompt", stageByName("implement").buildRetryPrompt(specDirectory, "review.md")],
   ["review buildPrompt", stageByName("review").buildPrompt(specDirectory, "task", "0123abcd")],
@@ -78,4 +81,38 @@ test("the merge-request stage reads tiers 1 and 2 and is told to name areas, nev
   assert.match(mergeRequestPrompt, /review-tier-1\.md and review-tier-2\.md if they exist/);
   assert.match(stageByName("merge-request").systemPrompt, /"Where to look"/);
   assert.match(stageByName("merge-request").systemPrompt, /never copy the entries/);
+});
+
+test("AC5: implement names plan.md and tdd's files only when plan.md exists", () => {
+  const runSpecDirectory = mkdtempSync(join(tmpdir(), "devpipe-stages-test-"));
+  const implementStage = stageByName("implement");
+  const tddPromptContext = { tddFilePaths: ["test/average.test.js"] };
+  const promptsWithoutPlan = [
+    implementStage.buildPrompt(runSpecDirectory, "task", undefined, tddPromptContext),
+    implementStage.buildRetryPrompt(runSpecDirectory, "validation.md", tddPromptContext),
+  ];
+  for (const promptText of promptsWithoutPlan) assert.doesNotMatch(promptText, /plan\.md|tdd/);
+  assert.equal(promptsWithoutPlan[0], implementStage.buildPrompt(runSpecDirectory, "task"));
+  writeFileSync(join(runSpecDirectory, "plan.md"), "# Plan\n");
+  for (const promptText of [
+    implementStage.buildPrompt(runSpecDirectory, "task", undefined, tddPromptContext),
+    implementStage.buildRetryPrompt(runSpecDirectory, "validation.md", tddPromptContext),
+  ]) {
+    assert.ok(promptText.includes(`${runSpecDirectory}/plan.md`));
+    assert.match(promptText, /test\/average\.test\.js/);
+    assert.match(promptText, /DECIDED: line in implementation-notes\.md naming the file, why the test was wrong and the fix/);
+    assert.match(promptText, /OPEN: line in implementation-notes\.md/);
+    assert.match(promptText, /devpipe_tdd_stub/);
+  }
+});
+
+test("AC7: review checks the work against plan.md and is handed the tdd files implement changed", () => {
+  const runSpecDirectory = mkdtempSync(join(tmpdir(), "devpipe-stages-test-"));
+  const reviewStage = stageByName("review");
+  assert.doesNotMatch(reviewStage.buildPrompt(runSpecDirectory, "task", "0123abcd", { tddFilesChangedSinceUnmark: ["test/a.test.js"] }), /plan\.md/);
+  writeFileSync(join(runSpecDirectory, "plan.md"), "# Plan\n");
+  const reviewPrompt = reviewStage.buildPrompt(runSpecDirectory, "task", "0123abcd", { tddFilesChangedSinceUnmark: ["test/a.test.js"] });
+  assert.ok(reviewPrompt.includes(`${runSpecDirectory}/plan.md`));
+  assert.match(reviewPrompt, /changed these tdd-written test files: test\/a\.test\.js\. Each needs a DECIDED: line/);
+  assert.match(reviewStage.buildPrompt(runSpecDirectory, "task", "0123abcd", { tddFilesChangedSinceUnmark: [] }), /changed no tdd-written test file/);
 });

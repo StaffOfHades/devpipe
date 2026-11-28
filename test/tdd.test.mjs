@@ -223,7 +223,9 @@ test("AC2a: tests still green with markers removed have their markers restored a
   const outcome = confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["node:test"], (extraEnvironment, runLabel) => {
     runLabels.push(runLabel);
     try {
-      execFileSync("node", ["--test"], { cwd: repositoryDirectory, stdio: "pipe", env: { ...process.env, NODE_TEST_CONTEXT: "", ...extraEnvironment } });
+      const environment = { ...process.env, ...extraEnvironment };
+      delete environment.NODE_TEST_CONTEXT;
+      execFileSync("node", ["--test"], { cwd: repositoryDirectory, stdio: "pipe", env: environment });
       return { passed: true, failureReport: "" };
     } catch {
       return { passed: false, failureReport: "failed" };
@@ -234,7 +236,7 @@ test("AC2a: tests still green with markers removed have their markers restored a
   assert.match(outcome.haltReason, /pass with their markers removed/);
   assert.equal(readFileSync(join(repositoryDirectory, "test", "vacuous.test.js"), "utf8"), reporterSensitiveTest);
   assert.notEqual(gitIn(repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
-  assert.equal(implementEntryHaltDecision(join(repositoryDirectory), specDirectory).resumeNode, "tdd");
+  assert.equal(implementEntryHaltDecision(repositoryDirectory, specDirectory).resumeNode, "tdd");
 });
 
 test("AC2b: a placeholder tdd created fails validate while it exists; one already in the repo never does", () => {
