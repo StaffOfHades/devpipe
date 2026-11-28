@@ -214,13 +214,24 @@ function buildStandaloneReviewPrompt(
   );
 }
 
+const reviewMapNotePrefix = "devpipe note: ";
+const leadingReviewMapNotesPattern = new RegExp(`^(?:${reviewMapNotePrefix}.*\\r?\\n(?:\\r?\\n)?)+`);
+
 // Standalone has no halt: the human reads review.md next anyway, so an AC8 condition opens it.
+// A re-run whose reviewer edits review.md in place keeps the earlier run's note, so that one is
+// dropped first: the note always describes the map as it is now, once.
 export function noteReviewMapConditionInReview(reviewWorkspace: string): boolean {
   const reviewFilePath = join(reviewWorkspace, "review.md");
+  if (!existsSync(reviewFilePath)) return false;
+  const reviewDocument = readFileSync(reviewFilePath, "utf8");
+  const reviewWithoutEarlierNote = reviewDocument.replace(leadingReviewMapNotesPattern, "");
   const haltCondition = reviewMapHaltCondition(reviewWorkspace);
-  if (!haltCondition || !existsSync(reviewFilePath)) return false;
-  const noteLine = `devpipe note: ${haltCondition.haltReason} — ${haltCondition.detailLines.join(" ")}`;
-  writeFileSync(reviewFilePath, `${noteLine}\n\n${readFileSync(reviewFilePath, "utf8")}`);
+  if (!haltCondition) {
+    if (reviewWithoutEarlierNote !== reviewDocument) writeFileSync(reviewFilePath, reviewWithoutEarlierNote);
+    return false;
+  }
+  const noteLine = `${reviewMapNotePrefix}${haltCondition.haltReason} — ${haltCondition.detailLines.join(" ")}`;
+  writeFileSync(reviewFilePath, `${noteLine}\n\n${reviewWithoutEarlierNote}`);
   console.log(`review: ${noteLine}`);
   return true;
 }
