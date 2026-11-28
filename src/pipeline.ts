@@ -788,7 +788,7 @@ export async function runPipeline(
   // a halt/resume cycle or the resumed run silently loses the issue link or
   // reverts implement to the routed model. The escalation-approval halt uses
   // issueResumeFlags alone so its fresh --implement-model is the only one.
-  const issueResumeFlags = issueReference ? ` --issue ${issueReference}` : "";
+  const issueResumeFlags = issueResumeFlagsOf(issueReference);
   const persistentResumeFlags =
     issueResumeFlags +
     (implementModelOverride ? ` --implement-model ${implementModelOverride}` : "");
