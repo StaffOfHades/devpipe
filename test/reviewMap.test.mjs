@@ -13,6 +13,7 @@ import {
 } from "../dist/specFormat.js";
 import {
   implementModelAfterPreemptedReviewEdge,
+  implementResumeFlagsAfterPreemptedReviewEdge,
   reviewGateBeforeVerdictEdge,
   reviewMapChangedPaths,
   reviewMapHaltDecision,
