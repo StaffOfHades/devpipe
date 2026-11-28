@@ -186,6 +186,38 @@ test("a file bullet whose nested items open with a bare line range is one entry 
   ]);
 });
 
+test("an entry with its own range or question stays an entry beside its nested ranges", () => {
+  const rangedParent = "- `src/a.ts:1-9` is the swap intended?\n  - `:30` and is this default intended?\n";
+  assert.deepEqual(parseReviewMapEntries(rangedParent), [
+    { path: "src/a.ts", lineRange: "1-9" },
+    { path: "src/a.ts", lineRange: "30" },
+  ]);
+  const unrangedParentWithQuestion = "- `src/a.ts` is the new export intended?\n  - `L12-L18` and this default?\n";
+  assert.deepEqual(parseReviewMapEntries(unrangedParentWithQuestion), [
+    { path: "src/a.ts", lineRange: undefined },
+    { path: "src/a.ts", lineRange: "12-18" },
+  ]);
+  const punctuatedFileHeading = "- **`src/a.ts`**:\n  - `10-20` is the swap intended?\n  - `30` and this default?\n";
+  assert.deepEqual(parseReviewMapEntries(punctuatedFileHeading), [
+    { path: "src/a.ts", lineRange: "10-20" },
+    { path: "src/a.ts", lineRange: "30" },
+  ]);
+});
+
+test("a backticked number under an entry with its own text is a quoted value, not a line", () => {
+  const entryWithNumericDetail = [
+    "- `src/retry.ts:4-9` is the new default intended?",
+    "  - `5` retries by default",
+    "  - `10` seconds timeout",
+    "- `src/config.ts` is the limit still read from the environment?",
+    "  - `3` attempts before giving up",
+  ].join("\n");
+  assert.deepEqual(parseReviewMapEntries(entryWithNumericDetail), [
+    { path: "src/retry.ts", lineRange: "4-9" },
+    { path: "src/config.ts", lineRange: undefined },
+  ]);
+});
+
 test("tier 1 grouped under category or file bullets still halts at 5 entries, and its nested paths count as placed", () => {
   const nestedEntries = (firstIndex, entryCount, bullet = "  - ") =>
     Array.from({ length: entryCount }, (_, offset) => `${bullet}\`src/file${firstIndex + offset}.ts:1-5\` question?`).join("\n");
