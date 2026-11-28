@@ -275,6 +275,22 @@ test("tier 1 grouped under category or file bullets still halts at 5 entries, an
     reviewMapHaltCondition(specFolderWithMap({ 1: fourRangedParentsEachWithANestedRange }))?.haltReason,
     "tier 1 has 8 entries, cap is 4",
   );
+  const fourFileHeadingsEachOver = (firstQuestion, secondQuestion, range = "") =>
+    Array.from({ length: 4 }, (_, index) => `- \`src/file${index}.ts${range}\`\n  - ${firstQuestion}\n  - ${secondQuestion}\n`).join("");
+  for (const tierOneBody of [
+    fourFileHeadingsEachOver("lines 10-20: swap intended?", "line 30: default?"),
+    fourFileHeadingsEachOver("`parse()` contract intended?", "`format()` default intended?"),
+    fourFileHeadingsEachOver("swap intended?", "default?", ":1-50"),
+  ]) {
+    const specDirectory = specFolderWithMap({ 1: tierOneBody });
+    assert.equal(reviewMapHaltCondition(specDirectory)?.haltReason, "tier 1 has 8 entries, cap is 4");
+    assert.deepEqual(reviewMapFindings(changedPaths.slice(0, 4), specDirectory), noFindings);
+  }
+  const fourFileHeadingsEachOverOneQuestion = Array.from(
+    { length: 4 },
+    (_, index) => `- \`src/file${index}.ts\`\n  - is the swap intended?\n    - why: the requirement says nothing\n`,
+  ).join("");
+  assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fourFileHeadingsEachOverOneQuestion })), undefined);
   const fourEntriesWithNumericDetail = Array.from(
     { length: 4 },
     (_, index) => `- \`src/file${index}.ts:1-9\` is the default intended?\n  - \`5\` retries by default\n  - \`10\` seconds timeout\n`,
