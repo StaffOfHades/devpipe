@@ -177,12 +177,22 @@ export function readBaseCommitSha(specDirectory: string, executionDirectory: str
   }
 }
 
+// tdd's record is bounded by the run's base; a spec folder seeded before base-commit.md
+// existed adopts the legacy tag like review does, and with neither there is no tdd record.
+function tddBaseCommitSha(specDirectory: string, executionDirectory: string): string | undefined {
+  try {
+    return readBaseCommitSha(specDirectory, executionDirectory);
+  } catch {
+    return undefined;
+  }
+}
+
 // Only a run whose spec folder holds plan.md hands implement and review anything about tdd,
 // so an older or trivial run's prompts stay as they were (AC5).
 function tddPromptContextFor(stageName: string, specDirectory: string, executionDirectory: string): TddPromptContext | undefined {
   if (stageName === "tdd") return { detectedTestFrameworks: detectTestFrameworks(executionDirectory) };
   if ((stageName !== "implement" && stageName !== "review") || !existsSync(join(specDirectory, tddPlanFileName))) return undefined;
-  const baseCommitSha = recordedBaseCommitSha(specDirectory);
+  const baseCommitSha = tddBaseCommitSha(specDirectory, executionDirectory);
   return stageName === "implement"
     ? { tddFilePaths: readTddRecord(executionDirectory, baseCommitSha)?.filePaths ?? [] }
     : { tddFilesChangedSinceUnmark: tddFilesChangedSinceUnmark(executionDirectory, baseCommitSha) };
@@ -525,7 +535,7 @@ function complexityOverrideLine(specDirectory: string): string {
 // AC2c, before any model is paid: tdd's tests need a command that runs them and a runner
 // whose expected-failure marker code knows.
 export function tddEntryHaltDecision(workingDirectory: string, specDirectory: string): NodeHaltDecision | undefined {
-  const { validationCommands } = readValidationConfig(workingDirectory, recordedBaseCommitSha(specDirectory));
+  const { validationCommands } = readValidationConfig(workingDirectory, tddBaseCommitSha(specDirectory, workingDirectory));
   if (validationCommands.length === 0) {
     return {
       haltReason: "tdd needs validationCommands in .devpipe.json to run the tests it writes",
@@ -551,7 +561,7 @@ export function tddExitHaltDecision(workingDirectory: string, specDirectory: str
   if (openPlanLines.length > 0) {
     return { haltReason: `open questions in ${tddPlanFileName}`, detailLines: openPlanLines, resumeNode: "tdd" };
   }
-  if (readTddRecord(workingDirectory, recordedBaseCommitSha(specDirectory)) === undefined) {
+  if (readTddRecord(workingDirectory, tddBaseCommitSha(specDirectory, workingDirectory)) === undefined) {
     return {
       haltReason: "tdd wrote no test: it found no unit-testable behavior in this change",
       detailLines: [
@@ -567,7 +577,7 @@ export function tddExitHaltDecision(workingDirectory: string, specDirectory: str
 // The red check at implement's entry (AC2a), on every path into implement, so a hand fix
 // resumed --from implement is checked too. After the unmark commit it is a no-op.
 export function implementEntryHaltDecision(workingDirectory: string, specDirectory: string): NodeHaltDecision | undefined {
-  const baseCommitSha = recordedBaseCommitSha(specDirectory);
+  const baseCommitSha = tddBaseCommitSha(specDirectory, workingDirectory);
   const redCheck = confirmTddTestsRed(workingDirectory, baseCommitSha, detectTestFrameworks(workingDirectory), (extraEnvironment, runLabel) => {
     const validationConfig = readValidationConfig(workingDirectory, baseCommitSha);
     if (validationConfig.validationCommands.length === 0) {

@@ -2,7 +2,7 @@
 
 ## What this is
 
-A personal AI-assisted development platform built on the Claude Agent SDK (TypeScript). It runs a deterministic six-stage pipeline — plan → research → solution → implement → review → merge-request — where each stage is an independent `query()` call with its own model, system prompt, tool allowlist, and at most one MCP server. Orchestration is plain TypeScript, not agentic delegation: the pipeline shape is fixed code, and agentic freedom exists only inside each stage.
+A personal AI-assisted development platform built on the Claude Agent SDK (TypeScript). It runs a deterministic seven-stage pipeline — plan → research → solution → tdd → implement → review → merge-request — where each stage is an independent `query()` call with its own model, system prompt, tool allowlist, and at most one MCP server. Orchestration is plain TypeScript, not agentic delegation: the pipeline shape is fixed code, and agentic freedom exists only inside each stage.
 
 ## Core design principles (do not violate)
 
@@ -32,6 +32,7 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 - `src/pipeline.ts` — `runPipeline` / `runStage`: transition loop, gates, validate node, retry caps, escalation, halt and resume messages
 - `src/stages.ts` — stage definitions: tools, MCP config, write scope, turn caps, prompt builders, output artifact
 - `src/router.ts` — complexity router, (stage, tier) → model table, escalation ladder
+- `src/tdd.ts`, `src/tddReporter.ts` — tdd's code side: test-path rule, framework detection, red check and unmark at implement's entry, leftover-marker/placeholder validate check; node:test event reporter injected via NODE_OPTIONS
 - `src/interactive.ts` — conversational stage session (TTY only, headless fallback)
 - `src/specFormat.ts` — the spec format's one owner: `specFormatVersion`, marker-line parsers, stamp lines, `lintSpecFolder`
 - `src/specRepository.ts` — working spec folders: exclude line, per-folder repo, commit-on-write, human-edit detection, stage leftovers
@@ -44,7 +45,7 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 - `src/evals.ts`, `evals/` — eval harness, task definitions, fixtures, committed `evals/results.jsonl`
 - `src/runLog.ts` — one JSONL line per run to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides)
 - `src/terminal.ts`, `src/claudeCli.ts`, `src/stageSkills.ts`, `src/prompts.ts` — console presentation; CLI binary seam and usage-limit watcher; bundled-skill install into the run; prompt loading
-- `prompts/<stage>.md` — system prompts (eight stages + router); refine behavior here, not in code
+- `prompts/<stage>.md` — system prompts (nine stages + router); refine behavior here, not in code
 - `.claude/skills/spec-authoring`, `.claude/skills/code-search` — skills stages load inside target repos
 - `skills/devpipe-handoff/SKILL.md` — user-level skill: conversation → devpipe command
 - `test/*.test.mjs` — free unit suite for the deterministic layer; agent behavior belongs to the eval harness
@@ -55,7 +56,7 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 
 - **Gates never fail open.** Marker lines are read through bullets, numbering, blockquotes and emphasis. A stage that leaves no output artifact, or ends early with it unchanged, halts the run (implement exempt: validate is its gate). A review without a verdict halts; REQUEST_CHANGES wins when both verdicts appear; each review round starts without review.md or its map (earlier rounds kept as `review-round-N.md`, `review-tier-1-round-N.md` …). After the verdict gate and before its edge, a missing `review-tier-1.md`, 5+ tier 1 entries, or a map file over 120 lines halts for the human; the map-completeness check is print-only. `--stages` runs keep the same gates.
 - **Validation is code.** `validationCommands` come from the `.devpipe.json` at the run's base commit, so a stage cannot redefine its gate. A timeout is a failure that names itself; an unparseable config is an error, never a skipped gate.
-- **Write scope.** Spec-writing stages write only inside the spec folder; merge-request adds the one summary; implement owns the worktree and, inside the spec folder, only implementation-notes.md. `.claude/settings*.json`, `.claude/hooks`, `.devpipe.json`, `.git` are unwritable everywhere; `.claude/skills` stays writable. Whatever a non-owning stage leaves in the worktree is set aside in the spec folder and the tree restored.
+- **Write scope.** Spec-writing stages write only inside the spec folder; merge-request adds the one summary; tdd adds only plan.md there plus worktree paths with `test` or `devpipe_tdd_stub` in a name, under a `spec` folder, or ending `_spec.rb` / `.spec.<js|ts>`; implement owns the worktree and, inside the spec folder, only implementation-notes.md. `.claude/settings*.json`, `.claude/hooks`, `.devpipe.json`, `.git` are unwritable everywhere; `.claude/skills` stays writable. Whatever a non-owning stage leaves in the worktree is set aside in the spec folder and the tree restored.
 - **Bash deny list.** git push, worktree removal, network clients, forge write verbs, rm outside the worktree, repository writes from non-owning stages. Shallow parsing by design — the worktree is the isolation boundary. Guardrails apply on top of the target repo's settings and never loosen them.
 - **Outward writes are separate and never forced.** Push is plain, never forced; a rejected push records PUSH-SKIPPED. Posting a review, creating tickets and publishing a ticket note are second, human-mediated invocations (or explicit config/flag opt-in). Cleanup never touches the remote branch and keeps unmerged, dirty or unpushed runs; `--force` applies only to named runs.
 - **Resume.** The task is recorded once as `task.md`; printed resume commands are `devpipe [flags] --spec NNNN-slug --from <node>` with no task text. Flags that must survive a halt (`--issue`, `--implement-model`) are threaded into every later resume command.
@@ -71,6 +72,7 @@ Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: t
 | plan | sonnet-5-5 | sonnet-5-5 | opus-5-5 | Read, Glob, Grep, Write, Edit (spec folder) | — |
 | research | sonnet-5-5 | sonnet-5-5 | sonnet-5-5 | Read, Glob, Grep, Bash, Write, Edit (spec folder) | claude-context (opt-in) |
 | solution | skipped (status-quo stub) | sonnet-5-5 | opus-5-5 | Read, Glob, Grep, Write, Edit (spec folder) | — |
+| tdd | skipped | opus-5-5 | opus-5-5 | Read, Glob, Grep, Bash, Write, Edit (plan.md + test-shaped worktree paths) | — |
 | implement | sonnet-5-5 | opus-5-5 | opus-5-5 | Read, Glob, Grep, Edit, Write, Bash (worktree) | — |
 | review | sonnet-5-5 | opus-5-5 | opus-5-5 | Read, Glob, Grep, Bash, Write, Edit (spec folder) | — |
 | merge-request | haiku-5-5 | haiku-5-5 | haiku-5-5 | Read, Write, Edit (spec folder + summary) | — |
@@ -80,6 +82,7 @@ Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: t
 - **Escalation.** Failed gates escalate the implement model one rung (haiku → sonnet → opus → fable), monotonic within a run. Auto-escalation is capped at one rung above the run's starting model and never enters fable on its own (fable-5-2 is escalation-only, never in the table). Crossing either limit first spends the run's one same-model retry; the next failure halts, and the printed resume command's `--implement-model <model>` is the approval (also a manual override). `--retry-context <spec-file>` feeds the failure report to a resumed implement. Validation retries and review iterations are each capped at 2.
 - **web-research** runs only when plan or research emits `NEEDS-WEB: <question>` (one re-entry per emitting stage per run) or via `--stages web-research`.
 - **solution** writes a build verdict, then up to four archetypes (quick-and-dirty / robust / cheap-and-efficient / status-quo, defined in prompts/solution.md), and ends with `DECIDED: solution <slug-or-hybrid>` or halts on a divergence `OPEN:`. Trivial-tier runs skip it: code writes a status-quo stub. No NEEDS-WEB edge.
+- **tdd** writes tests under each framework's expected-failure marker (node:test, jest-circus, vitest, RSpec) and plan.md; code confirms them red and strips the markers at implement's entry; validate also fails on a tdd marker or placeholder left. Its checkpoint commits are its file record.
 - **validate**, between implement and review, is plain code, not a stage.
 - **Target repos** must provide `.claude/settings.json` allowlisting Bash/Read/Edit/Write/Glob/Grep — `permissionMode: "acceptEdits"` covers edits only, and headless Bash denials degrade implement.
 
@@ -97,6 +100,7 @@ Only what is still open. The dated verification history lives on each spec's iss
 - Cleanup: interrupted-cleanup reuse. Configured `publishOnMergeRequest` (only the flag override exercised).
 - Router level 2 input (ticket text on `--issue` runs, forced re-rating from issue.md) and the router self-report (CONTEXT-LEVEL / CONTEXT-SUFFICIENCY, complexity.md and run-log `routing`): unit-tested only; the new prompt and `router-ticket-title-understates` eval never run live.
 - Review map (0024): the tier prompt and the two evals (`review-map-tiers-weak-test`, `merge-request-names-review-areas`) never run live, nor shown failing on the old prompts; the four expectedVerdict evals not rerun against the new review prompt; AC8 halts, the stage-end map check and standalone map/note/`--post` body unit-tested only.
+- TDD stage (0025): prompts/tdd.md and `tdd-writes-marked-failing-tests` never run live, nor shown failing without the stage; the implement and review tdd prompt additions have no eval; the interactive tdd session and its halts (AC2c, AC7a, AC7b, red check) never fired live. The red check, unmark and leftover check ran only in the unit suite against node:test on Node 24.19 (the NODE_OPTIONS reporter under `npm test` probed once by hand); jest, vitest and RSpec never run — SPEC_OPTS adding vs replacing formats, jest-circus judged by dependencies, vitest `import()` of a missing file failing inside the test.
 - `runPipeline`'s eval tier-pin forwarding has no unit test (seen working live). The plan.md rule behind halt-on-divergent-solutions has one passing sample.
 
 Known costs, accepted: Haiku rewrites the summary 2–3 times per merge-request stage, each a checkpoint commit; a heredoc or quoted text containing a denied command name is refused; a large untracked build output left by a non-owning stage is moved into the spec folder. On subscription auth `total_cost_usd` is API-equivalent — run-log and eval costs are a proxy, not spend.

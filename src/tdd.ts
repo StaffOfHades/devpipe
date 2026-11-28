@@ -112,12 +112,26 @@ function countPatternMatches(text: string, patternSource: string): number {
   return [...text.matchAll(new RegExp(patternSource, "gm"))].length;
 }
 
+// `{ todo: true }` is also plain data (a todo-list fixture), so it is a marker only on a line
+// that declares a test — where the prompt requires it.
+function isJavascriptDeclarationLine(lineText: string): boolean {
+  return new RegExp(declarationPatternSources.javascript).test(lineText);
+}
+
+function countMarkerKind(fileText: string, markerKind: MarkerKind): number {
+  if (markerKind !== "node-todo") return countPatternMatches(fileText, markerPatternSources[markerKind]);
+  return fileText
+    .split("\n")
+    .filter(isJavascriptDeclarationLine)
+    .reduce((markerTotal, lineText) => markerTotal + countPatternMatches(lineText, markerPatternSources["node-todo"]), 0);
+}
+
 export function countTddMarkers(fileText: string, relativePath: string, markerKind?: MarkerKind): number {
   const language = testLanguageOf(relativePath);
   if (language === undefined) return 0;
   return markerKindsOfLanguage[language]
     .filter((kind) => markerKind === undefined || kind === markerKind)
-    .reduce((markerTotal, kind) => markerTotal + countPatternMatches(fileText, markerPatternSources[kind]), 0);
+    .reduce((markerTotal, kind) => markerTotal + countMarkerKind(fileText, kind), 0);
 }
 
 export function countTestDeclarations(addedLineTexts: string[], relativePath: string): number {
@@ -140,9 +154,10 @@ export function stripTddMarkers(fileText: string, relativePath: string, addedLin
     const strippedLine =
       language === "ruby"
         ? lineText.replace(new RegExp(`${markerPatternSources["rspec-pending"]}\\s*;?\\s*`, "g"), "")
-        : lineText
-            .replace(new RegExp(`${markerPatternSources["node-todo"]}\\s*,?\\s*`, "g"), "")
-            .replace(/\b(test|it)\.(?:failing|fails)(\s*\()/g, "$1$2");
+        : (isJavascriptDeclarationLine(lineText)
+            ? lineText.replace(new RegExp(`${markerPatternSources["node-todo"]}\\s*,?\\s*`, "g"), "")
+            : lineText
+          ).replace(/\b(test|it)\.(?:failing|fails)(\s*\()/g, "$1$2");
     if (strippedLine.trim() === "" && lineText.trim() !== "") return;
     keptLines.push(strippedLine);
   });
