@@ -315,8 +315,9 @@ function entryBesideItsNestedRanges(entryOfFile: ReviewMapEntry, nestedItems: Re
 // punctuation) asks no question of its own, so every item nested directly in it is one entry
 // of that file in its place — whether it opens with a backticked range or is a question in
 // prose, or four files grouped this way would hold any number of questions under the cap. Such
-// an entry takes its own leading range when one parses, the heading's otherwise. Empty when
-// nothing in the item carries a token.
+// an entry takes its own leading range when one parses, the heading's otherwise. A heading's
+// own range is a place to read too: it stays an entry unless a nested item without a range
+// takes it over. Empty when nothing in the item carries a token.
 function backtickedEntriesOfListItem(listItem: ReviewMapListItem): ReviewMapEntry[] {
   const entryOfItem = reviewMapEntryOfLine(listItem.text);
   if (entryOfItem.path === undefined) return listItem.nestedItems.flatMap(backtickedEntriesOfListItem);
@@ -324,12 +325,17 @@ function backtickedEntriesOfListItem(listItem: ReviewMapListItem): ReviewMapEntr
   if (!itemIsBareFileHeading || listItem.nestedItems.length === 0) {
     return entryBesideItsNestedRanges(entryOfItem, listItem.nestedItems);
   }
-  return listItem.nestedItems.flatMap((nestedItem) =>
-    entryBesideItsNestedRanges(
-      { path: entryOfItem.path, lineRange: leadingBacktickedLineRange(nestedItem.text, true) ?? entryOfItem.lineRange },
-      nestedItem.nestedItems,
+  const ownRangeOfNestedItems = listItem.nestedItems.map((nestedItem) => leadingBacktickedLineRange(nestedItem.text, true));
+  const headingRangeIsLeftWithoutEntry = entryOfItem.lineRange !== undefined && !ownRangeOfNestedItems.includes(undefined);
+  return [
+    ...(headingRangeIsLeftWithoutEntry ? [entryOfItem] : []),
+    ...listItem.nestedItems.flatMap((nestedItem, nestedItemIndex) =>
+      entryBesideItsNestedRanges(
+        { path: entryOfItem.path, lineRange: ownRangeOfNestedItems[nestedItemIndex] ?? entryOfItem.lineRange },
+        nestedItem.nestedItems,
+      ),
     ),
-  );
+  ];
 }
 
 // A top-level item with no backticked token anywhere in it is still one entry: a finding
