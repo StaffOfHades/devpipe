@@ -471,7 +471,7 @@ test("AC2a: a node:test results file another process wrote into halts with the l
 const averageSpec =
   'require "average"\n\nRSpec.describe "average" do\n  it "averages three numbers" do\n    pending("devpipe tdd")\n    expect(Average.of([2, 4, 6])).to eq(4)\n  end\nend\n';
 
-function rspecRepositoryWithTddSpec() {
+function rspecRepositoryWithTddSpec(tddSpecText = averageSpec) {
   const repositoryDirectory = temporaryDirectory("devpipe-tdd-rspec-");
   mkdirSync(join(repositoryDirectory, "spec"));
   writeFileSync(join(repositoryDirectory, "Gemfile.lock"), "GEM\n  specs:\n    rspec-rails (7.0.1)\n");
@@ -480,7 +480,7 @@ function rspecRepositoryWithTddSpec() {
   gitIn(repositoryDirectory, "add", "-A");
   gitIn(repositoryDirectory, "commit", "--quiet", "-m", "baseline");
   const baseCommitSha = gitIn(repositoryDirectory, "rev-parse", "HEAD");
-  tddCheckpoint(repositoryDirectory, "spec/average_spec.rb", averageSpec);
+  tddCheckpoint(repositoryDirectory, "spec/average_spec.rb", tddSpecText);
   return { repositoryDirectory, baseCommitSha };
 }
 
@@ -497,8 +497,9 @@ function fakeRspecRunner(markedRunResults, markedRunPassed = true) {
   };
 }
 
-const rspecExample = (filePath, lineNumber, status) =>
-  ({ file_path: filePath, line_number: lineNumber, status, full_description: `${filePath}:${lineNumber}` });
+// RSpec's JSON formatter writes the reason beside every pending example, skipped ones included.
+const rspecExample = (filePath, lineNumber, status, pendingMessage = status === "pending" ? "devpipe tdd" : null) =>
+  ({ file_path: filePath, line_number: lineNumber, status, pending_message: pendingMessage, full_description: `${filePath}:${lineNumber}` });
 const rspecResults = (...examples) => JSON.stringify({ examples });
 
 test("AC2a on RSpec: tdd's examples must all be pending and every other example must not fail", () => {
@@ -528,9 +529,164 @@ test("AC2a on RSpec: tdd's examples must all be pending and every other example 
     haltDetail(rspecResults(rspecExample("./spec/average_spec.rb", 4, "pending"), rspecExample("./spec/calculator_spec.rb", 2, "failed")), false),
     /calculator_spec\.rb:2\) fails and is not a tdd test/,
   );
-  assert.match(haltDetail(rspecResults(rspecExample("./spec/calculator_spec.rb", 2, "passed"))), /only 0 of 1 pending RSpec examples/);
+  assert.match(haltDetail(rspecResults(rspecExample("./spec/calculator_spec.rb", 2, "passed"))), /only 0 of 1 pending RSpec examples reported in spec\/average_spec\.rb/);
   assert.match(haltDetail(undefined), /RSpec wrote no JSON results/);
   assert.match(haltDetail('{"examples": ['), /RSpec JSON results are unreadable/);
+});
+
+// Each form leaves the example pending in RSpec's results though its body never runs. Beside a
+// canonical example the unmarked run still fails, so only the reason can refuse them.
+const rspecSpecHeader = 'RSpec.describe "average" do\n  it "averages three numbers" do\n    pending("devpipe tdd")\n    expect(Average.of([2, 4, 6])).to eq(4)\n  end\n';
+const rspecMarkedBody = '    pending("devpipe tdd")\n    expect(Average.of([5])).to eq(5)\n  end\n';
+const rspecAdvice = `write pending("devpipe tdd") as the example's first statement and name the reason nowhere else`;
+const skippedExampleHalt = (lineNumber, pendingMessage) =>
+  `"./spec/average_spec.rb:${lineNumber}" (spec/average_spec.rb:${lineNumber}) is pending as "${pendingMessage}", not under tdd's marker — ` +
+  `a skipped example never runs, and code removes only its own marker; ${rspecAdvice}`;
+
+function rspecRedCheck(tddSpecText, ...examples) {
+  const { repositoryDirectory, baseCommitSha } = rspecRepositoryWithTddSpec(tddSpecText);
+  const outcome = confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["rspec"], fakeRspecRunner(rspecResults(...examples)));
+  if (outcome.outcome === "halt") {
+    assert.equal(readFileSync(join(repositoryDirectory, "spec", "average_spec.rb"), "utf8"), tddSpecText, "nothing is unmarked");
+    assert.notEqual(gitIn(repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
+  }
+  return { ...outcome, repositoryDirectory, baseCommitSha };
+}
+
+test("AC2a on RSpec: a skipped example is never a confirmed tdd test, though RSpec reports it pending", () => {
+  const confirmedTddExample = rspecExample("./spec/average_spec.rb", 2, "pending");
+  const skippedForms = {
+    xit: { text: `${rspecSpecHeader}  xit "averages one number" do\n${rspecMarkedBody}end\n`, lineNumber: 6, pendingMessage: "Temporarily skipped with xit" },
+    "skip metadata": { text: `${rspecSpecHeader}  it "averages one number", :skip do\n${rspecMarkedBody}end\n`, lineNumber: 6, pendingMessage: "No reason given" },
+    "pending example alias": {
+      text: `${rspecSpecHeader}  pending "averages one number" do\n${rspecMarkedBody}end\n`,
+      lineNumber: 6,
+      pendingMessage: "No reason given",
+    },
+    xdescribe: {
+      text: `${rspecSpecHeader}end\n\nRSpec.xdescribe "average of one" do\n  it "averages one number" do\n${rspecMarkedBody}end\n`,
+      lineNumber: 9,
+      pendingMessage: "Temporarily skipped with xdescribe",
+    },
+  };
+  for (const [formName, { text, lineNumber, pendingMessage }] of Object.entries(skippedForms)) {
+    const outcome = rspecRedCheck(text, confirmedTddExample, rspecExample("./spec/average_spec.rb", lineNumber, "pending", pendingMessage));
+    assert.equal(outcome.outcome, "halt", formName);
+    assert.equal(outcome.haltReason, "the suite is not red-by-marker: a tdd test passes early or something else fails", formName);
+    assert.deepEqual(outcome.detailLines, [skippedExampleHalt(lineNumber, pendingMessage)], formName);
+  }
+
+  const missingReason = rspecRedCheck(averageSpec, { ...rspecExample("./spec/average_spec.rb", 4, "pending"), pending_message: undefined });
+  assert.deepEqual(missingReason.detailLines, [skippedExampleHalt(4, "no reason given")]);
+
+  // An x-prefixed example with no marker of its own never reaches the suite run.
+  const unmarkedSkip = rspecRedCheck(`${rspecSpecHeader}  xit "averages one number" do\n    expect(Average.of([5])).to eq(5)\n  end\nend\n`, confirmedTddExample);
+  assert.equal(unmarkedSkip.haltReason, "tdd tests break the marker rules");
+  assert.deepEqual(unmarkedSkip.detailLines, ["spec/average_spec.rb: 2 tests added but only 1 carry an expected-failure marker"]);
+});
+
+test("AC2a on RSpec: tdd's reason outside the pending statement halts statically — a skip carrying it would read as confirmed", () => {
+  const forgedForms = {
+    "skip statement": { text: `${rspecSpecHeader}  it "averages one number" do\n    skip("devpipe tdd")\n${rspecMarkedBody}end\n`, lineNumber: 7 },
+    "skip metadata": { text: `${rspecSpecHeader}  it "averages one number", skip: "devpipe tdd" do\n${rspecMarkedBody}end\n`, lineNumber: 6 },
+    "pending metadata": { text: `${rspecSpecHeader}  it "averages one number", pending: 'devpipe tdd' do\n${rspecMarkedBody}end\n`, lineNumber: 6 },
+  };
+  for (const [formName, { text, lineNumber }] of Object.entries(forgedForms)) {
+    const outcome = rspecRedCheck(text, rspecExample("./spec/average_spec.rb", 2, "pending"), rspecExample("./spec/average_spec.rb", 6, "pending"));
+    assert.equal(outcome.haltReason, "tdd tests break the marker rules", formName);
+    assert.deepEqual(
+      outcome.detailLines,
+      [`spec/average_spec.rb (line ${lineNumber}): "devpipe tdd" outside a pending statement, where code cannot remove it — ${rspecAdvice}`],
+      formName,
+    );
+  }
+});
+
+test("AC2a on RSpec: confirmed examples are counted per file by declaration line, and the count must match the markers exactly", () => {
+  const loopedSpec =
+    'RSpec.describe "average" do\n  [[[2, 4, 6], 4], [[5], 5], [[1, 2], 1.5]].each do |numbers, expected|\n' +
+    '    it "averages #{numbers}" do\n      pending("devpipe tdd")\n      expect(Average.of(numbers)).to eq(expected)\n    end\n  end\nend\n';
+  const loopedResults = [1, 2, 3].map(() => rspecExample("./spec/average_spec.rb", 3, "pending"));
+  const confirmed = rspecRedCheck(loopedSpec, ...loopedResults);
+  assert.equal(confirmed.outcome, "confirmed", confirmed.detailLines?.join("\n"));
+  assert.match(confirmed.summaryLine, /^tdd: 1 marked test\(s\) confirmed red/);
+  assert.equal(readFileSync(join(confirmed.repositoryDirectory, "spec", "average_spec.rb"), "utf8"), loopedSpec.replace('      pending("devpipe tdd")\n', ""));
+
+  // Three runs of one looped example must not stand in for another file's marked example that
+  // RSpec never collected.
+  const uncollected = rspecRepositoryWithTddSpec(loopedSpec);
+  tddCheckpoint(uncollected.repositoryDirectory, "spec/median_spec.rb", averageSpec.replaceAll("verage", "edian"));
+  const uncollectedOutcome = confirmTddTestsRed(uncollected.repositoryDirectory, uncollected.baseCommitSha, ["rspec"], fakeRspecRunner(rspecResults(...loopedResults)));
+  assert.equal(uncollectedOutcome.outcome, "halt");
+  assert.deepEqual(uncollectedOutcome.detailLines, ["only 0 of 1 pending RSpec examples reported in spec/median_spec.rb — the rest were not collected or not run"]);
+
+  // One statement in a hook makes both examples pending under tdd's reason; stripping it is all
+  // code can account for, so the example without a statement of its own halts the check.
+  const hookSpec =
+    'RSpec.describe "average" do\n  before { pending("devpipe tdd") }\n\n  it "averages three numbers" do\n    expect(Average.of([2, 4, 6])).to eq(4)\n  end\n\n' +
+    '  its(:size) { is_expected.to eq(1) }\nend\n';
+  const surplus = rspecRedCheck(hookSpec, rspecExample("./spec/average_spec.rb", 4, "pending"), rspecExample("./spec/average_spec.rb", 8, "pending"));
+  assert.equal(surplus.outcome, "halt");
+  assert.deepEqual(surplus.detailLines, [`2 examples in spec/average_spec.rb are pending as "devpipe tdd" but only 1 carry the statement — ${rspecAdvice}`]);
+});
+
+test("AC2a: on a mixed target each runner's results are judged though tdd counted no marker for it; only absent results are excused", () => {
+  const heldOptionsTest =
+    'import { test } from "node:test";\nimport assert from "node:assert/strict";\nconst medianModulePath = "../src/median.js";\n\n' +
+    `const heldOptions = { todo: 1 === 1 };\nawait test("held options", heldOptions, ${medianTestBody});\n`;
+  const mixedRepository = () => {
+    const { repositoryDirectory, baseCommitSha } = rspecRepositoryWithTddSpec();
+    mkdirSync(join(repositoryDirectory, "test"));
+    return { repositoryDirectory, baseCommitSha };
+  };
+  const confirmedRspecResults = rspecResults(rspecExample("./spec/calculator_spec.rb", 2, "passed"), rspecExample("./spec/average_spec.rb", 4, "pending"));
+  // RSpec's marked run is faked; node:test really runs when the target has a test for it.
+  const mixedRunner = (repositoryDirectory, runsNodeTest) => (extraEnvironment, runLabel) => {
+    if (runLabel.endsWith("(unmarked)")) return { passed: false, failureReport: "1 example, 1 failure" };
+    writeFileSync(/--out "((?:[^"\\]|\\.)*)"/.exec(extraEnvironment.SPEC_OPTS)[1], confirmedRspecResults);
+    return runsNodeTest ? nodeTestSuiteRunner(repositoryDirectory)(extraEnvironment, runLabel) : { passed: true, failureReport: "" };
+  };
+
+  // No node:test marker and no node:test results: the validation commands never ran node:test.
+  const rspecOnly = mixedRepository();
+  const rspecOnlyOutcome = confirmTddTestsRed(rspecOnly.repositoryDirectory, rspecOnly.baseCommitSha, ["node:test", "rspec"], mixedRunner(rspecOnly.repositoryDirectory, false));
+  assert.equal(rspecOnlyOutcome.outcome, "confirmed", rspecOnlyOutcome.detailLines?.join("\n"));
+
+  // No marker literal for code to count, yet node:test reports the tdd test todo: it would stay
+  // todo, and failing, past validate.
+  const heldTodo = mixedRepository();
+  tddCheckpoint(heldTodo.repositoryDirectory, "test/median.test.mjs", heldOptionsTest);
+  const heldTodoOutcome = confirmTddTestsRed(heldTodo.repositoryDirectory, heldTodo.baseCommitSha, ["node:test", "rspec"], mixedRunner(heldTodo.repositoryDirectory, true));
+  assert.equal(heldTodoOutcome.outcome, "halt");
+  assert.deepEqual(heldTodoOutcome.detailLines, [
+    '"held options" (test/median.test.mjs:6) is todo in a form code cannot remove — declare the test as test("name", { todo: true }, …) opening its own line',
+  ]);
+  assert.equal(readFileSync(join(heldTodo.repositoryDirectory, "spec", "average_spec.rb"), "utf8"), averageSpec);
+  assert.notEqual(gitIn(heldTodo.repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
+
+  // The RSpec twin: a node:test target whose tdd round also added a skipped RSpec example.
+  const skippedExample = nodeTestRepository();
+  tddCheckpoint(skippedExample.repositoryDirectory, "test/average.test.js", averageTests);
+  mkdirSync(join(skippedExample.repositoryDirectory, "spec"));
+  tddCheckpoint(skippedExample.repositoryDirectory, "spec/median_spec.rb", 'RSpec.describe "median" do\n  skip "finds the middle" do\n    expect(Median.of([1, 2, 9])).to eq(2)\n  end\nend\n');
+  const nodeRunner = nodeTestSuiteRunner(skippedExample.repositoryDirectory);
+  const frameworks = ["node:test", "rspec"];
+  const skippedExampleOutcome = confirmTddTestsRed(skippedExample.repositoryDirectory, skippedExample.baseCommitSha, frameworks, (extraEnvironment, runLabel) => {
+    if (runLabel.endsWith("(marked)")) {
+      const skippedResult = rspecExample("./spec/median_spec.rb", 2, "pending", "No reason given");
+      writeFileSync(/--out "((?:[^"\\]|\\.)*)"/.exec(extraEnvironment.SPEC_OPTS)[1], rspecResults(skippedResult));
+    }
+    return nodeRunner(extraEnvironment, runLabel);
+  });
+  assert.equal(skippedExampleOutcome.outcome, "halt");
+  assert.deepEqual(skippedExampleOutcome.detailLines, [
+    `"./spec/median_spec.rb:2" (spec/median_spec.rb:2) is pending as "No reason given", not under tdd's marker — a skipped example never runs, and code removes only its own marker; ${rspecAdvice}`,
+  ]);
+  assert.equal(readFileSync(join(skippedExample.repositoryDirectory, "test", "average.test.js"), "utf8"), averageTests);
+
+  const noRspecRun = nodeTestRepository();
+  tddCheckpoint(noRspecRun.repositoryDirectory, "test/average.test.js", averageTests);
+  assert.equal(confirmTddTestsRed(noRspecRun.repositoryDirectory, noRspecRun.baseCommitSha, frameworks, nodeTestSuiteRunner(noRspecRun.repositoryDirectory)).outcome, "confirmed");
 });
 
 test("a tdd rerun after the unmark commit is judged as its own round; AC2b still measures from before the first", () => {
