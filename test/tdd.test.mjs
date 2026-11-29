@@ -393,6 +393,18 @@ test("AC2a: a tdd test the runner reports todo in a form code cannot strip halts
   ]);
   assert.equal(readFileSync(join(repositoryDirectory, "test", "average.test.js"), "utf8"), averageTests);
   assert.notEqual(gitIn(repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
+
+  // Its own marker is canonical and would be stripped; the suite's todo would still cover it.
+  const todoSuite = nodeTestRepository();
+  tddCheckpoint(todoSuite.repositoryDirectory, "test/average.test.js", averageTests);
+  const suiteTests = `${medianTestHeader}describe.todo("median", () => {\n  test("of three", { todo: true }, ${medianTestBody});\n});\n`;
+  tddCheckpoint(todoSuite.repositoryDirectory, "test/median.test.js", suiteTests);
+  const todoSuiteHalt = implementEntryHaltDecision(todoSuite.repositoryDirectory, todoSuite.specDirectory);
+  assert.deepEqual(todoSuiteHalt.detailLines.slice(0, -1), [
+    '"of three" (test/median.test.js:6) is todo through the suite around it, which code cannot remove — mark each test, never a suite, and add no test to a suite that is already todo',
+  ]);
+  assert.equal(readFileSync(join(todoSuite.repositoryDirectory, "test", "median.test.js"), "utf8"), suiteTests);
+  assert.notEqual(gitIn(todoSuite.repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
 });
 
 test("AC2a: a marked test declared in a loop is one marker, confirmed once however many cases report", () => {
