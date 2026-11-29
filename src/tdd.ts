@@ -359,8 +359,15 @@ function nodeResultProblems(resultsPath: string, repositoryDirectory: string, ro
   const repositoryRoot = canonicalPath(repositoryDirectory);
   const problems: string[] = [];
   let confirmedFailureCount = 0;
-  for (const resultLine of resultsText.split("\n")) {
-    const result = JSON.parse(resultLine) as NodeTestResultLine;
+  for (const [lineIndex, resultLine] of resultsText.split("\n").entries()) {
+    let result: NodeTestResultLine;
+    try {
+      result = JSON.parse(resultLine) as NodeTestResultLine;
+    } catch {
+      return [
+        `node:test results file ${resultsPath}, line ${lineIndex + 1}, is not JSON — another process wrote into it: ${resultLine.slice(0, 120)}`,
+      ];
+    }
     if (result.suite) continue;
     const relativePath = result.file ? relative(repositoryRoot, canonicalPath(result.file.replace(/^file:\/\//, ""))) : "";
     const place = `"${result.name}" (${relativePath}:${result.line})`;
