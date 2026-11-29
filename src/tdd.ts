@@ -432,6 +432,7 @@ function reporterEnvironment(testFrameworks: TestFramework[], resultsDirectory: 
   const extraEnvironment: Record<string, string> = {};
   if (testFrameworks.includes("node:test")) {
     const reporterModulePath = fileURLToPath(new URL("./tddReporter.js", import.meta.url));
+    extraEnvironment[inheritedNodeOptionsVariable] = process.env.NODE_OPTIONS ?? "";
     extraEnvironment.NODE_OPTIONS = [
       process.env.NODE_OPTIONS ?? "",
       `--test-reporter=${shellQuoted(reporterModulePath)}`,
