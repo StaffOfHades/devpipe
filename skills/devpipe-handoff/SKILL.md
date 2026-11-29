@@ -5,7 +5,7 @@ description: Translate a conversation about a change into a ready-to-run devpipe
 
 # devpipe handoff
 
-You are the translation layer between a free-form conversation and devpipe's inputs. devpipe is a deterministic six-stage pipeline (plan → research → solution → implement → validate → review → merge-request) run from the target repo's directory. Stages share nothing but markdown specs, and the plan stage is an analyst who sees only the task string (plus `--issue` text). Whatever you leave out of the handoff, devpipe must re-discover or guess — so the handoff carries what was decided here, and nothing devpipe can find itself.
+You are the translation layer between a free-form conversation and devpipe's inputs. devpipe is a deterministic seven-stage pipeline (plan → research → solution → tdd → implement → review → merge-request, with a code-run validate gate after implement) run from the target repo's directory. Stages share nothing but markdown specs, and the plan stage is an analyst who sees only the task string (plus `--issue` text). Whatever you leave out of the handoff, devpipe must re-discover or guess — so the handoff carries what was decided here, and nothing devpipe can find itself.
 
 ## Pick the entry point
 
@@ -17,7 +17,7 @@ You are the translation layer between a free-form conversation and devpipe's inp
 | Review someone's MR | `devpipe review <MR-ref>` (publishing is a separate `--post [--formal]` call, after the human reads review.md) |
 | Big doc/spec to split into tickets | `devpipe tickets <doc-path>`, then `--post` after reading tickets.md |
 | Resume a halted run | use the resume command devpipe printed; do not reconstruct it |
-| Tidy up finished runs (worktrees piling up, "the MR merged") | `devpipe cleanup --dry-run` first, then `devpipe cleanup`; it archives each merged run's working specs to `~/.devpipe/archive/` and removes worktree + branch. Merge a run's MR without `gh pr merge --delete-branch` (or any local branch delete): gh removes the run worktree with the branch, destroying working specs cleanup never archived. Add `<NNNN-slug> --force` only when the user names the run and says its unmerged or uncommitted work is scrap |
+| Tidy up finished runs (worktrees piling up, "the MR merged") | `devpipe cleanup --dry-run` first, then `devpipe cleanup`; it archives each merged run's working specs to `~/.devpipe/archive/` and removes worktree + branch. Merge a run's MR without `gh pr merge --delete-branch` (or any local branch delete): gh removes the run worktree with the branch, and the archive then holds only the draft copied at publish — later spec edits and `cleanup.md` are lost. Add `<NNNN-slug> --force` only when the user names the run and says its unmerged or uncommitted work is scrap |
 
 If it is one of the last four, give the command and stop; the rest of this skill is for the first three.
 
@@ -82,4 +82,4 @@ If the conversation is too thin to fill Goal and Acceptance, ask the one or two 
 
 ## After the run
 
-Pointers for the user: working specs live in the worktree under `~/.devpipe/worktrees/<repo>-<hash>/NNNN-slug/specs/NNNN-slug/` while the run is open, and under `~/.devpipe/archive/<repo>-<hash>/NNNN-slug/` (git history plus a `cleanup.md` with MR state and format findings) once `devpipe cleanup` has run after the merge; the MR carries the summary `specs/NNNN-slug.md`, which names the ticket on `--issue` runs; every halt prints its resume command (`devpipe [flags] --spec NNNN-slug --from <node>`, no task text). On an `--issue` run the ticket note is posted only if the repo configures it or `--publish-ticket` was passed; otherwise the run prints a one-shot `devpipe ticket-note` command. If a run needed repeated nudging on the same point, or cleanup keeps reporting the same format finding, that knowledge belongs in a devpipe prompt or skill — mention it.
+Pointers for the user: working specs live in the worktree under `~/.devpipe/worktrees/<repo>-<hash>/NNNN-slug/specs/NNNN-slug/` while the run is open, and under `~/.devpipe/archive/<repo>-<hash>/NNNN-slug/` as a draft from publish, made final (git history plus a `cleanup.md` with MR state and format findings) once `devpipe cleanup` has run after the merge; the MR carries the summary `specs/NNNN-slug.md`, which names the ticket on `--issue` runs; every halt prints its resume command (`devpipe [flags] --spec NNNN-slug --from <node>`, no task text). On an `--issue` run the ticket note is posted only if the repo configures it or `--publish-ticket` was passed; otherwise the run prints a one-shot `devpipe ticket-note` command. If a run needed repeated nudging on the same point, or cleanup keeps reporting the same format finding, that knowledge belongs in a devpipe prompt or skill — mention it.

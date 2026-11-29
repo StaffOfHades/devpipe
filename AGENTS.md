@@ -18,7 +18,7 @@ A personal AI-assisted development platform built on the Claude Agent SDK (TypeS
 The owner previously built this workflow as a hand-rolled multi-agent system in Kiro. Learnings that bind devpipe design:
 
 1. **Interns model.** Stages are interns: very good in a narrow scope, they never naturally improve. All improvement flows into durable assets — stage prompts, skills, specs — and the eval harness measures whether a change reduced human nudging. Repeated corrections of a stage mean implicit knowledge belongs in a prompt or skill.
-2. **Two interaction tiers.** Judgment-heavy stages (plan, solution) are conversational — nudge, adjust, approve inside the stage session. Autonomous stages halt only on tripped gates. Stopping is the default under uncertainty; being asked at every step is a failure mode too.
+2. **Two interaction tiers.** Judgment-heavy stages (plan, solution, tdd, and the tickets entry) are conversational — nudge, adjust, approve inside the stage session. Autonomous stages halt only on tripped gates. Stopping is the default under uncertainty; being asked at every step is a failure mode too.
 3. **Non-linearity is a transition table.** Guarded transitions and capped feedback edges over machine-readable markers (VERDICT:, OPEN:, NEEDS-WEB:) in code — never an agent router. Mechanical validation (tests/lint) is a code gate, not model tokens.
 4. **Escalate on failure over predict up front.** A complexity router sets starting models, biased upward; failed gates deterministically escalate the model on retry. Underestimation costs more than overpayment.
 5. **Bench specialists.** Rare-use stage definitions (web-research first) invoked by gate markers or `--stages`, never always-on.
@@ -31,7 +31,7 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 - `src/index.ts`, `src/commandLine.ts` — CLI entry and flag parsing; subcommands `review`, `tickets`, `ticket-note`, `cleanup`, `eval`
 - `src/pipeline.ts` — `runPipeline` / `runStage`: transition loop, gates, validate node, retry caps, escalation, halt and resume messages
 - `src/stages.ts` — stage definitions: tools, MCP config, write scope, turn caps, prompt builders, output artifact
-- `src/router.ts` — complexity router, (stage, tier) → model table, escalation ladder
+- `src/router.ts`, `src/routerInput.ts` — complexity router, (stage, tier) → model table, escalation ladder; router prompt input levels and self-report parsing
 - `src/tdd.ts`, `src/tddReporter.ts` — tdd's code side: test-path rule, framework detection, red check and unmark at implement's entry, leftover-marker/placeholder validate check; node:test event reporter injected via NODE_OPTIONS
 - `src/interactive.ts` — conversational stage session (TTY only, headless fallback)
 - `src/specFormat.ts` — the spec format's one owner: `specFormatVersion`, marker-line parsers, stamp lines, `lintSpecFolder`
@@ -86,7 +86,7 @@ Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: t
 - **validate**, between implement and review, is plain code, not a stage.
 - **Target repos** must provide `.claude/settings.json` allowlisting Bash/Read/Edit/Write/Glob/Grep — `permissionMode: "acceptEdits"` covers edits only, and headless Bash denials degrade implement.
 
-## Currently unverified (as of 2026-11-15)
+## Currently unverified (as of 2026-11-29)
 
 Only what is still open. The dated verification history lives on each spec's issue and in the summaries' Untested sections; history with no spec is on #36, the 2026-11-14 gate work on PR #3.
 
@@ -94,7 +94,7 @@ Only what is still open. The dated verification history lives on each spec's iss
 - claude-context MCP env var names for the Ollama embedding provider.
 - `devpipe review --post --formal` (GitHub forbids formal reviews on your own PR); cross-fork PR fetch.
 - Interactive sessions in a real terminal: the document-following prompt (reply / numbered OPEN: lines with file:line and the wrapped-sentence hint / approve) and an interactive solution session.
-- Escalation: the same-model retry, declining with `--retry-context`, retry-cap exhaustion, and fable-5-2 running a stage (fable-5-1 ran implement once, 2026-10-29, after a live approval halt).
+- Escalation: declining with `--retry-context` and retry-cap exhaustion.
 - Halts never fired live: plan usage limit, turn cap, stage-ended-early, validation timeout.
 - All of PR #3 beyond the unit suite: gates on `--stages` runs, review-round retirement, base-commit validation config, `task.md` resume, non-owning shell refusals, stage leftovers set aside, `tokenUsage` in a live run-log line.
 - Configured `publishOnMergeRequest` (only the flag override exercised).
@@ -118,7 +118,7 @@ Deferred by choice (2026-10-29): OpenTelemetry GenAI conventions for the run log
 
 devpipe runs on itself like on any target: a worktree under `~/.devpipe/worktrees/`, `npm ci` on creation, `npm test` as the validate gate (`.devpipe.json`), stage tools allowed by `.claude/settings.json`. The installed `dist/` keeps running from the global install, so a run never edits its own running code; changes land as an MR the owner merges.
 
-- `npm test` builds then runs the unit suite; it is free and must stay green. `devpipe eval` costs money (about $2 for the six stage tasks; the router tasks add cents) and is the owner's call.
+- `npm test` builds then runs the unit suite; it is free and must stay green. `devpipe eval` costs money (about $3.40 for the nine stage tasks, 2026-11-29; the seven router tasks add under a cent) and is the owner's call.
 - A change to `prompts/` or `.claude/skills/` is a behavior change: add or extend a regression eval in `evals/tasks/` that would have failed before it, and say so in implementation-notes.md. Never edit `evals/results.jsonl` by hand — the harness appends to it.
 - Every stage runs at `effort: "high"`; prompt wording tuned at another effort does not transfer.
 - Deterministic gates stay in TypeScript (principle 4). Do not move a gate, cap, or transition into a prompt to make a test pass.
