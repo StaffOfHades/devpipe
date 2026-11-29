@@ -107,15 +107,31 @@ export function extractUnresolvedMarkerLines(documentText: string, marker: strin
 // in plan.md stays…` — and the gate, reading line starts, sees a question nobody asked. The
 // gate keeps counting it (a heuristic that skipped it could skip a real one); this only names
 // the likely cause. A wrap is a bare marker (no bullet or emphasis: those are deliberate)
-// right under a prose line that stops mid-sentence. A marker line above, well-formed or not, is
-// excluded: a DECIDED: answering the OPEN: directly over it is the convention, not a wrap.
+// right under a prose line that stops mid-sentence. Three shapes look like that and are not:
+// a line that is a whole verdict; a marker at or left of the list item above it, which starts
+// a new block (indented under the item it would be the item's own wrap); and a marker in a
+// block another marker opens — a DECIDED: under its question, however many lines the question
+// ran to and whether or not it ends in punctuation.
 function startsWrappedLine(documentLines: string[], lineIndex: number): boolean {
-  const lineStart = documentLines[lineIndex].trimStart();
-  if (markerDecorationPattern.exec(lineStart)?.[0] !== "") return false;
-  const previousLine = documentLines[lineIndex - 1]?.trim() ?? "";
-  if (previousLine === "" || previousLine.startsWith("#") || previousLine.startsWith("|")) return false;
-  if (markerWordOpening(previousLine) !== undefined) return false;
-  return !/[.?!:;]["'`*_)]*$/.test(previousLine);
+  const line = documentLines[lineIndex];
+  if (markerDecorationPattern.exec(line.trimStart())?.[0] !== "") return false;
+  if (wholeVerdictLinePattern.test(line.trim())) return false;
+  const previousLine = documentLines[lineIndex - 1] ?? "";
+  const previousLineText = previousLine.trim();
+  if (previousLineText === "" || previousLineText.startsWith("#") || previousLineText.startsWith("|")) return false;
+  if (listItemPattern.test(previousLineText) && leadingWhitespaceLength(line) <= leadingWhitespaceLength(previousLine)) return false;
+  for (let blockLineIndex = lineIndex - 1; blockLineIndex >= 0; blockLineIndex -= 1) {
+    const blockLine = documentLines[blockLineIndex].trim();
+    if (blockLine === "" || blockLine.startsWith("#")) break;
+    if (markerWordOpening(blockLine) !== undefined) return false;
+  }
+  return !/[.?!:;]["'`*_)]*$/.test(previousLineText);
+}
+
+const wholeVerdictLinePattern = /^VERDICT(?:-\d+)?:\s*(?:APPROVE|REQUEST_CHANGES)\W*$/i;
+
+function leadingWhitespaceLength(line: string): number {
+  return line.length - line.trimStart().length;
 }
 
 export const wrappedMarkerHint =

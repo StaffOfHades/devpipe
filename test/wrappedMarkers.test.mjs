@@ -43,12 +43,29 @@ test("deliberate questions are not flagged as wraps", () => {
     "## Questions\nOPEN: under a heading?\n",
     "OPEN: first question\nOPEN: second question right under it?\n",
     "OPEN: at the top of the file?\n",
+    "Options considered:\n- sqlite\n- postgres\nOPEN: under a list whose items carry no full stop?\n",
+    "1. first option\nOPEN: under a numbered list?\n",
   ];
   for (const documentText of deliberateShapes) {
     for (const unresolvedLine of locateUnresolvedMarkerLines(documentText, "OPEN:")) {
       assert.equal(unresolvedLine.startsWrappedLine, false, documentText);
     }
   }
+});
+
+test("a marker indented under a list item is that item's wrap", () => {
+  const wrappedBullet = "- a bullet whose text wraps onto a\n  OPEN: line here.\n";
+  assert.equal(locateUnresolvedMarkerLines(wrappedBullet, "OPEN:")[0].startsWrappedLine, true);
+});
+
+test("lint leaves well-formed markers alone: an answer under a multi-line question, a verdict under a summary", () => {
+  const specDirectory = mkdtempSync(join(tmpdir(), "devpipe-wrapped-"));
+  writeFileSync(
+    join(specDirectory, "requirements.md"),
+    "# Requirements\n\nOPEN: which db should we use given\nthe constraints on hosting\nDECIDED: postgres — owner\n\nOptions:\n- sqlite\n- postgres\nDECIDED: postgres again\n",
+  );
+  writeFileSync(join(specDirectory, "review.md"), "Review summary line\nVERDICT: APPROVE\n");
+  assert.deepEqual(lintSpecFolder(specDirectory), []);
 });
 
 test("lint names a marker word opening a wrapped line instead of calling it malformed", () => {
