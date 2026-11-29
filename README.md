@@ -2,7 +2,7 @@
 
 A personal AI-assisted development platform. One command takes a task from
 description (or tracker ticket) to an open merge request: plan → research →
-solution → implement → validate → review → merge-request. Each stage is an
+solution → tdd → implement → validate → review → merge-request. Each stage is an
 isolated `query()` call with its own model, system prompt, and tool
 allowlist; the pipeline shape itself is plain TypeScript, never an agent's
 decision.
@@ -52,24 +52,32 @@ Two ideas drive the design:
    robust / cheap-and-efficient / status-quo). Ends with
    `DECIDED: solution <slug>` or halts on a divergence `OPEN:`. Trivial-tier
    runs skip it with a zero-token status-quo stub.
-6. **Implement** — makes the change, logs decisions and departures to
+6. **TDD** — writes the tests first, each under its framework's
+   expected-failure marker (node:test, jest, vitest, RSpec), and `plan.md`
+   mapping every acceptance criterion to its tests. Interactive in a TTY.
+   Code confirms the tests fail and strips the markers before implement
+   starts. Trivial-tier runs skip it.
+7. **Implement** — makes the change, logs decisions and departures to
    `implementation-notes.md`.
-7. **Validate** — a code gate, not a stage: runs `validationCommands` from
+8. **Validate** — a code gate, not a stage: runs `validationCommands` from
    the target repo's `.devpipe.json`. Failure feeds the report back to
    implement and escalates its model one rung (haiku → sonnet → opus →
    fable). Auto-escalation is capped at one rung above the run's starting
    model and never enters fable on its own — beyond that implement gets one
    retry on the same model, then the run halts and the printed resume
    command's `--implement-model` flag is the approval.
-   Retries are capped at 2.
-8. **Review** — adversarial by prompt: treats a green suite as a claim to
+   Retries are capped at 2. A tdd marker or placeholder left in the tests
+   also fails it.
+9. **Review** — adversarial by prompt: treats a green suite as a claim to
    verify, audits tests for weakened assertions, probes uncovered edges. Its
    Write/Edit reach only the spec folder (a code guardrail) — it reports,
    never fixes. Writes `review.md` ending
    in `VERDICT: APPROVE` or `VERDICT: REQUEST_CHANGES`; code parses the
-   verdict. REQUEST_CHANGES feeds back to implement (also escalating),
+   verdict. It also writes `review-tier-1.md`, the map of what a human must
+   read; a missing map, 5 or more tier 1 entries, or a map over 120 lines
+   halts the run. REQUEST_CHANGES feeds back to implement (also escalating),
    capped at 2 iterations.
-9. **Merge request** — Haiku (Read/Write/Edit, spec folder and summary only) writes the feature summary
+10. **Merge request** — Haiku (Read/Write/Edit, spec folder and summary only) writes the feature summary
    `specs/NNNN-slug.md` into the branch and `merge-request.md` from the spec
    docs (never the diff — that is why Haiku suffices), distilling their
    decisions as design notes rather than linking them. The summary carries
@@ -79,7 +87,7 @@ Two ideas drive the design:
    form an OKF 0.2 bundle any agent can read, pushes the branch (never forced) and opens or updates the MR via the forge
    CLI, recording the outcome in `publish.md`. On `--issue` runs the stage also
    writes `ticket-note.md`, a watcher-facing summary for the source ticket.
-10. **Ticket note** — deterministic code posts `ticket-note.md` + the MR
+11. **Ticket note** — deterministic code posts `ticket-note.md` + the MR
     link to the ticket, or (the unconfigured default) prints the one-shot
     `devpipe ticket-note` command for you to run after reading the note.
 
@@ -201,7 +209,7 @@ commit that produced them.
 Everything durable is vendor-neutral: specs are markdown, prompts are
 markdown, skills are SKILL.md files, search is CLI tools, forge and tracker
 access is CLI/REST. The only Anthropic-specific code is the use of `query()`
-in `pipeline.ts`/`interactive.ts` — glue that could be rewritten against
+in `pipeline.ts`/`interactive.ts`/`router.ts` — glue that could be rewritten against
 another harness in a weekend without touching the refined prompts, skills,
 or specs.
 
