@@ -275,6 +275,24 @@ export function collectHumanSpecEdits(specDirectory: string): HumanSpecEdits | u
   return { changedFiles, diff };
 }
 
+// Replaces the archive whole, never overlays it: a file gone from the spec folder is gone
+// from the archive. The copy lands in a staging sibling and swaps in by rename, so a copy
+// failing midway leaves the previous archive intact. Sibling names start with a dot so
+// they never match the NNNN- pattern that spec numbering counts in the archive root.
+export function archiveSpecFolder(specDirectory: string, archivePath: string): void {
+  collectHumanSpecEdits(specDirectory);
+  const archiveRoot = dirname(archivePath);
+  const stagingPath = join(archiveRoot, `.${basename(archivePath)}.staging`);
+  const previousPath = join(archiveRoot, `.${basename(archivePath)}.previous`);
+  mkdirSync(archiveRoot, { recursive: true });
+  rmSync(stagingPath, { recursive: true, force: true });
+  rmSync(previousPath, { recursive: true, force: true });
+  cpSync(specDirectory, stagingPath, { recursive: true });
+  if (existsSync(archivePath)) renameSync(archivePath, previousPath);
+  renameSync(stagingPath, archivePath);
+  rmSync(previousPath, { recursive: true, force: true });
+}
+
 export function humanEditNotice(humanSpecEdits: HumanSpecEdits, specDirectory: string): string {
   const fileList = humanSpecEdits.changedFiles.map((fileName) => `${specDirectory}/${fileName}`).join(", ");
   const diffSection =
