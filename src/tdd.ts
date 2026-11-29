@@ -88,20 +88,25 @@ export function detectTestFrameworks(repositoryDirectory: string): TestFramework
 type TestLanguage = "javascript" | "ruby";
 type MarkerKind = "node-todo" | "expected-failure" | "rspec-pending";
 
+// RSpec reports the reason as the example's pending_message, which is how the red check tells
+// tdd's marker from every other way an example ends up pending.
+const rspecPendingReason = "devpipe tdd";
+
 const markerPatternSources: Record<MarkerKind, string> = {
   "node-todo": "\\{\\s*todo\\s*:\\s*true\\s*\\}",
   "expected-failure": "\\b(?:test|it)\\.(?:failing|fails)\\s*\\(",
-  "rspec-pending": "\\bpending\\s*\\(?\\s*([\"'])devpipe tdd\\1\\s*\\)?",
+  "rspec-pending": `\\bpending\\s*\\(?\\s*(["'])${rspecPendingReason}\\1\\s*\\)?`,
 };
 const markerKindsOfLanguage: Record<TestLanguage, MarkerKind[]> = {
   javascript: ["node-todo", "expected-failure"],
   ruby: ["rspec-pending"],
 };
 // A declaration opens its line, as the canonical forms do: `it (` inside a test name or a
-// comment is text, and a subtest (`t.test(`) belongs to the test that declares it.
+// comment is text, and a subtest (`t.test(`) belongs to the test that declares it. RSpec's
+// x-prefixed examples count, so one added without a marker is refused before the suite runs.
 const declarationPatternSources: Record<TestLanguage, string> = {
   javascript: "^\\s*(?:test|it)(?:\\.\\w+)?\\s*\\(",
-  ruby: "^\\s*(?:it|specify|example|scenario)(?=\\s*\\(|\\s+[\"'{]|\\s+do\\b)",
+  ruby: "^\\s*x?(?:it|specify|example|scenario)(?=\\s*\\(|\\s+[\"'{]|\\s+do\\b)",
 };
 const markedSubtestPatternSource = `\\.(?:test|it)\\s*\\(.*${markerPatternSources["node-todo"]}`;
 
@@ -146,6 +151,20 @@ function strayNodeTodoLineNumbers(fileText: string, relativePath: string, addedL
 }
 
 const canonicalNodeTodoAdvice = 'declare the test as test("name", { todo: true }, …) opening its own line';
+const canonicalRspecPendingAdvice = `write pending("${rspecPendingReason}") as the example's first statement and name the reason nowhere else`;
+
+// The reason anywhere but the canonical statement (`skip("devpipe tdd")`, `skip:` or `pending:`
+// metadata) makes RSpec report the example exactly as a marked one, and the unmark cannot
+// remove it: a skipped example would stay skipped past validate.
+function strayRspecReasonLineNumbers(fileText: string, relativePath: string, addedLineNumbers: Set<number>): number[] {
+  if (testLanguageOf(relativePath) !== "ruby") return [];
+  const rspecPendingPattern = new RegExp(markerPatternSources["rspec-pending"], "g");
+  return fileText
+    .split("\n")
+    .flatMap((lineText, lineIndex) =>
+      addedLineNumbers.has(lineIndex + 1) && lineText.replace(rspecPendingPattern, "").includes(rspecPendingReason) ? [lineIndex + 1] : [],
+    );
+}
 
 function countMarkerKind(fileText: string, markerKind: MarkerKind): number {
   if (markerKind !== "node-todo") return countPatternMatches(fileText, markerPatternSources[markerKind]);
@@ -383,6 +402,12 @@ function staticRedCheckProblems(roundFiles: TddRoundFile[]): string[] {
         `${roundFile.relativePath} (line ${strayLineNumbersOutsideSubtests.join(", ")}): { todo: true } outside a test declaration, where code cannot remove it — ${canonicalNodeTodoAdvice}; spell test data of that shape another way`,
       );
     }
+    const strayReasonLineNumbers = strayRspecReasonLineNumbers(roundFile.currentText, roundFile.relativePath, roundFile.addedLineNumbers);
+    if (strayReasonLineNumbers.length > 0) {
+      problems.push(
+        `${roundFile.relativePath} (line ${strayReasonLineNumbers.join(", ")}): "${rspecPendingReason}" outside a pending statement, where code cannot remove it — ${canonicalRspecPendingAdvice}`,
+      );
+    }
     const declarationCount = countTestDeclarations(lineTexts, roundFile.relativePath);
     if (declarationCount > roundFile.markerCount) {
       problems.push(`${roundFile.relativePath}: ${declarationCount} tests added but only ${roundFile.markerCount} carry an expected-failure marker`);
@@ -390,10 +415,6 @@ function staticRedCheckProblems(roundFiles: TddRoundFile[]): string[] {
   }
   if (roundFiles.every((roundFile) => roundFile.markerCount <= 0)) problems.push("tdd added no test carrying an expected-failure marker");
   return problems;
-}
-
-function tddLinesByPath(roundFiles: TddRoundFile[]): Map<string, Set<number>> {
-  return new Map(roundFiles.map((roundFile) => [roundFile.relativePath, roundFile.addedLineNumbers]));
 }
 
 interface NestedNodeResult {
@@ -483,35 +504,63 @@ interface RspecExample {
   line_number?: number;
   status?: string;
   full_description?: string;
+  pending_message?: string | null;
 }
 
 function rspecResultProblems(resultsPath: string, roundFiles: TddRoundFile[]): string[] {
-  const expectedPendingCount = roundFiles.reduce((markerTotal, roundFile) => markerTotal + Math.max(0, roundFile.rspecMarkerCount), 0);
-  if (expectedPendingCount === 0) return [];
-  if (!existsSync(resultsPath)) return ["RSpec wrote no JSON results — SPEC_OPTS was not honoured"];
+  const markedExampleCount = roundFiles.reduce((markerTotal, roundFile) => markerTotal + Math.max(0, roundFile.rspecMarkerCount), 0);
+  // With no RSpec marker counted, the validation commands may not run RSpec at all (a
+  // mixed-framework target); results that did arrive are still judged.
+  if (!existsSync(resultsPath)) return markedExampleCount === 0 ? [] : ["RSpec wrote no JSON results — SPEC_OPTS was not honoured"];
   let examples: RspecExample[];
   try {
     examples = (JSON.parse(readFileSync(resultsPath, "utf8")) as { examples?: RspecExample[] }).examples ?? [];
   } catch {
     return ["RSpec JSON results are unreadable"];
   }
-  const tddLines = tddLinesByPath(roundFiles);
+  const roundFileByPath = new Map(roundFiles.map((roundFile) => [roundFile.relativePath, roundFile]));
   const problems: string[] = [];
-  let confirmedPendingCount = 0;
+  // Examples are counted by declaration line: one declared in a loop or a shared group reports
+  // once per run of it, and those runs must not stand in for a marked example that was never
+  // collected. A reported line that is not confirmed has its own problem line.
+  const reportedLinesByPath = new Map<string, Set<number>>();
+  const confirmedLinesByPath = new Map<string, Set<number>>();
+  const recordLine = (linesByPath: Map<string, Set<number>>, relativePath: string, lineNumber: number) =>
+    linesByPath.set(relativePath, (linesByPath.get(relativePath) ?? new Set<number>()).add(lineNumber));
   for (const example of examples) {
     const relativePath = (example.file_path ?? "").replace(/^\.\//, "");
     const place = `"${example.full_description}" (${relativePath}:${example.line_number})`;
-    const isTddExample = example.line_number !== undefined && tddLines.get(relativePath)?.has(example.line_number) === true;
-    if (isTddExample) {
-      if (example.status === "pending") confirmedPendingCount += 1;
-      else if (example.status === "failed") problems.push(`${place} passes before implement (RSpec fails a pending example that passes)`);
-      else problems.push(`${place} is ${example.status}, not pending`);
-    } else if (example.status === "failed") {
-      problems.push(`${place} fails and is not a tdd test`);
+    const isTddExample = example.line_number !== undefined && roundFileByPath.get(relativePath)?.addedLineNumbers.has(example.line_number) === true;
+    if (!isTddExample) {
+      if (example.status === "failed") problems.push(`${place} fails and is not a tdd test`);
+      continue;
     }
+    recordLine(reportedLinesByPath, relativePath, example.line_number as number);
+    if (example.status === "failed") problems.push(`${place} passes before implement (RSpec fails a pending example that passes)`);
+    else if (example.status !== "pending") problems.push(`${place} is ${example.status}, not pending`);
+    else if (example.pending_message !== rspecPendingReason) {
+      // RSpec gives a skipped example (xit, `skip:` metadata, an x-prefixed group around it) the
+      // same pending status as an expected failure, though its body never runs; only the reason
+      // tells them apart, and the unmark removes none of those forms.
+      problems.push(
+        `${place} is pending as "${example.pending_message ?? "no reason given"}", not under tdd's marker — a skipped example never runs, and code removes only its own marker; ${canonicalRspecPendingAdvice}`,
+      );
+    } else recordLine(confirmedLinesByPath, relativePath, example.line_number as number);
   }
-  if (confirmedPendingCount < expectedPendingCount) {
-    problems.push(`only ${confirmedPendingCount} of ${expectedPendingCount} pending RSpec examples reported — the rest were not collected or not run`);
+  // Per file and exact, both ways: a surplus in one file must not cover a marked example that
+  // another file never ran, and an example pending under the reason with no statement of its own
+  // has it from somewhere code did not count, so nothing shows the strip takes it away.
+  for (const roundFile of roundFiles) {
+    const expectedCount = Math.max(0, roundFile.rspecMarkerCount);
+    const reportedCount = reportedLinesByPath.get(roundFile.relativePath)?.size ?? 0;
+    const confirmedCount = confirmedLinesByPath.get(roundFile.relativePath)?.size ?? 0;
+    if (reportedCount < expectedCount) {
+      problems.push(`only ${reportedCount} of ${expectedCount} pending RSpec examples reported in ${roundFile.relativePath} — the rest were not collected or not run`);
+    } else if (confirmedCount > expectedCount) {
+      problems.push(
+        `${confirmedCount} examples in ${roundFile.relativePath} are pending as "${rspecPendingReason}" but only ${expectedCount} carry the statement — ${canonicalRspecPendingAdvice}`,
+      );
+    }
   }
   return problems;
 }
