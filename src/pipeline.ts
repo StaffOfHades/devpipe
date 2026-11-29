@@ -75,6 +75,7 @@ export { extractMarkerLines, extractUnresolvedMarkerLines, reviewVerdict } from 
 import { publishMergeRequestTicketNote, readTrackerConfig } from "./tracker.js";
 import {
   ensureRunWorktree,
+  archiveRootForRepository,
   archivedRunNumbers,
   existingRunBranchNumbers,
   devpipeHomeDirectory,
