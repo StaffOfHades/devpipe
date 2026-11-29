@@ -61,6 +61,7 @@ import {
   changedSpecDocuments,
   extractMarkerLines,
   extractUnresolvedMarkerLines,
+  formatUnresolvedMarkerLines,
   lintSpecFolder,
   reviewMapFindings,
   reviewMapHaltCondition,
@@ -330,11 +331,14 @@ interface ValidationOutcome {
   failureReport: string;
 }
 
+// "fail" is for a run meant to fail — the red check with markers removed — so the console
+// shows a failing suite as the good outcome rather than an error.
 export function runValidationCommands(
   workingDirectory: string,
   validationConfig: ValidationConfig,
   extraEnvironment: Record<string, string> = {},
   runLabel = "validate",
+  expectedResult: "pass" | "fail" = "pass",
 ): ValidationOutcome {
   const { validationCommands, timeoutSeconds } = validationConfig;
   // NODE_TEST_CONTEXT is node:test's own parent-to-child signal; inherited by a target's
@@ -351,7 +355,11 @@ export function runValidationCommands(
         timeout: timeoutSeconds * 1000,
         env: commandEnvironment,
       });
-      console.log(`${paint("✓", "green", "bold")} ${paint(`${runLabel} pass — ${validationCommand}`, "green")}`);
+      console.log(
+        expectedResult === "pass"
+          ? `${paint("✓", "green", "bold")} ${paint(`${runLabel} pass — ${validationCommand}`, "green")}`
+          : paint(`· ${runLabel} pass — ${validationCommand}`, "dim"),
+      );
     } catch (validationError) {
       const executionError = validationError as { stdout?: Buffer; stderr?: Buffer; code?: string };
       const combinedOutput = `${executionError.stdout ?? ""}\n${executionError.stderr ?? ""}`;
@@ -361,7 +369,11 @@ export function runValidationCommands(
           ? `\ntimed out after ${timeoutSeconds}s (validationTimeoutSeconds in .devpipe.json)`
           : "";
       failureReports.push(`FAILED: ${validationCommand}${timeoutNote}\n${outputTail}`);
-      console.log(`${paint("✗", "red", "bold")} ${paint(`${runLabel} FAIL — ${validationCommand}`, "red")}`);
+      console.log(
+        expectedResult === "pass"
+          ? `${paint("✗", "red", "bold")} ${paint(`${runLabel} FAIL — ${validationCommand}`, "red")}`
+          : `${paint("✓", "green", "bold")} ${paint(`${runLabel} fails as expected — ${validationCommand}`, "green")}`,
+      );
     }
   }
   return { passed: failureReports.length === 0, failureReport: failureReports.join("\n\n") };
@@ -518,7 +530,7 @@ export interface NodeHaltDecision {
 // solution session, at tdd (which a trivial tier skips on its own).
 export function solutionGateHaltDecision(specDirectory: string): NodeHaltDecision | undefined {
   const solutionDocument = readSpecArtifact(specDirectory, "solution.md");
-  const openSolutionLines = extractUnresolvedMarkerLines(solutionDocument, "OPEN:");
+  const openSolutionLines = formatUnresolvedMarkerLines("solution.md", solutionDocument, "OPEN:");
   if (openSolutionLines.length > 0) {
     return { haltReason: "open questions in solution.md", detailLines: openSolutionLines, resumeNode: "tdd" };
   }
@@ -557,7 +569,7 @@ export function tddEntryHaltDecision(workingDirectory: string, specDirectory: st
 // committed no worktree file found nothing unit-testable, which on this tier means the router
 // rated the task too high (AC7b); some criteria being untestable never halts.
 export function tddExitHaltDecision(workingDirectory: string, specDirectory: string): NodeHaltDecision | undefined {
-  const openPlanLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, tddPlanFileName), "OPEN:");
+  const openPlanLines = formatUnresolvedMarkerLines(tddPlanFileName, readSpecArtifact(specDirectory, tddPlanFileName), "OPEN:");
   if (openPlanLines.length > 0) {
     return { haltReason: `open questions in ${tddPlanFileName}`, detailLines: openPlanLines, resumeNode: "tdd" };
   }
@@ -578,12 +590,12 @@ export function tddExitHaltDecision(workingDirectory: string, specDirectory: str
 // resumed --from implement is checked too. After the unmark commit it is a no-op.
 export function implementEntryHaltDecision(workingDirectory: string, specDirectory: string): NodeHaltDecision | undefined {
   const baseCommitSha = tddBaseCommitSha(specDirectory, workingDirectory);
-  const redCheck = confirmTddTestsRed(workingDirectory, baseCommitSha, detectTestFrameworks(workingDirectory), (extraEnvironment, runLabel) => {
+  const redCheck = confirmTddTestsRed(workingDirectory, baseCommitSha, detectTestFrameworks(workingDirectory), (extraEnvironment, runLabel, expectedResult) => {
     const validationConfig = readValidationConfig(workingDirectory, baseCommitSha);
     if (validationConfig.validationCommands.length === 0) {
       return { passed: false, failureReport: "no validationCommands in .devpipe.json — the tdd tests cannot be run" };
     }
-    return runValidationCommands(workingDirectory, validationConfig, extraEnvironment, runLabel);
+    return runValidationCommands(workingDirectory, validationConfig, extraEnvironment, runLabel, expectedResult);
   });
   if (redCheck.outcome === "confirmed") console.log(paint(redCheck.summaryLine, "dim"));
   if (redCheck.outcome !== "halt") return undefined;
@@ -600,7 +612,7 @@ export function implementEntryHaltDecision(workingDirectory: string, specDirecto
 // AC7a: implement judged a tdd test wrong and could not say why or how to fix it.
 export function implementExitHaltDecision(specDirectory: string): NodeHaltDecision | undefined {
   if (!existsSync(join(specDirectory, tddPlanFileName))) return undefined;
-  const openNoteLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "implementation-notes.md"), "OPEN:");
+  const openNoteLines = formatUnresolvedMarkerLines("implementation-notes.md", readSpecArtifact(specDirectory, "implementation-notes.md"), "OPEN:");
   if (openNoteLines.length === 0) return undefined;
   return {
     haltReason: "implement left open questions in implementation-notes.md about the tdd tests",
@@ -1192,7 +1204,7 @@ export async function runPipeline(
     }
 
     if (currentNode === "plan") {
-      const openQuestionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
+      const openQuestionLines = formatUnresolvedMarkerLines("requirements.md", readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
       if (openQuestionLines.length > 0) {
         pipelineOutcome = haltPipeline(
           "open questions in requirements.md",
@@ -1505,7 +1517,7 @@ async function runManualStageSequence(
     }
 
     if (stageDefinition.stageName === "plan") {
-      const openQuestionLines = extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
+      const openQuestionLines = formatUnresolvedMarkerLines("requirements.md", readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
       if (openQuestionLines.length > 0) {
         return haltPipeline("open questions in requirements.md", openQuestionLines, specDirectory, "research", persistentResumeFlags);
       }
