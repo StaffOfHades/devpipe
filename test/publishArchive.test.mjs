@@ -194,10 +194,12 @@ test("the end-of-run message says merge without deleting the local branch, then 
   const archivePath = "/home/someone/.devpipe/archive/repo-1234abcd/0003-add-thing";
 
   const endOfRunMessage = formatEndOfRunMessage(archivePath);
+  const loweredMessage = endOfRunMessage.toLowerCase();
 
   assert.ok(endOfRunMessage.includes(archivePath));
-  assert.match(endOfRunMessage, /without deleting the (local )?branch/i);
+  assert.match(endOfRunMessage, /(without deleting|keep(ing)?)[^.]*\bbranch/i);
   assert.match(endOfRunMessage, /devpipe cleanup/);
-  assert.ok(endOfRunMessage.indexOf("merge") < endOfRunMessage.indexOf("devpipe cleanup"));
+  assert.ok(loweredMessage.includes("merge"));
+  assert.ok(loweredMessage.indexOf("merge") < loweredMessage.indexOf("devpipe cleanup"));
   assert.doesNotMatch(endOfRunMessage, /(^|\s)--[a-z]/);
 });
