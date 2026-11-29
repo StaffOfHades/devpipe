@@ -127,6 +127,26 @@ function isMarkedSubtestLine(lineText: string): boolean {
   return !isJavascriptDeclarationLine(lineText) && new RegExp(markedSubtestPatternSource).test(lineText);
 }
 
+function isStrippableNodeTodoLine(lineText: string): boolean {
+  return isJavascriptDeclarationLine(lineText) && new RegExp(markerPatternSources["node-todo"]).test(lineText);
+}
+
+// `{ todo: true }` on any other line (`await test(…)`, a test sharing its line with
+// `describe(`, the options on a line of their own) is neither counted nor stripped, and left
+// standing it keeps a failing test from ever failing the suite. Code cannot tell such a marker
+// from test data of the same shape, so both are refused on the lines tdd added.
+function strayNodeTodoLineNumbers(fileText: string, relativePath: string, addedLineNumbers: Set<number>): number[] {
+  if (testLanguageOf(relativePath) !== "javascript") return [];
+  const nodeTodoPattern = new RegExp(markerPatternSources["node-todo"]);
+  return fileText
+    .split("\n")
+    .flatMap((lineText, lineIndex) =>
+      addedLineNumbers.has(lineIndex + 1) && !isJavascriptDeclarationLine(lineText) && nodeTodoPattern.test(lineText) ? [lineIndex + 1] : [],
+    );
+}
+
+const canonicalNodeTodoAdvice = 'declare the test as test("name", { todo: true }, …) opening its own line';
+
 function countMarkerKind(fileText: string, markerKind: MarkerKind): number {
   if (markerKind !== "node-todo") return countPatternMatches(fileText, markerPatternSources[markerKind]);
   return fileText
