@@ -308,9 +308,12 @@ test("AC2a: a todo marker on a subtest halts statically, naming the cause", () =
       '  await t.test("child", { todo: true }, () => {\n    throw new Error("missing");\n  });\n});\n',
   );
   const haltDecision = implementEntryHaltDecision(repositoryDirectory, specDirectory);
-  assert.deepEqual(haltDecision.detailLines, [
+  assert.equal(haltDecision.haltReason, "tdd red check: tdd tests break the marker rules");
+  assert.equal(
+    haltDecision.detailLines[0],
     "test/marked-subtest.test.js: a subtest carries { todo: true } — mark only the test that declares it; its subtests inherit the marker",
-  ]);
+  );
+  assert.doesNotMatch(haltDecision.detailLines.join("\n"), /carry an expected-failure marker|passes before implement/);
   assert.match(readFileSync(join(repositoryDirectory, "test", "marked-subtest.test.js"), "utf8"), /"child", \{ todo: true \}/);
 
   const subtestCallInTestName = nodeTestRepository();
