@@ -304,7 +304,7 @@ test("AC2a: a todo marker on a subtest halts statically, naming the cause", () =
   tddCheckpoint(
     repositoryDirectory,
     "test/marked-subtest.test.js",
-    'import { test } from "node:test";\n\ntest("uses t.test(x) and { todo: true }", { todo: true }, async (t) => {\n' +
+    'import { test } from "node:test";\n\ntest("parent", { todo: true }, async (t) => {\n' +
       '  await t.test("child", { todo: true }, () => {\n    throw new Error("missing");\n  });\n});\n',
   );
   const haltDecision = implementEntryHaltDecision(repositoryDirectory, specDirectory);
@@ -312,6 +312,14 @@ test("AC2a: a todo marker on a subtest halts statically, naming the cause", () =
     "test/marked-subtest.test.js: a subtest carries { todo: true } — mark only the test that declares it; its subtests inherit the marker",
   ]);
   assert.match(readFileSync(join(repositoryDirectory, "test", "marked-subtest.test.js"), "utf8"), /"child", \{ todo: true \}/);
+
+  const subtestCallInTestName = nodeTestRepository();
+  tddCheckpoint(
+    subtestCallInTestName.repositoryDirectory,
+    "test/named.test.js",
+    'import { test } from "node:test";\n\ntest("wraps t.test(x)", { todo: true }, async () => {\n  await import("../src/" + "missing.js");\n});\n',
+  );
+  assert.equal(implementEntryHaltDecision(subtestCallInTestName.repositoryDirectory, subtestCallInTestName.specDirectory), undefined);
 });
 
 test("AC2a: a suite test that runs its own node --test leaves the red check's results alone", () => {
