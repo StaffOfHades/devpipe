@@ -26,7 +26,7 @@ DECIDED: refresh replaces rather than overlays — a file deleted from the spec 
 
 DECIDED: the archive is written only while the run worktree exists; once cleanup removes the worktree, the archive is never rewritten (numbering-and-format invariant).
 
-DECIDED: a publish-time archive failure warns and the run still completes — the push and MR already happened, and cleanup retries the archive.
+DECIDED: a publish-time archive failure warns and the run still completes — the push and MR already happened, and cleanup retries the archive. The failure still prints the merge-without-deleting-the-branch hint, naming the spec folder: the worktree is then the only copy.
 
 DECIDED: worktree runs only; `--no-worktree` runs neither archive nor print the end-of-run message.
 
@@ -49,9 +49,7 @@ Rejected: a new archive module that derives the checkout root from the worktree 
 ## Deferred and follow-ups
 
 - The archive key hashes the directory the run starts in. A run started from a subdirectory archives under another hash, and cleanup must run from the checkout root. Pre-existing cwd keying, unchanged.
-- An archive failure prints the failure line but no keep-the-branch hint. Whether the hint should name the spec folder in place of the archive is unsettled.
 - The publish record authorizes worktree removal whenever the spec folder is missing, not only after an interrupted cleanup. Accepted for now; revisit.
-- Eval runs that reach merge-request in a worktree archive under the real `~/.devpipe`, since evals set no `DEVPIPE_HOME`.
 - No test that a republish failing mid-copy keeps the previous archive. Next-number counting holds by construction but is not asserted.
 - The AGENTS.md file-map line for `src/specRepository.ts` does not mention the archive copy.
 

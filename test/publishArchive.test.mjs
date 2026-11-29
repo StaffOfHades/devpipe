@@ -172,8 +172,8 @@ test("publish without an archive path (--no-worktree) writes no archive and prin
   assert.doesNotMatch(printedLines.join("\n"), /devpipe cleanup/);
 });
 
-test("a failed publish-time archive prints the failure with the spec folder path and does not throw", async (testContext) => {
-  const { publishAfterMergeRequest } = await import(pipelineModulePath);
+test("a failed publish-time archive prints the failure with the spec folder path, still prints the keep-the-branch hint, and does not throw", async (testContext) => {
+  const { publishAfterMergeRequest, formatEndOfRunMessageWithoutArchive } = await import(pipelineModulePath);
   const checkoutDirectory = checkout({ withOrigin: false });
   const { worktreePath, specDirectory } = runAtMergeRequest(checkoutDirectory, "0003-add-thing");
   const blockingFile = join(mkdtempSync(join(tmpdir(), "devpipe-archive-blocked-")), "not-a-directory");
@@ -187,6 +187,12 @@ test("a failed publish-time archive prints the failure with the spec folder path
   const failureLine = printedLines.find((line) => /archive/i.test(line) && line.includes(specDirectory));
   assert.ok(failureLine, `no line names the archive failure and ${specDirectory}:\n${printedLines.join("\n")}`);
   assert.match(failureLine, /fail/i);
+  const hintWithoutArchive = formatEndOfRunMessageWithoutArchive(specDirectory);
+  assert.ok(printedLines.includes(hintWithoutArchive));
+  assert.match(hintWithoutArchive, /without deleting[^.]*\bbranch/i);
+  assert.match(hintWithoutArchive, /devpipe cleanup/);
+  assert.ok(!hintWithoutArchive.includes(unwritableArchivePath));
+  assert.doesNotMatch(hintWithoutArchive, /(^|\s)--[a-z]/);
 });
 
 test("the end-of-run message says merge without deleting the local branch, then devpipe cleanup, names the archive and no CLI flag", async () => {
