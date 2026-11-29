@@ -123,7 +123,8 @@ devpipe runs on itself like on any target: a worktree under `~/.devpipe/worktree
 - Every stage runs at `effort: "high"`; prompt wording tuned at another effort does not transfer.
 - Deterministic gates stay in TypeScript (principle 4). Do not move a gate, cap, or transition into a prompt to make a test pass.
 - Marker lines (`DECIDED:`, `OPEN:`, `VERDICT:`, `NEEDS-WEB:`, `BASE-COMMIT:`, `SPEC-FORMAT:`) are parsed by `src/specFormat.ts`; changing their shape, or a mechanical rule in the spec-authoring skill (line cap, no code blocks, marker placement), means changing the parser, its tests, and bumping `specFormatVersion` together.
-- Record what you verified live versus by unit test in the run's summary (Verification and Untested sections), dated. In this file, touch only "Currently unverified": add a line for anything new that is untested live, delete a line once it is verified. Never grow a history here — it is loaded into every session and every stage.
+- Record what you verified live versus by unit test in the run's summary (Verification and Untested sections), dated. In "Currently unverified", add a line for anything new that is untested live and delete a line once it is verified. Elsewhere in this file, correct a fact your change made wrong and add nothing else. Never grow a history here — it is loaded into every session and every stage.
+- A change that adds, removes or renames a stage, flag, subcommand or `src/` file updates the file map, the stage/model/tool matrix, `README.md` and `skills/devpipe-handoff/SKILL.md` in the same run.
 
 ## Owner preferences
 
