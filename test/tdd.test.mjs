@@ -750,7 +750,7 @@ test("AC7b and AC7c: tdd's exit halts on an open question in plan.md, then on no
   writeFileSync(join(specDirectory, "plan.md"), "# Plan\n\nOPEN: should average of [] throw?\n");
   assert.deepEqual(tddExitHaltDecision(repositoryDirectory, specDirectory), {
     haltReason: "open questions in plan.md",
-    detailLines: ["OPEN: should average of [] throw?"],
+    detailLines: ["plan.md:3  OPEN: should average of [] throw?"],
     resumeNode: "tdd",
   });
   writeFileSync(join(specDirectory, "plan.md"), "# Plan\n\nNothing here is unit-testable: the change is prompt text.\n");
@@ -769,7 +769,7 @@ test("AC7a: an open question in implementation-notes.md halts before validate on
   writeFileSync(join(specDirectory, "plan.md"), "# Plan\n");
   const haltDecision = implementExitHaltDecision(specDirectory);
   assert.equal(haltDecision.resumeNode, "implement");
-  assert.match(haltDecision.detailLines[0], /^OPEN: test\/average\.test\.js/);
+  assert.match(haltDecision.detailLines[0], /^implementation-notes\.md:2  OPEN: test\/average\.test\.js/);
 });
 
 test("AC1: tdd sits between solution and implement, is skipped on trivial runs, and solution halts resume at it", () => {

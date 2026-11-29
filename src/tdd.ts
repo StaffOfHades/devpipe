@@ -342,7 +342,12 @@ export interface SuiteRunOutcome {
 }
 
 // The validation commands, run with extra environment; the caller owns command execution.
-export type TddSuiteRunner = (extraEnvironment: Record<string, string>, runLabel: string) => SuiteRunOutcome;
+// expectedResult only shapes how the caller reports the run; the outcome is judged here.
+export type TddSuiteRunner = (
+  extraEnvironment: Record<string, string>,
+  runLabel: string,
+  expectedResult: "pass" | "fail",
+) => SuiteRunOutcome;
 
 export type TddRedCheckOutcome =
   | { outcome: "not-applicable" }
@@ -616,7 +621,7 @@ export function confirmTddTestsRed(
 
   const resultsDirectory = mkdtempSync(join(tmpdir(), "devpipe-tdd-results-"));
   try {
-    const markedRun = runSuite(reporterEnvironment(testFrameworks, resultsDirectory), "tdd red check (marked)");
+    const markedRun = runSuite(reporterEnvironment(testFrameworks, resultsDirectory), "tdd red check (marked)", "pass");
     const markedRunProblems = [
       ...(testFrameworks.includes("node:test") ? nodeResultProblems(join(resultsDirectory, "node-test-results.jsonl"), repositoryDirectory, roundFiles) : []),
       ...(testFrameworks.includes("rspec") ? rspecResultProblems(join(resultsDirectory, "rspec-results.json"), roundFiles) : []),
@@ -647,7 +652,7 @@ export function confirmTddTestsRed(
     restoreMarkedFiles();
     return haltOutcome("tdd markers could not be removed — write them in the canonical form prompts/tdd.md gives", markersLeft);
   }
-  const unmarkedRun = runSuite({}, "tdd red check (unmarked)");
+  const unmarkedRun = runSuite({}, "tdd red check (unmarked)", "fail");
   if (unmarkedRun.passed) {
     restoreMarkedFiles();
     return haltOutcome("the tdd tests pass with their markers removed — they do not test the missing behavior", [

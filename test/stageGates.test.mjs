@@ -93,7 +93,7 @@ test("the interactive prompt follows the document: no approval while OPEN: lines
   const documentPath = join(temporaryDirectory(), "requirements.md");
   assert.deepEqual(unresolvedOpenQuestions(documentPath), []);
   writeFileSync(documentPath, "- OPEN: which db?\n\nOPEN: which colour?\nDECIDED: blue — owner said so\n");
-  assert.deepEqual(unresolvedOpenQuestions(documentPath), ["- OPEN: which db?"]);
+  assert.deepEqual(unresolvedOpenQuestions(documentPath), [{ lineNumber: 1, text: "- OPEN: which db?", startsWrappedLine: false }]);
 
   assert.equal(humanPromptText("plan", "requirements.md", "not-written", 0), "[plan] reply ›");
   assert.match(humanPromptText("plan", "requirements.md", "approvable", 0), /type "approve" to accept requirements\.md as it stands/);
