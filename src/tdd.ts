@@ -97,10 +97,13 @@ const markerKindsOfLanguage: Record<TestLanguage, MarkerKind[]> = {
   javascript: ["node-todo", "expected-failure"],
   ruby: ["rspec-pending"],
 };
+// A declaration opens its line, as the canonical forms do: `it (` inside a test name or a
+// comment is text, and a subtest (`t.test(`) belongs to the test that declares it.
 const declarationPatternSources: Record<TestLanguage, string> = {
-  javascript: "(?<![\\w.$])(?:test|it)(?:\\.\\w+)?\\s*\\(",
+  javascript: "^\\s*(?:test|it)(?:\\.\\w+)?\\s*\\(",
   ruby: "^\\s*(?:it|specify|example|scenario)(?=\\s*\\(|\\s+[\"'{]|\\s+do\\b)",
 };
+const markedSubtestPatternSource = `\\.(?:test|it)\\s*\\(.*${markerPatternSources["node-todo"]}`;
 
 function testLanguageOf(relativePath: string): TestLanguage | undefined {
   if (relativePath.endsWith(".rb")) return "ruby";
@@ -337,6 +340,10 @@ function staticRedCheckProblems(roundFiles: TddRoundFile[]): string[] {
     if (lineTexts.some((lineText) => normalizedForTokenMatch(lineText).includes(normalizedTddStubToken))) {
       problems.push(`${roundFile.relativePath} references a ${tddStubToken} placeholder — tests load production code at its real path (AC2d)`);
     }
+    // Left on a subtest the marker survives the unmark and keeps its test green with no code behind it.
+    if (testLanguageOf(roundFile.relativePath) === "javascript" && lineTexts.some((lineText) => new RegExp(markedSubtestPatternSource).test(lineText))) {
+      problems.push(`${roundFile.relativePath}: a subtest carries { todo: true } — mark only the test that declares it; its subtests inherit the marker`);
+    }
     const declarationCount = countTestDeclarations(lineTexts, roundFile.relativePath);
     if (declarationCount > roundFile.markerCount) {
       problems.push(`${roundFile.relativePath}: ${declarationCount} tests added but only ${roundFile.markerCount} carry an expected-failure marker`);
@@ -350,36 +357,70 @@ function tddLinesByPath(roundFiles: TddRoundFile[]): Map<string, Set<number>> {
   return new Map(roundFiles.map((roundFile) => [roundFile.relativePath, roundFile.addedLineNumbers]));
 }
 
+interface NestedNodeResult {
+  result: NodeTestResultLine;
+  subtestResults: NestedNodeResult[];
+}
+
+// node:test reports a test after its subtests, files one after another (TAP order; probed on
+// Node 24.19 with and without process isolation), so a result owns the unclaimed results before
+// it that nest deeper.
+function nestedNodeResults(results: NodeTestResultLine[]): NestedNodeResult[] {
+  const unclaimedResults: NestedNodeResult[] = [];
+  for (const result of results) {
+    const subtestResults: NestedNodeResult[] = [];
+    while (unclaimedResults.length > 0 && (unclaimedResults[unclaimedResults.length - 1].result.nesting ?? 0) > (result.nesting ?? 0)) {
+      subtestResults.unshift(unclaimedResults.pop() as NestedNodeResult);
+    }
+    unclaimedResults.push({ result, subtestResults });
+  }
+  return unclaimedResults;
+}
+
+function hasFailedSubtest(nestedResult: NestedNodeResult): boolean {
+  return nestedResult.subtestResults.some((subtestResult) => subtestResult.result.outcome === "fail" || hasFailedSubtest(subtestResult));
+}
+
 function nodeResultProblems(resultsPath: string, repositoryDirectory: string, roundFiles: TddRoundFile[]): string[] {
   const expectedFailureCount = roundFiles.reduce((markerTotal, roundFile) => markerTotal + Math.max(0, roundFile.nodeTodoMarkerCount), 0);
   if (expectedFailureCount === 0) return [];
   const resultsText = existsSync(resultsPath) ? readFileSync(resultsPath, "utf8").trim() : "";
   if (resultsText === "") return ["node:test wrote no results — the reporter injected through NODE_OPTIONS did not run"];
-  const tddLines = tddLinesByPath(roundFiles);
-  const repositoryRoot = canonicalPath(repositoryDirectory);
-  const problems: string[] = [];
-  let confirmedFailureCount = 0;
+  const results: NodeTestResultLine[] = [];
   for (const [lineIndex, resultLine] of resultsText.split("\n").entries()) {
-    let result: NodeTestResultLine;
     try {
-      result = JSON.parse(resultLine) as NodeTestResultLine;
+      results.push(JSON.parse(resultLine) as NodeTestResultLine);
     } catch {
       return [
         `node:test results file ${resultsPath}, line ${lineIndex + 1}, is not JSON — another process wrote into it: ${resultLine.slice(0, 120)}`,
       ];
     }
-    if (result.suite) continue;
+  }
+  const tddLines = tddLinesByPath(roundFiles);
+  const repositoryRoot = canonicalPath(repositoryDirectory);
+  const problems: string[] = [];
+  let confirmedFailureCount = 0;
+  const judge = (nestedResult: NestedNodeResult): void => {
+    const { result } = nestedResult;
+    if (result.suite) {
+      nestedResult.subtestResults.forEach(judge);
+      return;
+    }
     const relativePath = result.file ? relative(repositoryRoot, canonicalPath(result.file.replace(/^file:\/\//, ""))) : "";
     const place = `"${result.name}" (${relativePath}:${result.line})`;
-    const isTddTest = result.line !== undefined && tddLines.get(relativePath)?.has(result.line) === true;
-    if (isTddTest) {
-      if (result.outcome === "fail" && result.todo) confirmedFailureCount += 1;
-      else if (result.todo) problems.push(`${place} passes before implement — it does not test the missing behavior`);
-      else problems.push(`${place} was added by tdd without its todo marker`);
-    } else if (result.outcome === "fail" && !result.todo && !result.skip) {
-      problems.push(`${place} fails and is not a tdd test`);
+    if (result.line !== undefined && tddLines.get(relativePath)?.has(result.line) === true) {
+      // A todo subtest's failure never fails its parent, so a marked test whose assertions sit
+      // in subtests reports pass: it is red through them, and they are judged as part of it —
+      // counted once, so subtests cannot stand in for a marked test that was never collected.
+      if (!result.todo) problems.push(`${place} was added by tdd without its todo marker`);
+      else if (result.outcome === "fail" || hasFailedSubtest(nestedResult)) confirmedFailureCount += 1;
+      else problems.push(`${place} passes before implement — it does not test the missing behavior`);
+      return;
     }
-  }
+    if (result.outcome === "fail" && !result.todo && !result.skip) problems.push(`${place} fails and is not a tdd test`);
+    nestedResult.subtestResults.forEach(judge);
+  };
+  nestedNodeResults(results).forEach(judge);
   if (confirmedFailureCount < expectedFailureCount) {
     problems.push(`only ${confirmedFailureCount} of ${expectedFailureCount} marked node:test tests reported failing — the rest were not collected or not run`);
   }
