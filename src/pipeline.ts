@@ -36,6 +36,7 @@ import { runInteractiveStage } from "./interactive.js";
 import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
 import { finalizeKnowledgeBundle } from "./knowledgeBundle.js";
 import {
+  archiveSpecFolder,
   canonicalPath,
   collectHumanSpecEdits,
   commitAllRepositoryChanges,
@@ -74,6 +75,7 @@ export { extractMarkerLines, extractUnresolvedMarkerLines, reviewVerdict } from 
 import { publishMergeRequestTicketNote, readTrackerConfig } from "./tracker.js";
 import {
   ensureRunWorktree,
+  archiveRootForRepository,
   archivedRunNumbers,
   existingRunBranchNumbers,
   devpipeHomeDirectory,
@@ -631,10 +633,31 @@ function issueReferenceFromSpec(specDirectory: string): string | undefined {
   return /^# (?:Issue|Ticket) (\S+)/.exec(readSpecArtifact(specDirectory, "issue.md"))?.[1];
 }
 
+export function formatEndOfRunMessage(archivePath: string): string {
+  return (
+    `next: merge without deleting the local branch, then run devpipe cleanup from the checkout — ` +
+    `it refreshes the spec archive, adds cleanup.md and removes the worktree. Draft archive: ${archivePath}`
+  );
+}
+
+export function formatEndOfRunMessageWithoutArchive(specDirectory: string): string {
+  return (
+    `next: merge without deleting the local branch, then run devpipe cleanup from the checkout — ` +
+    `it archives the working specs, adds cleanup.md and removes the worktree. No draft archive: ` +
+    `until then the only copy is ${specDirectory}`
+  );
+}
+
 // Runs after the merge-request stage has written the summary (committed by the checkpoint
 // hook) and merge-request.md: the summary's provenance frontmatter and the specs index are
 // stamped by code, then push and MR creation follow — deterministic, never agent actions.
-function publishAfterMergeRequest(specDirectory: string, executionDirectory: string): void {
+// publishArchivePath is undefined on --no-worktree runs: their spec folder is not lost to a
+// worktree removal, and cleanup never acts on them.
+export function publishAfterMergeRequest(
+  specDirectory: string,
+  executionDirectory: string,
+  publishArchivePath: string | undefined,
+): void {
   const bundleOutcome = finalizeKnowledgeBundle(
     executionDirectory,
     basename(specDirectory),
@@ -662,6 +685,19 @@ function publishAfterMergeRequest(specDirectory: string, executionDirectory: str
         : `publish: pushed ${publishOutcome.branchName}; MR not opened — ${publishOutcome.mergeRequestSkipReason}`,
   );
   writeSpecFile(specDirectory, "publish.md", publishOutcomeMarkdown(publishOutcome));
+  if (publishArchivePath === undefined) return;
+  // Push and MR already happened and cleanup retries the archive, so a failure here
+  // warns and never halts the run.
+  try {
+    archiveSpecFolder(specDirectory, publishArchivePath);
+  } catch (archiveError) {
+    const failureReason = archiveError instanceof Error ? archiveError.message : String(archiveError);
+    console.log(`archive: failed — ${failureReason}; the working specs are only at ${specDirectory}`);
+    console.log(formatEndOfRunMessageWithoutArchive(specDirectory));
+    return;
+  }
+  console.log(`archive: ${publishArchivePath}`);
+  console.log(formatEndOfRunMessage(publishArchivePath));
 }
 
 async function runAgentNode(
@@ -962,6 +998,9 @@ export async function runPipeline(
     if (runWorktree.worktreeAdded) runWorktreeSetupCommands(runWorktree.worktreePath);
   }
   installStageSkillsAnnounced(executionDirectory);
+  const publishArchivePath = worktreeEnabled
+    ? join(archiveRootForRepository(workingDirectory), specDirectoryName)
+    : undefined;
 
   // Working specs live next to the change they describe, in the run worktree, excluded
   // from the project and versioned in their own repository: they never reach the branch
@@ -1023,6 +1062,7 @@ export async function runPipeline(
         interactiveEnabled,
         stageResults,
         persistentResumeFlags,
+        publishArchivePath,
       );
       return stageResults;
     }
@@ -1271,7 +1311,7 @@ export async function runPipeline(
         currentNode = "implement";
       }
     } else if (currentNode === "merge-request") {
-      publishAfterMergeRequest(specDirectory, executionDirectory);
+      publishAfterMergeRequest(specDirectory, executionDirectory, publishArchivePath);
       if (issueReference) {
         publishOrDeferTicketNote(
           issueReference,
@@ -1432,6 +1472,7 @@ async function runManualStageSequence(
   interactiveEnabled: boolean,
   stageResults: StageRunResult[],
   persistentResumeFlags: string,
+  publishArchivePath: string | undefined,
 ): Promise<string> {
   const requestedStageNames = pipelineStages
     .map((stageDefinition) => stageDefinition.stageName)
@@ -1563,6 +1604,6 @@ async function runManualStageSequence(
       }
     }
   }
-  if (onlyStages.includes("merge-request")) publishAfterMergeRequest(specDirectory, workingDirectory);
+  if (onlyStages.includes("merge-request")) publishAfterMergeRequest(specDirectory, workingDirectory, publishArchivePath);
   return "completed (manual stages)";
 }

@@ -193,18 +193,3 @@ test("--force removes only a named run regardless of MR state and dirty worktree
   assert.ok(existsSync(otherRun.worktreePath));
   assert.equal(git(checkoutDirectory, "branch", "--list", "devpipe/*"), "+ devpipe/0003-other");
 });
-
-test("a run with an archive but a surviving worktree (interrupted cleanup) is removed without copying again", () => {
-  const checkoutDirectory = checkoutWithOrigin();
-  const { worktreePath } = finishedRun(checkoutDirectory, "0002-add-thing");
-  const archivePath = join(archiveRootForRepository(checkoutDirectory), "0002-add-thing");
-  execFileSync("mkdir", ["-p", archivePath]);
-  writeFileSync(join(archivePath, "marker.md"), "earlier archive\n");
-
-  const decisions = cleanupRuns(checkoutDirectory, { mergeRequestStatusLookup: mergedLookup });
-
-  assert.equal(decisions[0].action, "removed");
-  assert.ok(!existsSync(worktreePath));
-  assert.ok(existsSync(join(archivePath, "marker.md")));
-  assert.ok(!existsSync(join(archivePath, "publish.md")));
-});

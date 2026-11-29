@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { bitbucketAuthenticationArguments, bitbucketRepositoryPath, detectForge } from "./forge.js";
 import { parseMergeRequestNumber } from "./review.js";
@@ -10,7 +10,7 @@ import {
   parseSpecFormatVersion,
   type SpecFormatFinding,
 } from "./specFormat.js";
-import { canonicalPath, collectHumanSpecEdits, specDirectoryPath, writeSpecFile } from "./specRepository.js";
+import { archiveSpecFolder, canonicalPath, specDirectoryPath, writeSpecFile } from "./specRepository.js";
 import { archiveRootForRepository, specDirectoryNameFromRunBranch, worktreesRootForRepository } from "./worktree.js";
 
 export type MergeRequestState = "merged" | "open" | "closed" | "unknown";
@@ -134,10 +134,10 @@ function commitsAheadOfOrigin(worktreePath: string, branchName: string): number 
 
 function keepReason(
   workspace: RunWorkspace,
-  specDirectory: string,
+  publishRecordPath: string,
   mergeRequestStatus: MergeRequestStatus | undefined,
 ): string | undefined {
-  if (!existsSync(join(specDirectory, "publish.md"))) return "never published (no publish.md)";
+  if (!existsSync(publishRecordPath)) return "never published (no publish.md)";
   if (mergeRequestStatus === undefined) return "publish.md names no MR";
   if (mergeRequestStatus.state === "open") return `MR open: ${mergeRequestStatus.url}`;
   if (mergeRequestStatus.state === "closed") return `MR closed without merge: ${mergeRequestStatus.url} (--force to discard)`;
@@ -200,8 +200,10 @@ function removeExcludeLine(repositoryDirectory: string, excludeLine: string): vo
   writeFileSync(excludeFilePath, remainingLines.join("\n"));
 }
 
-// Archive first, remove second: a failure between the two leaves an archive and a live
-// worktree, and the next invocation reuses the archive rather than copying over it.
+// Archive first, remove second. A live spec folder always refreshes the archive — the
+// publish-time copy is a draft, and edits made since publishing must reach the final
+// record. A spec folder already gone means an earlier cleanup was interrupted after
+// archiving; that archive is the only copy left and is kept as it is.
 function archiveAndRemove(
   repositoryDirectory: string,
   workspace: RunWorkspace,
@@ -212,10 +214,8 @@ function archiveAndRemove(
   archivedAt: string,
   formatFindings: SpecFormatFinding[],
 ): void {
-  if (existsSync(specDirectory) && !existsSync(archivePath)) {
-    collectHumanSpecEdits(specDirectory);
-    mkdirSync(dirname(archivePath), { recursive: true });
-    cpSync(specDirectory, archivePath, { recursive: true });
+  if (existsSync(specDirectory)) {
+    archiveSpecFolder(specDirectory, archivePath);
     const branchHead = git(workspace.worktreePath, ["rev-parse", "HEAD"]);
     writeSpecFile(
       archivePath,
@@ -252,17 +252,20 @@ export function cleanupRuns(repositoryDirectory: string, cleanupOptions: Cleanup
   const decisions: CleanupDecision[] = [];
   for (const workspace of selectedWorkspaces) {
     const specDirectory = specDirectoryPath(workspace.worktreePath, workspace.specDirectoryName);
-    const mergeRequestUrl = existsSync(join(specDirectory, "publish.md"))
-      ? mergeRequestUrlFromPublish(readFileSync(join(specDirectory, "publish.md"), "utf8"))
+    const archivePath = join(archiveRootForRepository(repositoryDirectory), workspace.specDirectoryName);
+    // An interrupted cleanup leaves no spec folder; the archive's publish.md is then the
+    // run's only record that it published and which MR to check.
+    const publishRecordPath = join(existsSync(specDirectory) ? specDirectory : archivePath, "publish.md");
+    const mergeRequestUrl = existsSync(publishRecordPath)
+      ? mergeRequestUrlFromPublish(readFileSync(publishRecordPath, "utf8"))
       : undefined;
     const mergeRequestStatus =
       mergeRequestUrl === undefined ? undefined : mergeRequestStatusLookup(repositoryDirectory, mergeRequestUrl);
-    const reasonToKeep = force ? undefined : keepReason(workspace, specDirectory, mergeRequestStatus);
+    const reasonToKeep = force ? undefined : keepReason(workspace, publishRecordPath, mergeRequestStatus);
     if (reasonToKeep !== undefined) {
       decisions.push({ specDirectoryName: workspace.specDirectoryName, action: "kept", reason: reasonToKeep });
       continue;
     }
-    const archivePath = join(archiveRootForRepository(repositoryDirectory), workspace.specDirectoryName);
     const reason = force
       ? "forced"
       : `MR merged${mergeRequestStatus?.mergedAt ? ` ${mergeRequestStatus.mergedAt.slice(0, 10)}` : ""}: ${mergeRequestStatus?.url}`;
@@ -288,6 +291,12 @@ export function cleanupRuns(repositoryDirectory: string, cleanupOptions: Cleanup
     });
   }
   return decisions;
+}
+
+// Exit 1 only when the repository has no run worktree at all; keeping every run is a
+// normal outcome.
+export function cleanupExitCode(decisions: CleanupDecision[]): number {
+  return decisions.length === 0 ? 1 : 0;
 }
 
 export function formatCleanupDecision(decision: CleanupDecision): string {
