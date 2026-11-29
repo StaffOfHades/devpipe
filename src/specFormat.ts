@@ -28,6 +28,7 @@ const lintedSpecDocuments = [
   "requirements.md",
   "research.md",
   "solution.md",
+  "plan.md",
   "implementation-notes.md",
   "review.md",
   "web-research.md",
@@ -157,7 +158,7 @@ function lintSpecDocument(fileName: string, documentText: string): string[] {
   if (lineCount > specDocumentLineCap) findings.push(`${lineCount} lines, cap is ${specDocumentLineCap}`);
   if (documentText.split("\n").some((line) => line.trimStart().startsWith("```"))) findings.push("contains a fenced code block");
   findings.push(...malformedMarkerFindings(documentText));
-  if (fileName === "requirements.md" || fileName === "solution.md") {
+  if (fileName === "requirements.md" || fileName === "solution.md" || fileName === "plan.md") {
     for (const openLine of extractUnresolvedMarkerLines(documentText, "OPEN:")) findings.push(`unresolved ${openLine.slice(0, 60)}`);
   }
   if (fileName === "review.md") {

@@ -97,7 +97,7 @@ test("write scope: implement writes code and only its notes in the spec folder",
 });
 
 test("write scope: stage configuration and git metadata are read-only for every scope", () => {
-  for (const writeScope of ["spec-folder", "spec-folder-and-summary", "repository"]) {
+  for (const writeScope of ["spec-folder", "spec-folder-and-summary", "spec-folder-and-tests", "repository"]) {
     const context = runLayout(writeScope);
     denied(fileWriteDenialReason(".claude/settings.json", context));
     denied(fileWriteDenialReason(".claude/settings.local.json", context));

@@ -3,10 +3,11 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { HookCallback } from "@anthropic-ai/claude-agent-sdk";
 import { canonicalPath, summaryFileRelativePath } from "./specRepository.js";
+import { isTddWritablePath, tddStubToken } from "./tdd.js";
 
 // What a stage may write with Write/Edit. Bash writes are bounded only by the
 // command deny list below — the shell cannot be path-scoped reliably.
-export type WriteScope = "spec-folder" | "spec-folder-and-summary" | "repository";
+export type WriteScope = "spec-folder" | "spec-folder-and-summary" | "spec-folder-and-tests" | "repository";
 
 export interface GuardrailContext {
   stageName: string;
@@ -86,6 +87,22 @@ export function fileWriteDenialReason(filePath: string, context: GuardrailContex
       const summaryFilePath = join(context.workingDirectory, summaryFileRelativePath(basename(context.specDirectory)));
       if (insideSpecFolder || isSamePath(absoluteFilePath, summaryFilePath)) return undefined;
       return `the ${context.stageName} stage writes only inside ${context.specDirectory} and ${summaryFilePath}`;
+    }
+    case "spec-folder-and-tests": {
+      if (insideSpecFolder) {
+        return basename(absoluteFilePath) === "plan.md"
+          ? undefined
+          : `the ${context.stageName} stage may write only plan.md inside ${context.specDirectory}`;
+      }
+      if (!isWithin(absoluteFilePath, context.workingDirectory)) {
+        return `the ${context.stageName} stage writes only inside ${context.workingDirectory}`;
+      }
+      const relativePath = relative(canonicalizeForComparison(context.workingDirectory), canonicalizeForComparison(absoluteFilePath));
+      if (isTddWritablePath(relativePath)) return undefined;
+      return (
+        `the ${context.stageName} stage writes only tests, mocks and placeholders: ${relativePath} has no "test" or ` +
+        `${tddStubToken} in a folder or file name, sits under no spec folder, and ends in neither _spec.rb nor .spec.<js|ts>`
+      );
     }
     case "repository": {
       if (insideSpecFolder) {
