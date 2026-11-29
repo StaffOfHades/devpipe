@@ -20,6 +20,7 @@ interface NodeTestEvent {
     name?: string;
     file?: string;
     line?: number;
+    nesting?: number;
     todo?: string | boolean;
     skip?: string | boolean;
     details?: { type?: string };
@@ -31,6 +32,7 @@ export interface NodeTestResultLine {
   name: string;
   file: string | undefined;
   line: number | undefined;
+  nesting: number;
   todo: boolean;
   skip: boolean;
   suite: boolean;
@@ -45,6 +47,7 @@ export default async function* tddResultsReporter(source: AsyncIterable<NodeTest
       name: eventData.name ?? "",
       file: eventData.file,
       line: eventData.line,
+      nesting: eventData.nesting ?? 0,
       todo: eventData.todo !== undefined && eventData.todo !== false,
       skip: eventData.skip !== undefined && eventData.skip !== false,
       suite: eventData.details?.type === "suite",
