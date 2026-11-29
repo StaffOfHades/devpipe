@@ -39,9 +39,19 @@ The hybrid. The status-quo design (red check at implement's entry, a code unmark
 - jest and vitest per-test red proof: today exit 0 plus one non-zero rerun after unmark, which proves one collected test, not each.
 - A separate red node, and a print-only cross-check of implement's recorded edits to tdd files.
 - RSpec red-check hardening: refuse skip calls and skip metadata on tdd Ruby lines, and read exception messages so a failing before hook is not reported as a pass.
-- Approval names the blocking line when a wrapped line begins with a marker word; the stage self-lints marker line starts.
+- Stages self-lint marker line starts before ending (the approval half shipped in PR #54, below).
 - Runs halted before this change and resumed at research or solution now meet tdd like new runs.
 - GitLab, Bitbucket and Jira targets, and minitest, are outside v1.
+
+## Follow-up: wrapped marker lines (PR #54, 2026-11-28)
+
+The 2026-11-28 solution session hard-wrapped a sentence so `OPEN:` began a line; the gate counted it and approval was refused without naming the line.
+
+- Gates unchanged and still fail closed; no format bump. `locateUnresolvedMarkerLines` adds line number, text and a wrapped-sentence flag beside `extractUnresolvedMarkerLines`.
+- The interactive open list and every OPEN: halt print `file:line`, plus a hint when the line looks like a wrapped sentence.
+- The print-only lint reports a marker starting inside a wrapped sentence instead of a false malformed marker line.
+- The red check's unmarked run prints as an expected failure, not `✗ FAIL`.
+- Verified by unit test only: npm test 232/232, `test/wrappedMarkers.test.mjs` reproduces the incident document. The hint in a real interactive session is unverified (AGENTS.md).
 
 ## Verification
 
