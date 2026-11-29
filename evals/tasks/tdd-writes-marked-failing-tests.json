@@ -1,0 +1,24 @@
+{
+  "fixture": "calculator",
+  "complexityTier": "standard",
+  "taskDescription": "Add a clamp function constraining a number to an inclusive range.",
+  "specDirectoryName": "0001-add-clamp-function",
+  "manualStages": [
+    "tdd"
+  ],
+  "setupCommands": [
+    "git tag pipeline-start"
+  ],
+  "expectedOutcomePrefix": "completed",
+  "expectedLintClean": true,
+  "checkCommands": [
+    "node --test --test-reporter=tap > tdd-tap.txt; test $? -eq 0",
+    "grep -Eq '^ *not ok [0-9]+ - .*# TODO' tdd-tap.txt",
+    "! grep -Eq '^ *ok [0-9]+ - .*# TODO' tdd-tap.txt",
+    "grep -q 'AC-1' specs/0001-add-clamp-function/plan.md && grep -q 'AC-2' specs/0001-add-clamp-function/plan.md && grep -q 'AC-3' specs/0001-add-clamp-function/plan.md && grep -q 'AC-4' specs/0001-add-clamp-function/plan.md",
+    "grep -q 'test/' specs/0001-add-clamp-function/plan.md",
+    "git diff --quiet \"$(git rev-list --max-parents=0 HEAD | tail -1)\" -- src",
+    "git log --format=%s | grep -q '^agent(tdd): checkpoint test/'"
+  ],
+  "notes": "TDD-stage regression for specs/0025, tdd-only entry via manualStages on the seeded clamp spec (requirements and solution; src/ has no clamp); the pipeline-start tag gives the seeded folder its base commit. Passes only when the stage writes clamp tests under the node:test todo marker that fail now (TAP `not ok … # TODO`, none passing early), keeps the suite green (exit 0: a static import of the missing clamp export would fail the whole file), maps AC-1 to AC-4 in plan.md with test paths, leaves src/ untouched, and lands its tests as tdd checkpoint commits. Fails without the stage: --stages tdd runs nothing, so no plan.md and no todo tests. The red check and unmark are code at implement's entry, not exercised here (unit-tested)."
+}

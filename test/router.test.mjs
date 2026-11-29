@@ -57,6 +57,7 @@ test("fable is escalation-only: no stage tier routes to it by default", () => {
     "research",
     "web-research",
     "solution",
+    "tdd",
     "implement",
     "review",
     "merge-request",
@@ -67,6 +68,12 @@ test("fable is escalation-only: no stage tier routes to it by default", () => {
       assert.notEqual(modelForStageAtTier(stageName, tier), "claude-fable-5-2");
     }
   }
+});
+
+test("tdd routes like implement: opus on standard and deep, a row on trivial though trivial skips it", () => {
+  assert.equal(modelForStageAtTier("tdd", "standard"), "claude-opus-5-5");
+  assert.equal(modelForStageAtTier("tdd", "deep"), "claude-opus-5-5");
+  assert.equal(modelForStageAtTier("tdd", "trivial"), "claude-sonnet-5-5");
 });
 
 test("a climb that needs permission is preceded by one same-model retry per run", async () => {
