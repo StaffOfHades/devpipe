@@ -10,7 +10,7 @@ import {
   takeEvalKindFlag,
   takeFlagValue,
 } from "./commandLine.js";
-import { cleanupRuns, formatCleanupDecision } from "./cleanup.js";
+import { cleanupExitCode, cleanupRuns, formatCleanupDecision } from "./cleanup.js";
 import { runEvalHarness } from "./evals.js";
 import { pipelineNodeNames, runPipeline, type PipelineNodeName } from "./pipeline.js";
 import { postStandaloneReview, runStandaloneReview } from "./review.js";
@@ -47,6 +47,7 @@ async function main(): Promise<void> {
     const decisions = cleanupRuns(process.cwd(), { runNames: cleanupArguments, dryRun: dryRunFlag, force: forceFlag });
     if (decisions.length === 0) console.log("cleanup: no run worktrees for this repository");
     for (const decision of decisions) console.log(formatCleanupDecision(decision));
+    process.exitCode = cleanupExitCode(decisions);
     return;
   }
 

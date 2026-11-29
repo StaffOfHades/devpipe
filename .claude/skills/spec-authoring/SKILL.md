@@ -44,9 +44,10 @@ Each unit of work gets `specs/NNNN-slug/` containing:
 ## Committed summary
 
 `specs/NNNN-slug.md` is the one document that ships with the code. The folder above never reaches the
-branch, but it is not thrown away: once the MR merges, `devpipe cleanup` archives it with its git history
-and lints it against the rules above (warn-only), and later tooling mines the archive for lessons — so
-write the working documents as the record they are.
+branch, but it is not thrown away: publishing archives a draft copy with its git history, and once the
+MR merges `devpipe cleanup` refreshes that archive, adds `cleanup.md` as the final record and lints it
+against the rules above (warn-only); later tooling mines the archive for lessons — so write the working
+documents as the record they are.
 The summaries form an Open Knowledge Format bundle (OKF 0.2) rooted at `specs/`: each file is one
 concept, its path its identity, `specs/index.md` the reserved listing. Start the summary with YAML
 frontmatter and nothing else before it:

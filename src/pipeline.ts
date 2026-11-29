@@ -989,6 +989,9 @@ export async function runPipeline(
     if (runWorktree.worktreeAdded) runWorktreeSetupCommands(runWorktree.worktreePath);
   }
   installStageSkillsAnnounced(executionDirectory);
+  const publishArchivePath = worktreeEnabled
+    ? join(archiveRootForRepository(workingDirectory), specDirectoryName)
+    : undefined;
 
   // Working specs live next to the change they describe, in the run worktree, excluded
   // from the project and versioned in their own repository: they never reach the branch
@@ -1050,6 +1053,7 @@ export async function runPipeline(
         interactiveEnabled,
         stageResults,
         persistentResumeFlags,
+        publishArchivePath,
       );
       return stageResults;
     }
@@ -1298,7 +1302,7 @@ export async function runPipeline(
         currentNode = "implement";
       }
     } else if (currentNode === "merge-request") {
-      publishAfterMergeRequest(specDirectory, executionDirectory);
+      publishAfterMergeRequest(specDirectory, executionDirectory, publishArchivePath);
       if (issueReference) {
         publishOrDeferTicketNote(
           issueReference,
@@ -1459,6 +1463,7 @@ async function runManualStageSequence(
   interactiveEnabled: boolean,
   stageResults: StageRunResult[],
   persistentResumeFlags: string,
+  publishArchivePath: string | undefined,
 ): Promise<string> {
   const requestedStageNames = pipelineStages
     .map((stageDefinition) => stageDefinition.stageName)
@@ -1590,6 +1595,6 @@ async function runManualStageSequence(
       }
     }
   }
-  if (onlyStages.includes("merge-request")) publishAfterMergeRequest(specDirectory, workingDirectory);
+  if (onlyStages.includes("merge-request")) publishAfterMergeRequest(specDirectory, workingDirectory, publishArchivePath);
   return "completed (manual stages)";
 }
