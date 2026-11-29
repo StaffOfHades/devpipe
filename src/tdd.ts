@@ -121,6 +121,12 @@ function isJavascriptDeclarationLine(lineText: string): boolean {
   return new RegExp(declarationPatternSources.javascript).test(lineText);
 }
 
+// The unmark strips declaration lines only, so a marker on a subtest would outlive it and keep
+// that subtest's failure from ever failing the suite.
+function isMarkedSubtestLine(lineText: string): boolean {
+  return !isJavascriptDeclarationLine(lineText) && new RegExp(markedSubtestPatternSource).test(lineText);
+}
+
 function countMarkerKind(fileText: string, markerKind: MarkerKind): number {
   if (markerKind !== "node-todo") return countPatternMatches(fileText, markerPatternSources[markerKind]);
   return fileText
