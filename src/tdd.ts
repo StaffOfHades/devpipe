@@ -346,8 +346,7 @@ function staticRedCheckProblems(roundFiles: TddRoundFile[]): string[] {
     if (lineTexts.some((lineText) => normalizedForTokenMatch(lineText).includes(normalizedTddStubToken))) {
       problems.push(`${roundFile.relativePath} references a ${tddStubToken} placeholder — tests load production code at its real path (AC2d)`);
     }
-    // Left on a subtest the marker survives the unmark and keeps its test green with no code behind it.
-    if (testLanguageOf(roundFile.relativePath) === "javascript" && lineTexts.some((lineText) => new RegExp(markedSubtestPatternSource).test(lineText))) {
+    if (testLanguageOf(roundFile.relativePath) === "javascript" && lineTexts.some(isMarkedSubtestLine)) {
       problems.push(`${roundFile.relativePath}: a subtest carries { todo: true } — mark only the test that declares it; its subtests inherit the marker`);
     }
     const declarationCount = countTestDeclarations(lineTexts, roundFile.relativePath);
