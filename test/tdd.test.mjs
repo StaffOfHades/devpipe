@@ -215,30 +215,155 @@ test("AC2a: an unmarked test, a placeholder import, or another failing test halt
   assert.match(haltDecision.detailLines.join("\n"), /"add sums" \(test\/calculator\.test\.js:5\) fails and is not a tdd test/);
 });
 
-test("AC2a: tests still green with markers removed have their markers restored and halt", () => {
-  const { repositoryDirectory, specDirectory, baseCommitSha } = nodeTestRepository();
-  // Fails only while the red check's reporter is injected, so the marked run is red and the unmarked one green.
-  const reporterSensitiveTest =
-    'import { test } from "node:test";\n\ntest("vacuous", { todo: true }, () => {\n  if ((process.env.NODE_OPTIONS ?? "").includes("tddReporter")) throw new Error("marked run");\n});\n';
-  tddCheckpoint(repositoryDirectory, "test/vacuous.test.js", reporterSensitiveTest);
-  const runLabels = [];
-  const outcome = confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["node:test"], (extraEnvironment, runLabel) => {
+// Runs node --test as the red check's runner would. The fake runner marks the marked run with
+// its own variable: devpipe's red check runs this suite with the reporter injected, so the
+// ambient NODE_OPTIONS cannot tell the nested runs apart.
+function nodeTestSuiteRunner(repositoryDirectory, runLabels = []) {
+  return (extraEnvironment, runLabel) => {
     runLabels.push(runLabel);
+    const environment = { ...process.env, ...extraEnvironment, TDD_FAKE_RUNNER_MARKED_RUN: runLabel.endsWith("(marked)") ? "1" : "" };
+    delete environment.NODE_TEST_CONTEXT;
     try {
-      const environment = { ...process.env, ...extraEnvironment };
-      delete environment.NODE_TEST_CONTEXT;
       execFileSync("node", ["--test"], { cwd: repositoryDirectory, stdio: "pipe", env: environment });
       return { passed: true, failureReport: "" };
     } catch {
       return { passed: false, failureReport: "failed" };
     }
-  });
+  };
+}
+
+test("AC2a: tests still green with markers removed have their markers restored and halt", () => {
+  const { repositoryDirectory, specDirectory, baseCommitSha } = nodeTestRepository();
+  const runSensitiveTest =
+    'import { test } from "node:test";\n\ntest("vacuous", { todo: true }, () => {\n  if (process.env.TDD_FAKE_RUNNER_MARKED_RUN === "1") throw new Error("marked run");\n});\n';
+  tddCheckpoint(repositoryDirectory, "test/vacuous.test.js", runSensitiveTest);
+  const runLabels = [];
+  const outcome = confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["node:test"], nodeTestSuiteRunner(repositoryDirectory, runLabels));
   assert.deepEqual(runLabels, ["tdd red check (marked)", "tdd red check (unmarked)"]);
   assert.equal(outcome.outcome, "halt");
   assert.match(outcome.haltReason, /pass with their markers removed/);
-  assert.equal(readFileSync(join(repositoryDirectory, "test", "vacuous.test.js"), "utf8"), reporterSensitiveTest);
+  assert.equal(readFileSync(join(repositoryDirectory, "test", "vacuous.test.js"), "utf8"), runSensitiveTest);
   assert.notEqual(gitIn(repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
   assert.equal(implementEntryHaltDecision(repositoryDirectory, specDirectory).resumeNode, "tdd");
+});
+
+test("AC2a: a suite test that runs its own node --test leaves the red check's results alone", () => {
+  const { repositoryDirectory, specDirectory } = nodeTestRepository();
+  const innerRepository = temporaryDirectory("devpipe-tdd-inner-");
+  writeFileSync(join(innerRepository, "inner.test.mjs"), 'import { test } from "node:test";\n\ntest("inner failure", () => {\n  throw new Error("inner");\n});\n');
+  writeFileSync(
+    join(repositoryDirectory, "test", "nested.test.js"),
+    'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { spawnSync } from "node:child_process";\n\n' +
+      'test("runs a nested suite", () => {\n  const environment = { ...process.env };\n  delete environment.NODE_TEST_CONTEXT;\n' +
+      `  const nested = spawnSync("node", ["--test"], { cwd: ${JSON.stringify(innerRepository)}, env: environment });\n` +
+      '  assert.notEqual(nested.status, 0);\n});\n',
+  );
+  gitIn(repositoryDirectory, "add", "test/nested.test.js");
+  gitIn(repositoryDirectory, "commit", "--quiet", "-m", "a project test that spawns node --test");
+  tddCheckpoint(repositoryDirectory, "test/average.test.js", averageTests);
+  const haltDecision = implementEntryHaltDecision(repositoryDirectory, specDirectory);
+  assert.equal(haltDecision, undefined, haltDecision?.detailLines.join("\n"));
+  assert.equal(gitIn(repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
+});
+
+test("AC2a: a node:test results file another process wrote into halts with the line named", () => {
+  const { repositoryDirectory, baseCommitSha } = nodeTestRepository();
+  tddCheckpoint(repositoryDirectory, "test/average.test.js", averageTests);
+  const outcome = confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["node:test"], (extraEnvironment) => {
+    assert.equal(extraEnvironment.DEVPIPE_TDD_INHERITED_NODE_OPTIONS, process.env.NODE_OPTIONS ?? "");
+    const resultsPath = /--test-reporter-destination="((?:[^"\\]|\\.)*)"/.exec(extraEnvironment.NODE_OPTIONS)[1];
+    writeFileSync(resultsPath, '{"outcome":"fail","name":"x"}\n{"outcome":"pa\n');
+    return { passed: true, failureReport: "" };
+  });
+  assert.equal(outcome.outcome, "halt");
+  assert.match(outcome.detailLines.join("\n"), /line 2, is not JSON/);
+  assert.match(readFileSync(join(repositoryDirectory, "test", "average.test.js"), "utf8"), /todo: true/);
+});
+
+const averageSpec =
+  'require "average"\n\nRSpec.describe "average" do\n  it "averages three numbers" do\n    pending("devpipe tdd")\n    expect(Average.of([2, 4, 6])).to eq(4)\n  end\nend\n';
+
+function rspecRepositoryWithTddSpec() {
+  const repositoryDirectory = temporaryDirectory("devpipe-tdd-rspec-");
+  mkdirSync(join(repositoryDirectory, "spec"));
+  writeFileSync(join(repositoryDirectory, "Gemfile.lock"), "GEM\n  specs:\n    rspec-rails (7.0.1)\n");
+  writeFileSync(join(repositoryDirectory, "spec", "calculator_spec.rb"), 'RSpec.describe "calculator" do\n  it "adds" do\n    expect(1 + 1).to eq(2)\n  end\nend\n');
+  gitIn(repositoryDirectory, "init", "--quiet");
+  gitIn(repositoryDirectory, "add", "-A");
+  gitIn(repositoryDirectory, "commit", "--quiet", "-m", "baseline");
+  const baseCommitSha = gitIn(repositoryDirectory, "rev-parse", "HEAD");
+  tddCheckpoint(repositoryDirectory, "spec/average_spec.rb", averageSpec);
+  return { repositoryDirectory, baseCommitSha };
+}
+
+// Stands in for `bundle exec rspec`: writes the JSON results where SPEC_OPTS points, so the
+// RSpec path is exercised without Ruby. The unmarked run always fails, as a red suite does.
+function fakeRspecRunner(markedRunResults, markedRunPassed = true) {
+  return (extraEnvironment, runLabel) => {
+    if (runLabel.endsWith("(unmarked)")) return { passed: false, failureReport: "1 example, 1 failure" };
+    assert.match(extraEnvironment.SPEC_OPTS, /--format progress --format json --out "/);
+    assert.equal(extraEnvironment.NODE_OPTIONS, undefined);
+    const resultsPath = /--out "((?:[^"\\]|\\.)*)"/.exec(extraEnvironment.SPEC_OPTS)[1];
+    if (markedRunResults !== undefined) writeFileSync(resultsPath, markedRunResults);
+    return { passed: markedRunPassed, failureReport: markedRunPassed ? "" : "1 example, 1 failure" };
+  };
+}
+
+const rspecExample = (filePath, lineNumber, status) =>
+  ({ file_path: filePath, line_number: lineNumber, status, full_description: `${filePath}:${lineNumber}` });
+const rspecResults = (...examples) => JSON.stringify({ examples });
+
+test("AC2a on RSpec: tdd's examples must all be pending and every other example must not fail", () => {
+  const confirmed = rspecRepositoryWithTddSpec();
+  const confirmedOutcome = confirmTddTestsRed(
+    confirmed.repositoryDirectory,
+    confirmed.baseCommitSha,
+    ["rspec"],
+    fakeRspecRunner(rspecResults(rspecExample("./spec/calculator_spec.rb", 2, "passed"), rspecExample("./spec/average_spec.rb", 4, "pending"))),
+  );
+  assert.equal(confirmedOutcome.outcome, "confirmed");
+  assert.equal(gitIn(confirmed.repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
+  assert.equal(
+    readFileSync(join(confirmed.repositoryDirectory, "spec", "average_spec.rb"), "utf8"),
+    averageSpec.replace('    pending("devpipe tdd")\n', ""),
+  );
+
+  const haltDetail = (markedRunResults, markedRunPassed) => {
+    const { repositoryDirectory, baseCommitSha } = rspecRepositoryWithTddSpec();
+    const outcome = confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["rspec"], fakeRspecRunner(markedRunResults, markedRunPassed));
+    assert.equal(outcome.outcome, "halt");
+    assert.equal(readFileSync(join(repositoryDirectory, "spec", "average_spec.rb"), "utf8"), averageSpec);
+    return outcome.detailLines.join("\n");
+  };
+  assert.match(haltDetail(rspecResults(rspecExample("./spec/average_spec.rb", 4, "failed")), false), /average_spec\.rb:4\) passes before implement/);
+  assert.match(
+    haltDetail(rspecResults(rspecExample("./spec/average_spec.rb", 4, "pending"), rspecExample("./spec/calculator_spec.rb", 2, "failed")), false),
+    /calculator_spec\.rb:2\) fails and is not a tdd test/,
+  );
+  assert.match(haltDetail(rspecResults(rspecExample("./spec/calculator_spec.rb", 2, "passed"))), /only 0 of 1 pending RSpec examples/);
+  assert.match(haltDetail(undefined), /RSpec wrote no JSON results/);
+  assert.match(haltDetail('{"examples": ['), /RSpec JSON results are unreadable/);
+});
+
+test("a tdd rerun after the unmark commit is judged as its own round; AC2b still measures from before the first", () => {
+  const { repositoryDirectory, baseCommitSha } = nodeTestRepository();
+  tddCheckpoint(repositoryDirectory, "test/average.test.js", averageTests);
+  assert.equal(confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["node:test"], nodeTestSuiteRunner(repositoryDirectory)).outcome, "confirmed");
+  writeFileSync(join(repositoryDirectory, "src", "average.js"), "export const average = (numbers) => numbers.reduce((sum, n) => sum + n, 0) / numbers.length;\n");
+  gitIn(repositoryDirectory, "add", "src/average.js");
+  gitIn(repositoryDirectory, "commit", "--quiet", "-m", "agent(implement): checkpoint src/average.js");
+  assert.deepEqual(tddValidationFailures(repositoryDirectory, baseCommitSha), []);
+
+  const roundOneText = readFileSync(join(repositoryDirectory, "test", "average.test.js"), "utf8");
+  const roundTwoTest =
+    '\ntest("average of nothing throws", { todo: true }, async () => {\n  const { average } = await import(averageModulePath);\n  assert.throws(() => average([]));\n});\n';
+  tddCheckpoint(repositoryDirectory, "test/average.test.js", roundOneText + roundTwoTest);
+  assert.deepEqual(tddValidationFailures(repositoryDirectory, baseCommitSha), ["FAILED: 1 tdd expected-failure marker(s) remain in test/average.test.js"]);
+  const roundTwoOutcome = confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["node:test"], nodeTestSuiteRunner(repositoryDirectory));
+  assert.equal(roundTwoOutcome.outcome, "confirmed", roundTwoOutcome.detailLines?.join("\n"));
+  assert.match(roundTwoOutcome.summaryLine, /^tdd: 1 marked test\(s\) confirmed red/);
+  assert.equal(readFileSync(join(repositoryDirectory, "test", "average.test.js"), "utf8"), roundOneText + roundTwoTest.replace("{ todo: true }, ", ""));
+  assert.deepEqual(tddValidationFailures(repositoryDirectory, baseCommitSha), []);
 });
 
 test("AC2b: a placeholder tdd created fails validate while it exists; one already in the repo never does", () => {
