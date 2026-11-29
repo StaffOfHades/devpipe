@@ -47,5 +47,6 @@ The hybrid. The status-quo design (red check at implement's entry, a code unmark
 
 - npm test: 227 pass, 0 fail at the final review round. The unit suite is free.
 - The node:test reporter and red check ran against node:test on Node 24.19 only. jest, vitest and RSpec were exercised through a fake runner, including the RSpec JSON path.
-- Not run live: the tdd-writes-marked-failing-tests eval, any tdd stage run, the interactive tdd session, and its halts.
+- Live 2026-11-28, full eval suite on this branch ($3.40, 16/16 pass): tdd-writes-marked-failing-tests passed; add-average-function ran tdd inside a full standard-tier pipeline on Node 26.12, where the red check confirmed 8 marked tests red under npm test, removed the markers, and implement made them pass.
+- Not run live: tdd-writes-marked-failing-tests shown failing without the stage, the interactive tdd session, and its halts.
 - Unverified details (reporter flags under npm test, vitest import of a missing file, RSpec pending_message values taken from RSpec's source) are listed under Currently unverified in AGENTS.md.
