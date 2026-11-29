@@ -421,11 +421,11 @@ function hasFailedSubtest(nestedResult: NestedNodeResult): boolean {
 }
 
 function nodeResultProblems(resultsPath: string, repositoryDirectory: string, roundFiles: TddRoundFile[]): string[] {
-  const expectedFailureCount = roundFiles.reduce((markerTotal, roundFile) => markerTotal + Math.max(0, roundFile.nodeTodoMarkerCount), 0);
+  const markedTestCount = roundFiles.reduce((markerTotal, roundFile) => markerTotal + Math.max(0, roundFile.nodeTodoMarkerCount), 0);
   const resultsText = existsSync(resultsPath) ? readFileSync(resultsPath, "utf8").trim() : "";
   // With no node:test marker counted, the validation commands may not run node:test at all (a
   // mixed-framework target); results that did arrive are still judged.
-  if (resultsText === "") return expectedFailureCount === 0 ? [] : ["node:test wrote no results — the reporter injected through NODE_OPTIONS did not run"];
+  if (resultsText === "") return markedTestCount === 0 ? [] : ["node:test wrote no results — the reporter injected through NODE_OPTIONS did not run"];
   const results: NodeTestResultLine[] = [];
   for (const [lineIndex, resultLine] of resultsText.split("\n").entries()) {
     try {
@@ -439,9 +439,10 @@ function nodeResultProblems(resultsPath: string, repositoryDirectory: string, ro
   const roundFileByPath = new Map(roundFiles.map((roundFile) => [roundFile.relativePath, roundFile]));
   const repositoryRoot = canonicalPath(repositoryDirectory);
   const problems: string[] = [];
-  // Counted by declaration line, not by result: a marked test declared in a loop reports once
-  // per case, and those cases must not stand in for a marked test that was never collected.
-  const confirmedDeclarationLines = new Set<string>();
+  // Collection is counted by marked declaration line, not by result: a marked test declared in
+  // a loop reports once per case, and those cases must not stand in for a marked test that was
+  // never collected. A reported line that is not red has its own problem line.
+  const reportedMarkerLines = new Set<string>();
   const judge = (nestedResult: NestedNodeResult, insideTodoSuite: boolean): void => {
     const { result } = nestedResult;
     if (result.suite) {
@@ -458,23 +459,21 @@ function nodeResultProblems(resultsPath: string, repositoryDirectory: string, ro
       // outlive implement, and that test's failure would never fail validate.
       // A todo subtest's failure never fails its parent, so a marked test whose assertions sit
       // in subtests reports pass: it is red through them, and they are judged as part of it.
+      const markerIsStrippable = isStrippableNodeTodoLine(roundFile.currentText.split("\n")[result.line - 1] ?? "");
+      if (markerIsStrippable) reportedMarkerLines.add(`${relativePath}:${result.line}`);
       if (!result.todo) problems.push(`${place} was added by tdd without its todo marker`);
       else if (insideTodoSuite) {
         problems.push(`${place} is todo through the suite around it, which code cannot remove — mark each test, never a suite, and add no test to a suite that is already todo`);
-      } else if (!isStrippableNodeTodoLine(roundFile.currentText.split("\n")[result.line - 1] ?? "")) {
-        problems.push(`${place} is todo in a form code cannot remove — ${canonicalNodeTodoAdvice}`);
-      } else if (result.outcome === "fail" || hasFailedSubtest(nestedResult)) confirmedDeclarationLines.add(`${relativePath}:${result.line}`);
-      else problems.push(`${place} passes before implement — it does not test the missing behavior`);
+      } else if (!markerIsStrippable) problems.push(`${place} is todo in a form code cannot remove — ${canonicalNodeTodoAdvice}`);
+      else if (result.outcome !== "fail" && !hasFailedSubtest(nestedResult)) problems.push(`${place} passes before implement — it does not test the missing behavior`);
       return;
     }
     if (result.outcome === "fail" && !result.todo && !result.skip) problems.push(`${place} fails and is not a tdd test`);
     nestedResult.subtestResults.forEach((subtestResult) => judge(subtestResult, insideTodoSuite));
   };
   nestedNodeResults(results).forEach((nestedResult) => judge(nestedResult, false));
-  if (confirmedDeclarationLines.size < expectedFailureCount) {
-    problems.push(
-      `only ${confirmedDeclarationLines.size} of ${expectedFailureCount} marked node:test tests reported failing — the rest were not collected or not run`,
-    );
+  if (reportedMarkerLines.size < markedTestCount) {
+    problems.push(`only ${reportedMarkerLines.size} of ${markedTestCount} marked node:test tests were reported — the rest were not collected or not run`);
   }
   return problems;
 }
