@@ -442,32 +442,35 @@ function nodeResultProblems(resultsPath: string, repositoryDirectory: string, ro
   // Counted by declaration line, not by result: a marked test declared in a loop reports once
   // per case, and those cases must not stand in for a marked test that was never collected.
   const confirmedDeclarationLines = new Set<string>();
-  const judge = (nestedResult: NestedNodeResult): void => {
+  const judge = (nestedResult: NestedNodeResult, insideTodoSuite: boolean): void => {
     const { result } = nestedResult;
     if (result.suite) {
-      nestedResult.subtestResults.forEach(judge);
+      nestedResult.subtestResults.forEach((subtestResult) => judge(subtestResult, insideTodoSuite || result.todo));
       return;
     }
     const relativePath = result.file ? relative(repositoryRoot, canonicalPath(result.file.replace(/^file:\/\//, ""))) : "";
     const place = `"${result.name}" (${relativePath}:${result.line})`;
     const roundFile = roundFileByPath.get(relativePath);
     if (result.line !== undefined && roundFile?.addedLineNumbers.has(result.line) === true) {
-      // The runner is the authority on what is todo: a todo the unmark cannot strip
-      // (`test.todo(`, options held in a variable, a todo inherited from an older test) would
-      // stay todo after implement, and its failure would never fail validate.
+      // The runner is the authority on what is todo. A todo the unmark does not take away — the
+      // suite around the test carries it, or the test has it in a form the strip cannot see
+      // (`test.todo(`, options held in a variable, inherited from an older todo test) — would
+      // outlive implement, and that test's failure would never fail validate.
       // A todo subtest's failure never fails its parent, so a marked test whose assertions sit
       // in subtests reports pass: it is red through them, and they are judged as part of it.
       if (!result.todo) problems.push(`${place} was added by tdd without its todo marker`);
-      else if (!isStrippableNodeTodoLine(roundFile.currentText.split("\n")[result.line - 1] ?? "")) {
+      else if (insideTodoSuite) {
+        problems.push(`${place} is todo through the suite around it, which code cannot remove — mark each test, never a suite, and add no test to a suite that is already todo`);
+      } else if (!isStrippableNodeTodoLine(roundFile.currentText.split("\n")[result.line - 1] ?? "")) {
         problems.push(`${place} is todo in a form code cannot remove — ${canonicalNodeTodoAdvice}`);
       } else if (result.outcome === "fail" || hasFailedSubtest(nestedResult)) confirmedDeclarationLines.add(`${relativePath}:${result.line}`);
       else problems.push(`${place} passes before implement — it does not test the missing behavior`);
       return;
     }
     if (result.outcome === "fail" && !result.todo && !result.skip) problems.push(`${place} fails and is not a tdd test`);
-    nestedResult.subtestResults.forEach(judge);
+    nestedResult.subtestResults.forEach((subtestResult) => judge(subtestResult, insideTodoSuite));
   };
-  nestedNodeResults(results).forEach(judge);
+  nestedNodeResults(results).forEach((nestedResult) => judge(nestedResult, false));
   if (confirmedDeclarationLines.size < expectedFailureCount) {
     problems.push(
       `only ${confirmedDeclarationLines.size} of ${expectedFailureCount} marked node:test tests reported failing — the rest were not collected or not run`,
