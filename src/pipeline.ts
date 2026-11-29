@@ -631,10 +631,23 @@ function issueReferenceFromSpec(specDirectory: string): string | undefined {
   return /^# (?:Issue|Ticket) (\S+)/.exec(readSpecArtifact(specDirectory, "issue.md"))?.[1];
 }
 
+export function formatEndOfRunMessage(archivePath: string): string {
+  return (
+    `next: merge without deleting the local branch, then run devpipe cleanup from the checkout — ` +
+    `it refreshes the spec archive, adds cleanup.md and removes the worktree. Draft archive: ${archivePath}`
+  );
+}
+
 // Runs after the merge-request stage has written the summary (committed by the checkpoint
 // hook) and merge-request.md: the summary's provenance frontmatter and the specs index are
 // stamped by code, then push and MR creation follow — deterministic, never agent actions.
-function publishAfterMergeRequest(specDirectory: string, executionDirectory: string): void {
+// publishArchivePath is undefined on --no-worktree runs: their spec folder is not lost to a
+// worktree removal, and cleanup never acts on them.
+export function publishAfterMergeRequest(
+  specDirectory: string,
+  executionDirectory: string,
+  publishArchivePath: string | undefined,
+): void {
   const bundleOutcome = finalizeKnowledgeBundle(
     executionDirectory,
     basename(specDirectory),
