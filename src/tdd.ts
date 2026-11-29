@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonicalPath, commitRepositoryPaths } from "./specRepository.js";
-import type { NodeTestResultLine } from "./tddReporter.js";
+import { inheritedNodeOptionsVariable, type NodeTestResultLine } from "./tddReporter.js";
 
 export type TestFramework = "node:test" | "jest" | "vitest" | "rspec";
 
