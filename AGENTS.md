@@ -93,7 +93,7 @@ Only what is still open. The dated verification history lives on each spec's iss
 - GitLab, Bitbucket and Jira paths everywhere (issue fetch, MR create and state lookup, review post, tracker writes, Jira transitions): code-complete, never run — no credentials.
 - claude-context MCP env var names for the Ollama embedding provider.
 - `devpipe review --post --formal` (GitHub forbids formal reviews on your own PR); cross-fork PR fetch.
-- Interactive sessions in a real terminal: the document-following prompt (reply / numbered OPEN: lines / approve) and an interactive solution session.
+- Interactive sessions in a real terminal: the document-following prompt (reply / numbered OPEN: lines with file:line and the wrapped-sentence hint / approve) and an interactive solution session.
 - Escalation: the same-model retry, declining with `--retry-context`, retry-cap exhaustion, and fable-5-2 running a stage (fable-5-1 ran implement once, 2026-10-29, after a live approval halt).
 - Halts never fired live: plan usage limit, turn cap, stage-ended-early, validation timeout.
 - All of PR #3 beyond the unit suite: gates on `--stages` runs, review-round retirement, base-commit validation config, `task.md` resume, non-owning shell refusals, stage leftovers set aside, `tokenUsage` in a live run-log line.

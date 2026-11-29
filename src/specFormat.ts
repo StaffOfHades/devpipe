@@ -54,6 +54,12 @@ export function extractMarkerLines(documentText: string, marker: string): string
   return documentText.split("\n").filter((line) => linePattern.test(line.trimStart()));
 }
 
+export interface UnresolvedMarkerLine {
+  lineNumber: number;
+  text: string;
+  startsWrappedLine: boolean;
+}
+
 // An OPEN: (or NEEDS-WEB:) marker counts as resolved when its question block
 // is answered by a DECIDED: line — answering directly under the question is
 // the resolution convention taught by the spec-authoring skill. Questions may
@@ -61,10 +67,10 @@ export function extractMarkerLines(documentText: string, marker: string): string
 // blank line, heading, or another marker, and the DECIDED: must be the block's
 // terminator or the first content after its trailing blank gap. A DECIDED:
 // anywhere else in the document does not clear the gate.
-export function extractUnresolvedMarkerLines(documentText: string, marker: string): string[] {
+export function locateUnresolvedMarkerLines(documentText: string, marker: string): UnresolvedMarkerLine[] {
   const linePattern = markerLinePattern(marker);
   const documentLines = documentText.split("\n");
-  const unresolvedQuestions: string[] = [];
+  const unresolvedQuestions: UnresolvedMarkerLine[] = [];
   for (let lineIndex = 0; lineIndex < documentLines.length; lineIndex += 1) {
     if (!linePattern.test(documentLines[lineIndex].trimStart())) continue;
     let scanIndex = lineIndex + 1;
@@ -82,9 +88,44 @@ export function extractUnresolvedMarkerLines(documentText: string, marker: strin
     }
     const resolvedByDecidedLine =
       scanIndex < documentLines.length && decidedLinePattern.test(documentLines[scanIndex].trimStart());
-    if (!resolvedByDecidedLine) unresolvedQuestions.push(documentLines[lineIndex].trim());
+    if (!resolvedByDecidedLine) {
+      unresolvedQuestions.push({
+        lineNumber: lineIndex + 1,
+        text: documentLines[lineIndex].trim(),
+        startsWrappedLine: startsWrappedLine(documentLines, lineIndex),
+      });
+    }
   }
   return unresolvedQuestions;
+}
+
+export function extractUnresolvedMarkerLines(documentText: string, marker: string): string[] {
+  return locateUnresolvedMarkerLines(documentText, marker).map((unresolvedLine) => unresolvedLine.text);
+}
+
+// Hard-wrapped prose can put a marker word at a line start — `…blocks approval when the\nOPEN:
+// in plan.md stays…` — and the gate, reading line starts, sees a question nobody asked. The
+// gate keeps counting it (a heuristic that skipped it could skip a real one); this only names
+// the likely cause. A wrap is a bare marker (no bullet or emphasis: those are deliberate)
+// right under a prose line that stops mid-sentence. A marker line above, well-formed or not, is
+// excluded: a DECIDED: answering the OPEN: directly over it is the convention, not a wrap.
+function startsWrappedLine(documentLines: string[], lineIndex: number): boolean {
+  const lineStart = documentLines[lineIndex].trimStart();
+  if (markerDecorationPattern.exec(lineStart)?.[0] !== "") return false;
+  const previousLine = documentLines[lineIndex - 1]?.trim() ?? "";
+  if (previousLine === "" || previousLine.startsWith("#") || previousLine.startsWith("|")) return false;
+  if (markerWordOpening(previousLine) !== undefined) return false;
+  return !/[.?!:;]["'`*_)]*$/.test(previousLine);
+}
+
+export const wrappedMarkerHint =
+  "↳ looks like a wrapped sentence, not a question: reword or join it so the line does not start with the marker";
+
+export function formatUnresolvedMarkerLines(fileName: string, documentText: string, marker: string): string[] {
+  return locateUnresolvedMarkerLines(documentText, marker).flatMap((unresolvedLine) => [
+    `${fileName}:${unresolvedLine.lineNumber}  ${unresolvedLine.text.slice(0, 160)}`,
+    ...(unresolvedLine.startsWrappedLine ? [`  ${wrappedMarkerHint}`] : []),
+  ]);
 }
 
 // Only a line that starts with the marker counts — leading markdown decoration
@@ -131,18 +172,30 @@ export interface SpecFormatFinding {
   finding: string;
 }
 
+// The gate marker word a line opens with, decoration read through; `OPENING` and `DECIDEDLY`
+// are words, not markers.
+function markerWordOpening(line: string): string | undefined {
+  const undecoratedLineStart = line.trimStart().replace(markerDecorationPattern, "");
+  const markerWord = gateMarkers.find((marker) => undecoratedLineStart.startsWith(marker));
+  if (markerWord === undefined || /^[a-zA-Z]/.test(undecoratedLineStart.slice(markerWord.length))) return undefined;
+  return markerWord;
+}
+
 // A marker word opening a line without the `MARKER:` shape the gates parse — `DECIDED (date):`,
 // `OPEN -` — is the drift the lint exists to catch: the human reads it as a decision, code does not.
+// One opening a wrapped sentence is named as that instead, well-formed or not.
 function malformedMarkerFindings(documentText: string): string[] {
   const findings: string[] = [];
-  for (const line of documentText.split("\n")) {
+  const documentLines = documentText.split("\n");
+  for (const [lineIndex, line] of documentLines.entries()) {
     const lineStart = line.trimStart();
-    const undecoratedLineStart = lineStart.replace(markerDecorationPattern, "");
-    const markerWord = gateMarkers.find((marker) => undecoratedLineStart.startsWith(marker));
+    const markerWord = markerWordOpening(line);
     if (markerWord === undefined) continue;
-    const afterMarker = undecoratedLineStart.slice(markerWord.length);
-    if (/^[a-zA-Z]/.test(afterMarker)) continue;
-    if (!markerLinePattern(markerWord).test(lineStart)) findings.push(`malformed marker line: ${lineStart.slice(0, 60)}`);
+    if (startsWrappedLine(documentLines, lineIndex)) {
+      findings.push(`line ${lineIndex + 1} starts with ${markerWord} inside a wrapped sentence: ${lineStart.slice(0, 60)}`);
+    } else if (!markerLinePattern(markerWord).test(lineStart)) {
+      findings.push(`malformed marker line: ${lineStart.slice(0, 60)}`);
+    }
   }
   return findings;
 }
