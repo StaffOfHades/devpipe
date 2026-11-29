@@ -99,6 +99,10 @@ test("markers and declarations are counted per language; stripping touches only 
   const nodeText = 'test("a", { todo: true }, async () => {});\ntest("b", { todo: true }, () => {});\nt.test("sub", () => {});\n';
   assert.equal(countTddMarkers(nodeText, "test/a.test.js"), 2);
   assert.equal(countTestDeclarations(nodeText.split("\n"), "test/a.test.js"), 2);
+  const textThatLooksLikeDeclarations = ['test("rounds it (half up)", { todo: true }, () => {', "  // call it (later), or test (again)", '  const label = "it (still) rounds";', "});"];
+  assert.equal(countTestDeclarations(textThatLooksLikeDeclarations, "test/a.test.js"), 1);
+  assert.equal(countTddMarkers(textThatLooksLikeDeclarations.join("\n"), "test/a.test.js"), 1);
+  assert.equal(countTestDeclarations(['  it("indented", { todo: true }, () => {});', "it.failing('jest', fn);", "  test ('spaced', fn);"], "a.spec.ts"), 3);
   assert.equal(countTddMarkers('test.failing("a", () => {});\nit.fails("b", () => {});\n', "a.spec.ts"), 2);
   assert.equal(countTddMarkers('  pending("devpipe tdd")\n  pending "devpipe tdd"\n  pending("other")\n', "spec/a_spec.rb"), 2);
   assert.equal(countTestDeclarations(['  it "adds" do', "  specify { expect(1) }", "  it(\"x\") { }", "  item = 1"], "spec/a_spec.rb"), 3);
