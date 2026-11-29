@@ -36,6 +36,7 @@ import { runInteractiveStage } from "./interactive.js";
 import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
 import { finalizeKnowledgeBundle } from "./knowledgeBundle.js";
 import {
+  archiveSpecFolder,
   canonicalPath,
   collectHumanSpecEdits,
   commitAllRepositoryChanges,
