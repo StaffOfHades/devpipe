@@ -297,6 +297,12 @@ export function tddValidationFailures(repositoryDirectory: string, baseCommitSha
     if (currentText === undefined) continue;
     const remainingMarkers = countTddMarkers(currentText, relativePath) - countTddMarkers(preTddText ?? "", relativePath);
     if (remainingMarkers > 0) failures.push(`FAILED: ${remainingMarkers} tdd expected-failure marker(s) remain in ${relativePath}`);
+    const strayLineNumbers = strayNodeTodoLineNumbers(currentText, relativePath, addedLinesSince(repositoryDirectory, tddRecord.preTddSha, relativePath));
+    if (strayLineNumbers.length > 0) {
+      failures.push(
+        `FAILED: { todo: true } outside a test declaration remains in ${relativePath} (line ${strayLineNumbers.join(", ")}) — remove the marker; spell test data of that shape another way`,
+      );
+    }
   }
   return failures;
 }
