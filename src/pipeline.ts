@@ -640,6 +640,14 @@ export function formatEndOfRunMessage(archivePath: string): string {
   );
 }
 
+export function formatEndOfRunMessageWithoutArchive(specDirectory: string): string {
+  return (
+    `next: merge without deleting the local branch, then run devpipe cleanup from the checkout — ` +
+    `it archives the working specs, adds cleanup.md and removes the worktree. No draft archive: ` +
+    `until then the only copy is ${specDirectory}`
+  );
+}
+
 // Runs after the merge-request stage has written the summary (committed by the checkpoint
 // hook) and merge-request.md: the summary's provenance frontmatter and the specs index are
 // stamped by code, then push and MR creation follow — deterministic, never agent actions.
@@ -685,6 +693,7 @@ export function publishAfterMergeRequest(
   } catch (archiveError) {
     const failureReason = archiveError instanceof Error ? archiveError.message : String(archiveError);
     console.log(`archive: failed — ${failureReason}; the working specs are only at ${specDirectory}`);
+    console.log(formatEndOfRunMessageWithoutArchive(specDirectory));
     return;
   }
   console.log(`archive: ${publishArchivePath}`);
