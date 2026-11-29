@@ -3,6 +3,11 @@ type: feature-summary
 title: TDD stage between solution and implement
 description: Adds a tdd node that writes marked failing tests and a plan.md outline before implement; code confirms red, unmarks the tests, and validate rejects leftover markers.
 tags: [tdd, pipeline, validation, test-first, stages]
+generated:
+  by: devpipe/merge-request
+  at: "2026-11-29T00:55:48.900Z"
+sources:
+  - "#14"
 ---
 
 # TDD stage between solution and implement
