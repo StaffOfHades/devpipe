@@ -675,6 +675,18 @@ export function publishAfterMergeRequest(
         : `publish: pushed ${publishOutcome.branchName}; MR not opened — ${publishOutcome.mergeRequestSkipReason}`,
   );
   writeSpecFile(specDirectory, "publish.md", publishOutcomeMarkdown(publishOutcome));
+  if (publishArchivePath === undefined) return;
+  // Push and MR already happened and cleanup retries the archive, so a failure here
+  // warns and never halts the run.
+  try {
+    archiveSpecFolder(specDirectory, publishArchivePath);
+  } catch (archiveError) {
+    const failureReason = archiveError instanceof Error ? archiveError.message : String(archiveError);
+    console.log(`archive: failed — ${failureReason}; the working specs are only at ${specDirectory}`);
+    return;
+  }
+  console.log(`archive: ${publishArchivePath}`);
+  console.log(formatEndOfRunMessage(publishArchivePath));
 }
 
 async function runAgentNode(
