@@ -372,8 +372,16 @@ function staticRedCheckProblems(roundFiles: TddRoundFile[]): string[] {
     if (lineTexts.some((lineText) => normalizedForTokenMatch(lineText).includes(normalizedTddStubToken))) {
       problems.push(`${roundFile.relativePath} references a ${tddStubToken} placeholder — tests load production code at its real path (AC2d)`);
     }
-    if (testLanguageOf(roundFile.relativePath) === "javascript" && lineTexts.some(isMarkedSubtestLine)) {
+    const fileLineTexts = roundFile.currentText.split("\n");
+    const strayLineNumbers = strayNodeTodoLineNumbers(roundFile.currentText, roundFile.relativePath, roundFile.addedLineNumbers);
+    const strayLineNumbersOutsideSubtests = strayLineNumbers.filter((lineNumber) => !isMarkedSubtestLine(fileLineTexts[lineNumber - 1]));
+    if (strayLineNumbersOutsideSubtests.length < strayLineNumbers.length) {
       problems.push(`${roundFile.relativePath}: a subtest carries { todo: true } — mark only the test that declares it; its subtests inherit the marker`);
+    }
+    if (strayLineNumbersOutsideSubtests.length > 0) {
+      problems.push(
+        `${roundFile.relativePath} (line ${strayLineNumbersOutsideSubtests.join(", ")}): { todo: true } outside a test declaration, where code cannot remove it — ${canonicalNodeTodoAdvice}; spell test data of that shape another way`,
+      );
     }
     const declarationCount = countTestDeclarations(lineTexts, roundFile.relativePath);
     if (declarationCount > roundFile.markerCount) {
