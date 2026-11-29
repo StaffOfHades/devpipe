@@ -325,6 +325,104 @@ test("AC2a: a todo marker on a subtest halts statically, naming the cause", () =
   assert.equal(implementEntryHaltDecision(subtestCallInTestName.repositoryDirectory, subtestCallInTestName.specDirectory), undefined);
 });
 
+const medianTestHeader = 'import { describe, test } from "node:test";\nimport assert from "node:assert/strict";\nconst medianModulePath = "../src/median.js";\n\n';
+const medianTestBody = "async () => {\n  const { median } = await import(medianModulePath);\n  assert.equal(median([1, 2, 9]), 2);\n}";
+const strayMarkerHalt = (lineNumber) =>
+  `test/median.test.js (line ${lineNumber}): { todo: true } outside a test declaration, where code cannot remove it — ` +
+  'declare the test as test("name", { todo: true }, …) opening its own line; spell test data of that shape another way';
+const strayMarkerFailure = (relativePath, lineNumber) =>
+  `FAILED: { todo: true } outside a test declaration remains in ${relativePath} (line ${lineNumber}) — remove the marker; spell test data of that shape another way`;
+
+test("AC2a and AC2b: { todo: true } on a line that does not open with the declaration halts beside a canonical test and fails validate", () => {
+  const medianTestForms = {
+    "await test(": { text: `${medianTestHeader}await test("median of three", { todo: true }, ${medianTestBody});\n`, lineNumber: 5 },
+    "same-line describe(": { text: `${medianTestHeader}describe("median", () => test("of three", { todo: true }, ${medianTestBody}));\n`, lineNumber: 5 },
+    "options on their own line": { text: `${medianTestHeader}await test(\n  "median of three",\n  { todo: true },\n  ${medianTestBody},\n);\n`, lineNumber: 7 },
+  };
+  for (const [formName, { text, lineNumber }] of Object.entries(medianTestForms)) {
+    const { repositoryDirectory, specDirectory, baseCommitSha } = nodeTestRepository();
+    tddCheckpoint(repositoryDirectory, "test/average.test.js", averageTests);
+    tddCheckpoint(repositoryDirectory, "test/median.test.js", text);
+    const haltDecision = implementEntryHaltDecision(repositoryDirectory, specDirectory);
+    assert.equal(haltDecision.haltReason, "tdd red check: tdd tests break the marker rules", formName);
+    assert.deepEqual(haltDecision.detailLines.slice(0, 1), [strayMarkerHalt(lineNumber)], formName);
+    assert.equal(readFileSync(join(repositoryDirectory, "test", "average.test.js"), "utf8"), averageTests, `${formName}: nothing is unmarked`);
+    assert.notEqual(gitIn(repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject, formName);
+
+    // The state the gate must never let through: the canonical test unmarked and implemented,
+    // the other one still todo and still failing while the suite exits 0.
+    tddCheckpoint(repositoryDirectory, "test/average.test.js", averageTests.replace("{ todo: true }, ", ""));
+    writeFileSync(join(repositoryDirectory, "src", "average.js"), "export const average = (numbers) => numbers.reduce((sum, n) => sum + n, 0) / numbers.length;\n");
+    assert.deepEqual(tddValidationFailures(repositoryDirectory, baseCommitSha), [strayMarkerFailure("test/median.test.js", lineNumber)], formName);
+    const validation = runValidationNode(repositoryDirectory, baseCommitSha);
+    assert.equal(validation.passed, false, formName);
+    assert.match(validation.failureReport, /\{ todo: true \} outside a test declaration remains in test\/median\.test\.js/, formName);
+  }
+});
+
+test("AC2a and AC2b: test data shaped like the marker is refused on tdd's lines, and left alone on lines tdd did not add", () => {
+  const { repositoryDirectory, specDirectory, baseCommitSha } = nodeTestRepository();
+  mkdirSync(join(repositoryDirectory, "test", "fixtures"));
+  writeFileSync(join(repositoryDirectory, "test", "fixtures", "existing.js"), "export const existingItems = [{ todo: true }];\n");
+  gitIn(repositoryDirectory, "add", "-A");
+  gitIn(repositoryDirectory, "commit", "--quiet", "-m", "fixture data the project already had");
+  tddCheckpoint(repositoryDirectory, "test/fixtures/existing.js", "export const existingItems = [{ todo: true }];\nexport const moreItems = [{ done: true }];\n");
+  tddCheckpoint(repositoryDirectory, "test/average.test.js", averageTests);
+  assert.deepEqual(tddValidationFailures(repositoryDirectory, baseCommitSha), ["FAILED: 1 tdd expected-failure marker(s) remain in test/average.test.js"]);
+
+  tddCheckpoint(repositoryDirectory, "test/fixtures/todos.js", "export const items = [\n  { todo: true },\n];\n");
+  assert.deepEqual(tddValidationFailures(repositoryDirectory, baseCommitSha).slice(1), [strayMarkerFailure("test/fixtures/todos.js", 2)]);
+  const haltDecision = implementEntryHaltDecision(repositoryDirectory, specDirectory);
+  assert.equal(haltDecision.haltReason, "tdd red check: tdd tests break the marker rules");
+  assert.match(haltDecision.detailLines.join("\n"), /^test\/fixtures\/todos\.js \(line 2\): \{ todo: true \} outside a test declaration/);
+});
+
+test("AC2a: a tdd test the runner reports todo in a form code cannot strip halts, though no marker literal shows", () => {
+  const { repositoryDirectory, specDirectory } = nodeTestRepository();
+  tddCheckpoint(repositoryDirectory, "test/average.test.js", averageTests);
+  tddCheckpoint(
+    repositoryDirectory,
+    "test/median.test.js",
+    `${medianTestHeader}await test.todo("shorthand", ${medianTestBody});\n\nconst heldOptions = { todo: 1 === 1 };\nawait test("held options", heldOptions, ${medianTestBody});\n`,
+  );
+  const haltDecision = implementEntryHaltDecision(repositoryDirectory, specDirectory);
+  assert.equal(haltDecision.haltReason, "tdd red check: the suite is not red-by-marker: a tdd test passes early or something else fails");
+  assert.deepEqual(haltDecision.detailLines, [
+    '"shorthand" (test/median.test.js:5) is todo in a form code cannot remove — declare the test as test("name", { todo: true }, …) opening its own line',
+    '"held options" (test/median.test.js:11) is todo in a form code cannot remove — declare the test as test("name", { todo: true }, …) opening its own line',
+  ]);
+  assert.equal(readFileSync(join(repositoryDirectory, "test", "average.test.js"), "utf8"), averageTests);
+  assert.notEqual(gitIn(repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
+});
+
+test("AC2a: a marked test declared in a loop is one marker, confirmed once however many cases report", () => {
+  const loopedTests =
+    'import { test } from "node:test";\nimport assert from "node:assert/strict";\nconst averageModulePath = "../src/average.js";\n\n' +
+    "for (const [numbers, expected] of [[[2, 4, 6], 4], [[5], 5], [[1, 2], 1.5]]) {\n" +
+    "  test(`average of ${numbers}`, { todo: true }, async () => {\n    const { average } = await import(averageModulePath);\n    assert.equal(average(numbers), expected);\n  });\n}\n";
+  const confirmed = nodeTestRepository();
+  tddCheckpoint(confirmed.repositoryDirectory, "test/average.test.js", loopedTests);
+  const confirmedOutcome = confirmTddTestsRed(confirmed.repositoryDirectory, confirmed.baseCommitSha, ["node:test"], nodeTestSuiteRunner(confirmed.repositoryDirectory));
+  assert.equal(confirmedOutcome.outcome, "confirmed", confirmedOutcome.detailLines?.join("\n"));
+  assert.match(confirmedOutcome.summaryLine, /^tdd: 1 marked test\(s\) confirmed red/);
+  assert.equal(readFileSync(join(confirmed.repositoryDirectory, "test", "average.test.js"), "utf8"), loopedTests.replace("{ todo: true }, ", ""));
+
+  // Three failing cases of one declaration must not stand in for a second marked test that the
+  // runner never collected.
+  const uncollected = nodeTestRepository();
+  tddCheckpoint(uncollected.repositoryDirectory, "test/average.test.js", loopedTests);
+  tddCheckpoint(uncollected.repositoryDirectory, "test/median.test.js", averageTests.replaceAll("average", "median"));
+  const loopedTestPath = join(uncollected.repositoryDirectory, "test", "average.test.js");
+  const caseResultLine = (name) => JSON.stringify({ outcome: "fail", name, file: loopedTestPath, line: 6, nesting: 0, todo: true, skip: false, suite: false });
+  const uncollectedOutcome = confirmTddTestsRed(uncollected.repositoryDirectory, uncollected.baseCommitSha, ["node:test"], (extraEnvironment) => {
+    const resultsPath = /--test-reporter-destination="((?:[^"\\]|\\.)*)"/.exec(extraEnvironment.NODE_OPTIONS)[1];
+    writeFileSync(resultsPath, ["average of 2,4,6", "average of 5", "average of 1,2"].map(caseResultLine).join("\n") + "\n");
+    return { passed: true, failureReport: "" };
+  });
+  assert.equal(uncollectedOutcome.outcome, "halt");
+  assert.deepEqual(uncollectedOutcome.detailLines, ["only 1 of 2 marked node:test tests reported failing — the rest were not collected or not run"]);
+});
+
 test("AC2a: a suite test that runs its own node --test leaves the red check's results alone", () => {
   const { repositoryDirectory, specDirectory } = nodeTestRepository();
   const innerRepository = temporaryDirectory("devpipe-tdd-inner-");
