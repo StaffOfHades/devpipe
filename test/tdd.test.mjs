@@ -296,7 +296,7 @@ test("AC2a: a marked test is red through its failing subtests, counted once; all
     return { passed: true, failureReport: "" };
   });
   assert.equal(uncollectedOutcome.outcome, "halt");
-  assert.deepEqual(uncollectedOutcome.detailLines, ["only 1 of 2 marked node:test tests reported failing — the rest were not collected or not run"]);
+  assert.deepEqual(uncollectedOutcome.detailLines, ["only 1 of 2 marked node:test tests were reported — the rest were not collected or not run"]);
 });
 
 test("AC2a: a todo marker on a subtest halts statically, naming the cause", () => {
@@ -432,7 +432,7 @@ test("AC2a: a marked test declared in a loop is one marker, confirmed once howev
     return { passed: true, failureReport: "" };
   });
   assert.equal(uncollectedOutcome.outcome, "halt");
-  assert.deepEqual(uncollectedOutcome.detailLines, ["only 1 of 2 marked node:test tests reported failing — the rest were not collected or not run"]);
+  assert.deepEqual(uncollectedOutcome.detailLines, ["only 1 of 2 marked node:test tests were reported — the rest were not collected or not run"]);
 });
 
 test("AC2a: a suite test that runs its own node --test leaves the red check's results alone", () => {
