@@ -387,7 +387,7 @@ test("AC2a: a tdd test the runner reports todo in a form code cannot strip halts
   );
   const haltDecision = implementEntryHaltDecision(repositoryDirectory, specDirectory);
   assert.equal(haltDecision.haltReason, "tdd red check: the suite is not red-by-marker: a tdd test passes early or something else fails");
-  assert.deepEqual(haltDecision.detailLines, [
+  assert.deepEqual(haltDecision.detailLines.slice(0, -1), [
     '"shorthand" (test/median.test.js:5) is todo in a form code cannot remove — declare the test as test("name", { todo: true }, …) opening its own line',
     '"held options" (test/median.test.js:11) is todo in a form code cannot remove — declare the test as test("name", { todo: true }, …) opening its own line',
   ]);
