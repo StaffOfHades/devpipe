@@ -72,7 +72,7 @@ function archiveSnapshot(archivePath) {
   };
 }
 
-test("cleanup refreshes an existing archive from the live spec folder, drops stale files, then writes cleanup.md", { todo: true }, () => {
+test("cleanup refreshes an existing archive from the live spec folder, drops stale files, then writes cleanup.md", () => {
   const checkoutDirectory = checkoutWithOrigin();
   const specDirectoryName = "0002-add-thing";
   const { worktreePath, specDirectory } = finishedRun(checkoutDirectory, specDirectoryName);
@@ -92,7 +92,7 @@ test("cleanup refreshes an existing archive from the live spec folder, drops sta
   assert.ok(!existsSync(worktreePath));
 });
 
-test("interrupted cleanup (archive present, spec folder gone) leaves the archive untouched and removes worktree and branch", { todo: true }, () => {
+test("interrupted cleanup (archive present, spec folder gone) leaves the archive untouched and removes worktree and branch", () => {
   const checkoutDirectory = checkoutWithOrigin();
   const specDirectoryName = "0002-add-thing";
   const { worktreePath, specDirectory } = finishedRun(checkoutDirectory, specDirectoryName);
@@ -112,7 +112,7 @@ test("interrupted cleanup (archive present, spec folder gone) leaves the archive
   assert.equal(git(checkoutDirectory, "branch", "--list", "devpipe/*"), "");
 });
 
-test("--dry-run leaves a publish-time archive untouched; the real cleanup then refreshes it", { todo: true }, () => {
+test("--dry-run leaves a publish-time archive untouched; the real cleanup then refreshes it", () => {
   const checkoutDirectory = checkoutWithOrigin();
   const specDirectoryName = "0002-add-thing";
   const { specDirectory } = finishedRun(checkoutDirectory, specDirectoryName);
@@ -133,7 +133,7 @@ test("--dry-run leaves a publish-time archive untouched; the real cleanup then r
   assert.ok(existsSync(join(archivePath, "cleanup.md")));
 });
 
-test("a kept run's publish-time archive is not refreshed; once its MR merges, cleanup refreshes it", { todo: true }, () => {
+test("a kept run's publish-time archive is not refreshed; once its MR merges, cleanup refreshes it", () => {
   const checkoutDirectory = checkoutWithOrigin();
   const specDirectoryName = "0002-add-thing";
   const { worktreePath, specDirectory } = finishedRun(checkoutDirectory, specDirectoryName);
@@ -153,7 +153,7 @@ test("a kept run's publish-time archive is not refreshed; once its MR merges, cl
   assert.ok(existsSync(join(archivePath, "cleanup.md")));
 });
 
-test("cleanupExitCode: 1 when there is no run worktree, 0 when runs were kept or removed", { todo: true }, async () => {
+test("cleanupExitCode: 1 when there is no run worktree, 0 when runs were kept or removed", async () => {
   const { cleanupExitCode } = await import(cleanupModulePath);
 
   assert.equal(cleanupExitCode([]), 1);
@@ -164,7 +164,7 @@ test("cleanupExitCode: 1 when there is no run worktree, 0 when runs were kept or
   );
 });
 
-test("devpipe cleanup exits 1 with the nothing-to-do line and no stack trace when no run worktree exists; 0 when every run is kept", { todo: true }, () => {
+test("devpipe cleanup exits 1 with the nothing-to-do line and no stack trace when no run worktree exists; 0 when every run is kept", () => {
   const checkoutDirectory = checkoutWithOrigin();
   const runCleanup = (...cleanupArguments) =>
     spawnSync(process.execPath, [devpipeEntryPath, "cleanup", ...cleanupArguments], {

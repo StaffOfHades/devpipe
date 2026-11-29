@@ -73,7 +73,7 @@ function sortedEntries(directory) {
   return readdirSync(directory).sort();
 }
 
-test("publish after a successful push archives the spec folder with its history, human edits and ticket note, without cleanup.md", { todo: true }, async (testContext) => {
+test("publish after a successful push archives the spec folder with its history, human edits and ticket note, without cleanup.md", async (testContext) => {
   const { publishAfterMergeRequest, formatEndOfRunMessage } = await import(pipelineModulePath);
   const checkoutDirectory = checkout({ withOrigin: true });
   const specDirectoryName = "0003-add-thing";
@@ -96,7 +96,7 @@ test("publish after a successful push archives the spec folder with its history,
   assert.ok(printedLines.join("\n").includes(formatEndOfRunMessage(archivePath)));
 });
 
-test("publish with no origin (PUSH-SKIPPED) still archives the spec folder", { todo: true }, async (testContext) => {
+test("publish with no origin (PUSH-SKIPPED) still archives the spec folder", async (testContext) => {
   const { publishAfterMergeRequest } = await import(pipelineModulePath);
   const checkoutDirectory = checkout({ withOrigin: false });
   const { worktreePath, specDirectory, archivePath } = runAtMergeRequest(checkoutDirectory, "0003-add-thing");
@@ -110,7 +110,7 @@ test("publish with no origin (PUSH-SKIPPED) still archives the spec folder", { t
   assert.equal(git(archivePath, "rev-parse", "HEAD"), git(specDirectory, "rev-parse", "HEAD"));
 });
 
-test("publish on a detached HEAD still archives the spec folder", { todo: true }, async (testContext) => {
+test("publish on a detached HEAD still archives the spec folder", async (testContext) => {
   const { publishAfterMergeRequest } = await import(pipelineModulePath);
   const checkoutDirectory = checkout({ withOrigin: true });
   const { worktreePath, specDirectory, archivePath } = runAtMergeRequest(checkoutDirectory, "0003-add-thing");
@@ -123,7 +123,7 @@ test("publish on a detached HEAD still archives the spec folder", { todo: true }
   assert.equal(git(archivePath, "rev-parse", "HEAD"), git(specDirectory, "rev-parse", "HEAD"));
 });
 
-test("a republish replaces the archive: same files and history as the spec folder, a removed file gone", { todo: true }, async (testContext) => {
+test("a republish replaces the archive: same files and history as the spec folder, a removed file gone", async (testContext) => {
   const { publishAfterMergeRequest } = await import(pipelineModulePath);
   const checkoutDirectory = checkout({ withOrigin: false });
   const { worktreePath, specDirectory, archivePath } = runAtMergeRequest(checkoutDirectory, "0003-add-thing");
@@ -144,7 +144,7 @@ test("a republish replaces the archive: same files and history as the spec folde
   assert.deepEqual(sortedEntries(archiveRootForRepository(checkoutDirectory)), ["0003-add-thing"]);
 });
 
-test("a publish-time archive leaves spec numbering unchanged: one archive entry, its number counted once", { todo: true }, async (testContext) => {
+test("a publish-time archive leaves spec numbering unchanged: one archive entry, its number counted once", async (testContext) => {
   const { publishAfterMergeRequest } = await import(pipelineModulePath);
   const checkoutDirectory = checkout({ withOrigin: false });
   const { worktreePath, specDirectory, archivePath } = runAtMergeRequest(checkoutDirectory, "0003-add-thing");
@@ -158,7 +158,7 @@ test("a publish-time archive leaves spec numbering unchanged: one archive entry,
   assert.deepEqual(existingRunBranchNumbers(checkoutDirectory), [3]);
 });
 
-test("publish without an archive path (--no-worktree) writes no archive and prints no end-of-run message", { todo: true }, async (testContext) => {
+test("publish without an archive path (--no-worktree) writes no archive and prints no end-of-run message", async (testContext) => {
   const { publishAfterMergeRequest, formatEndOfRunMessage } = await import(pipelineModulePath);
   const checkoutDirectory = checkout({ withOrigin: false });
   const { worktreePath, specDirectory, archivePath } = runAtMergeRequest(checkoutDirectory, "0003-add-thing");
@@ -172,7 +172,7 @@ test("publish without an archive path (--no-worktree) writes no archive and prin
   assert.doesNotMatch(printedLines.join("\n"), /devpipe cleanup/);
 });
 
-test("a failed publish-time archive prints the failure with the spec folder path and does not throw", { todo: true }, async (testContext) => {
+test("a failed publish-time archive prints the failure with the spec folder path and does not throw", async (testContext) => {
   const { publishAfterMergeRequest } = await import(pipelineModulePath);
   const checkoutDirectory = checkout({ withOrigin: false });
   const { worktreePath, specDirectory } = runAtMergeRequest(checkoutDirectory, "0003-add-thing");
@@ -189,7 +189,7 @@ test("a failed publish-time archive prints the failure with the spec folder path
   assert.match(failureLine, /fail/i);
 });
 
-test("the end-of-run message says merge without deleting the local branch, then devpipe cleanup, names the archive and no CLI flag", { todo: true }, async () => {
+test("the end-of-run message says merge without deleting the local branch, then devpipe cleanup, names the archive and no CLI flag", async () => {
   const { formatEndOfRunMessage } = await import(pipelineModulePath);
   const archivePath = "/home/someone/.devpipe/archive/repo-1234abcd/0003-add-thing";
 
