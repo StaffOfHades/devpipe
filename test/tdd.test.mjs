@@ -251,6 +251,69 @@ test("AC2a: tests still green with markers removed have their markers restored a
   assert.equal(implementEntryHaltDecision(repositoryDirectory, specDirectory).resumeNode, "tdd");
 });
 
+// node:test reports a todo test whose assertions sit in subtests as pass: a todo subtest's
+// failure never fails its parent.
+const averageTestsInSubtests =
+  'import { test } from "node:test";\nimport assert from "node:assert/strict";\nconst averageModulePath = "../src/average.js";\n\n' +
+  'test("average", { todo: true }, async (t) => {\n  await t.test("of three numbers", async () => {\n    const { average } = await import(averageModulePath);\n' +
+  '    assert.equal(average([2, 4, 6]), 4);\n  });\n  await t.test("of one number", async () => {\n    const { average } = await import(averageModulePath);\n' +
+  "    assert.equal(average([5]), 5);\n  });\n});\n";
+
+test("AC2a: a marked test is red through its failing subtests, counted once; all-green subtests halt on the parent", () => {
+  const confirmed = nodeTestRepository();
+  tddCheckpoint(confirmed.repositoryDirectory, "test/average.test.js", averageTestsInSubtests);
+  const confirmedOutcome = confirmTddTestsRed(confirmed.repositoryDirectory, confirmed.baseCommitSha, ["node:test"], nodeTestSuiteRunner(confirmed.repositoryDirectory));
+  assert.equal(confirmedOutcome.outcome, "confirmed", confirmedOutcome.detailLines?.join("\n"));
+  assert.match(confirmedOutcome.summaryLine, /^tdd: 1 marked test\(s\) confirmed red/);
+  assert.equal(
+    readFileSync(join(confirmed.repositoryDirectory, "test", "average.test.js"), "utf8"),
+    averageTestsInSubtests.replace("{ todo: true }, ", ""),
+  );
+
+  const greenSubtests = nodeTestRepository();
+  tddCheckpoint(
+    greenSubtests.repositoryDirectory,
+    "test/green.test.js",
+    'import { test } from "node:test";\n\ntest("green parent", { todo: true }, async (t) => {\n  await t.test("green child", () => {});\n});\n',
+  );
+  const greenDetail = implementEntryHaltDecision(greenSubtests.repositoryDirectory, greenSubtests.specDirectory).detailLines.join("\n");
+  assert.match(greenDetail, /"green parent" \(test\/green\.test\.js:3\) passes before implement/);
+  assert.doesNotMatch(greenDetail, /green child/);
+
+  // Two failing subtests of one marked test must not stand in for a second marked test that
+  // the runner never collected.
+  const uncollected = nodeTestRepository();
+  tddCheckpoint(uncollected.repositoryDirectory, "test/average.test.js", averageTestsInSubtests);
+  tddCheckpoint(uncollected.repositoryDirectory, "test/median.test.js", averageTests.replaceAll("average", "median"));
+  const averageTestPath = join(uncollected.repositoryDirectory, "test", "average.test.js");
+  const resultLine = (name, line, nesting, outcome) => JSON.stringify({ outcome, name, file: averageTestPath, line, nesting, todo: true, skip: false, suite: false });
+  const uncollectedOutcome = confirmTddTestsRed(uncollected.repositoryDirectory, uncollected.baseCommitSha, ["node:test"], (extraEnvironment) => {
+    const resultsPath = /--test-reporter-destination="((?:[^"\\]|\\.)*)"/.exec(extraEnvironment.NODE_OPTIONS)[1];
+    writeFileSync(
+      resultsPath,
+      [resultLine("of three numbers", 6, 1, "fail"), resultLine("of one number", 10, 1, "fail"), resultLine("average", 5, 0, "pass")].join("\n") + "\n",
+    );
+    return { passed: true, failureReport: "" };
+  });
+  assert.equal(uncollectedOutcome.outcome, "halt");
+  assert.deepEqual(uncollectedOutcome.detailLines, ["only 1 of 2 marked node:test tests reported failing — the rest were not collected or not run"]);
+});
+
+test("AC2a: a todo marker on a subtest halts statically, naming the cause", () => {
+  const { repositoryDirectory, specDirectory } = nodeTestRepository();
+  tddCheckpoint(
+    repositoryDirectory,
+    "test/marked-subtest.test.js",
+    'import { test } from "node:test";\n\ntest("uses t.test(x) and { todo: true }", { todo: true }, async (t) => {\n' +
+      '  await t.test("child", { todo: true }, () => {\n    throw new Error("missing");\n  });\n});\n',
+  );
+  const haltDecision = implementEntryHaltDecision(repositoryDirectory, specDirectory);
+  assert.deepEqual(haltDecision.detailLines, [
+    "test/marked-subtest.test.js: a subtest carries { todo: true } — mark only the test that declares it; its subtests inherit the marker",
+  ]);
+  assert.match(readFileSync(join(repositoryDirectory, "test", "marked-subtest.test.js"), "utf8"), /"child", \{ todo: true \}/);
+});
+
 test("AC2a: a suite test that runs its own node --test leaves the red check's results alone", () => {
   const { repositoryDirectory, specDirectory } = nodeTestRepository();
   const innerRepository = temporaryDirectory("devpipe-tdd-inner-");
