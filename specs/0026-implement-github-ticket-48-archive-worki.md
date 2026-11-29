@@ -3,6 +3,11 @@ type: feature-summary
 title: Publish-time archive of working specs
 description: The spec folder is archived when a merge request publishes and cleanup refreshes that archive, so removing a run worktree no longer destroys its specs.
 tags: [archive, cleanup, publish, specs, durability]
+generated:
+  by: devpipe/merge-request
+  at: "2026-11-29T06:32:28.106Z"
+sources:
+  - "#48"
 ---
 
 # Publish-time archive of working specs
