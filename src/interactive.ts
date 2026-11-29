@@ -2,7 +2,7 @@ import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { createInterface } from "node:readline/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { extractUnresolvedMarkerLines } from "./specFormat.js";
+import { locateUnresolvedMarkerLines, wrappedMarkerHint, type UnresolvedMarkerLine } from "./specFormat.js";
 import { stageToolSet, type PipelineStageDefinition } from "./stages.js";
 import type { StageRunResult } from "./pipeline.js";
 import { buildStageHooks } from "./hooks.js";
@@ -50,8 +50,17 @@ export function approvalRefusalText(documentName: string, state: DocumentState, 
     : `${openQuestionCount} open question(s) remain in ${documentName} — answer them, or type "${stopKeyword}"`;
 }
 
-export function unresolvedOpenQuestions(documentPath: string): string[] {
-  return existsSync(documentPath) ? extractUnresolvedMarkerLines(readFileSync(documentPath, "utf8"), "OPEN:") : [];
+export function unresolvedOpenQuestions(documentPath: string): UnresolvedMarkerLine[] {
+  return existsSync(documentPath) ? locateUnresolvedMarkerLines(readFileSync(documentPath, "utf8"), "OPEN:") : [];
+}
+
+// Numbered for "answer by number"; the file:line is what lets the human find a question the
+// gate counts but the prose never meant to ask.
+export function openQuestionListLines(documentName: string, openQuestionLines: UnresolvedMarkerLine[]): string[] {
+  return openQuestionLines.flatMap((openQuestionLine, questionIndex) => [
+    `  ${questionIndex + 1}. ${documentName}:${openQuestionLine.lineNumber}  ${openQuestionLine.text.slice(0, 160)}`,
+    ...(openQuestionLine.startsWrappedLine ? [`     ${wrappedMarkerHint}`] : []),
+  ]);
 }
 
 let sdkTeardownNoiseFilterInstalled = false;
@@ -130,9 +139,7 @@ export async function runInteractiveStage(
         const state = documentState(existsSync(documentPath), openQuestionLines.length);
         if (openQuestionLines.length > 0 && replyAction === "empty" && humanReply === "") {
           console.log(`\n${paint(`open in ${documentName}:`, "yellow", "bold")}`);
-          openQuestionLines.forEach((openQuestionLine, questionIndex) =>
-            console.log(paint(`  ${questionIndex + 1}. ${openQuestionLine.slice(0, 160)}`, "yellow")),
-          );
+          for (const listLine of openQuestionListLines(documentName, openQuestionLines)) console.log(paint(listLine, "yellow"));
         }
         humanReply = (
           await readlineInterface.question(
