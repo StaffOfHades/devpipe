@@ -422,9 +422,10 @@ function hasFailedSubtest(nestedResult: NestedNodeResult): boolean {
 
 function nodeResultProblems(resultsPath: string, repositoryDirectory: string, roundFiles: TddRoundFile[]): string[] {
   const expectedFailureCount = roundFiles.reduce((markerTotal, roundFile) => markerTotal + Math.max(0, roundFile.nodeTodoMarkerCount), 0);
-  if (expectedFailureCount === 0) return [];
   const resultsText = existsSync(resultsPath) ? readFileSync(resultsPath, "utf8").trim() : "";
-  if (resultsText === "") return ["node:test wrote no results — the reporter injected through NODE_OPTIONS did not run"];
+  // With no node:test marker counted, the validation commands may not run node:test at all (a
+  // mixed-framework target); results that did arrive are still judged.
+  if (resultsText === "") return expectedFailureCount === 0 ? [] : ["node:test wrote no results — the reporter injected through NODE_OPTIONS did not run"];
   const results: NodeTestResultLine[] = [];
   for (const [lineIndex, resultLine] of resultsText.split("\n").entries()) {
     try {
