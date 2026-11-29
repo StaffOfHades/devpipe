@@ -445,7 +445,7 @@ function reporterEnvironment(testFrameworks: TestFramework[], resultsDirectory: 
     extraEnvironment.SPEC_OPTS = [
       process.env.SPEC_OPTS ?? "",
       "--format progress --format json --out",
-      join(resultsDirectory, "rspec-results.json"),
+      shellQuoted(join(resultsDirectory, "rspec-results.json")),
     ].join(" ").trim();
   }
   return extraEnvironment;
