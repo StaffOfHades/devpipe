@@ -118,6 +118,9 @@ export async function runInteractiveStage(
 
   installSdkTeardownNoiseFilter();
   const readlineInterface = createInterface({ input: process.stdin, output: process.stdout });
+  // In a TTY readline takes Ctrl+C itself (raw mode); re-raised on the process, it reaches the
+  // run's interrupt listener, which logs the run and exits.
+  readlineInterface.on("SIGINT", () => process.kill(process.pid, "SIGINT"));
   let sessionApproved = false;
   const usageLimitWatcher = new UsageLimitWatcher();
   // The agent's replies print in full for the human to read, so the progress view only

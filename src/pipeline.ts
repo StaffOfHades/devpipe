@@ -1600,12 +1600,14 @@ async function runManualStageSequence(
   stageResults: StageRunResult[],
   persistentResumeFlags: string,
   publishArchivePath: string | undefined,
+  runStepTracker: RunStepTracker,
 ): Promise<string> {
   const requestedStageNames = pipelineStages
     .map((stageDefinition) => stageDefinition.stageName)
     .filter((stageName) => onlyStages.includes(stageName));
   for (const stageDefinition of pipelineStages) {
     if (!onlyStages.includes(stageDefinition.stageName)) continue;
+    runStepTracker.currentStep = stageDefinition.stageName;
     if (stageSkippedAtTier(stageDefinition.stageName, complexityTier)) {
       announceTrivialTierSkip(stageDefinition.stageName, specDirectory);
       continue;
@@ -1655,6 +1657,7 @@ async function runManualStageSequence(
         "NEEDS-WEB:",
       );
       if (needsWebQuestions.length > 0) {
+        runStepTracker.currentStep = "web-research";
         const webResearchOutputHalt =
           (await runAgentNode(
             "web-research",
@@ -1704,6 +1707,7 @@ async function runManualStageSequence(
     // A hand-picked stage list picks stages, not gates: implement is still followed by the
     // validate code gate, and a review without a verdict never reaches merge-request.
     if (stageDefinition.stageName === "implement") {
+      runStepTracker.currentStep = "validate";
       console.log(formatStageBanner("validate", "code gate", "code"));
       const validationOutcome = runValidationNode(workingDirectory, recordedBaseCommitSha(specDirectory));
       if (!validationOutcome.passed) {

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { bitbucketAuthenticationArguments, bitbucketRepositoryPath, detectForge } from "./forge.js";
 import { parseMergeRequestNumber } from "./review.js";
@@ -132,11 +132,20 @@ function commitsAheadOfOrigin(worktreePath: string, branchName: string): number 
   return Number(git(worktreePath, ["rev-list", "--count", `origin/${branchName}..HEAD`]));
 }
 
+interface RunRecordPresence {
+  specFolder: boolean;
+  archiveFolder: boolean;
+}
+
+// No spec folder and no archive: the run failed or was interrupted before its spec folder
+// existed (an interrupted cleanup also leaves no spec folder, but its archive is the record).
 function keepReason(
   workspace: RunWorkspace,
+  runRecordPresence: RunRecordPresence,
   publishRecordPath: string,
   mergeRequestStatus: MergeRequestStatus | undefined,
 ): string | undefined {
+  if (!runRecordPresence.specFolder && !runRecordPresence.archiveFolder) return "no spec folder (run never started)";
   if (!existsSync(publishRecordPath)) return "never published (no publish.md)";
   if (mergeRequestStatus === undefined) return "publish.md names no MR";
   if (mergeRequestStatus.state === "open") return `MR open: ${mergeRequestStatus.url}`;
@@ -155,6 +164,23 @@ function recordedSpecFormatVersion(specDirectory: string): string {
     ? parseSpecFormatVersion(readFileSync(baseCommitPath, "utf8"))
     : undefined;
   return recordedVersion === undefined ? "unknown" : String(recordedVersion);
+}
+
+const forcedRemovalLine = "FORCED: removed regardless of MR state and worktree status\n";
+
+// A forced removal of a run that never started still leaves an archive folder: with the
+// branch gone it is the only record that keeps the run's number from being reused.
+function speclessCleanupMarkdown(workspace: RunWorkspace, branchHead: string, archivedAt: string): string {
+  return (
+    `# Cleanup\n\n` +
+    `ARCHIVED-AT: ${archivedAt}\n` +
+    `RUN-STARTED: no\n` +
+    `BRANCH: ${workspace.branchName}\n` +
+    `BRANCH-HEAD: ${branchHead}\n` +
+    `WORKTREE: ${workspace.worktreePath}\n` +
+    forcedRemovalLine +
+    `DEVPIPE-COMMIT: ${devpipeCommit()}\n`
+  );
 }
 
 function cleanupMarkdown(
@@ -181,7 +207,7 @@ function cleanupMarkdown(
     `BRANCH: ${workspace.branchName}\n` +
     `BRANCH-HEAD: ${branchHead}\n` +
     `WORKTREE: ${workspace.worktreePath}\n` +
-    (forced ? `FORCED: removed regardless of MR state and worktree status\n` : "") +
+    (forced ? forcedRemovalLine : "") +
     `SPEC-FORMAT: ${recordedSpecFormatVersion(specDirectory)}\n` +
     `DEVPIPE-COMMIT: ${devpipeCommit()}\n` +
     (formatFindings.length === 0
@@ -203,7 +229,8 @@ function removeExcludeLine(repositoryDirectory: string, excludeLine: string): vo
 // Archive first, remove second. A live spec folder always refreshes the archive — the
 // publish-time copy is a draft, and edits made since publishing must reach the final
 // record. A spec folder already gone means an earlier cleanup was interrupted after
-// archiving; that archive is the only copy left and is kept as it is.
+// archiving; that archive is the only copy left and is kept as it is. Neither folder means
+// the run never started; only a forced removal reaches that case.
 function archiveAndRemove(
   repositoryDirectory: string,
   workspace: RunWorkspace,
@@ -222,6 +249,10 @@ function archiveAndRemove(
       "cleanup.md",
       cleanupMarkdown(workspace, specDirectory, mergeRequestStatus, branchHead, archivedAt, forced, formatFindings),
     );
+  } else if (!existsSync(archivePath)) {
+    mkdirSync(archivePath, { recursive: true });
+    const branchHead = git(workspace.worktreePath, ["rev-parse", "HEAD"]);
+    writeFileSync(join(archivePath, "cleanup.md"), speclessCleanupMarkdown(workspace, branchHead, archivedAt));
   }
   git(repositoryDirectory, ["worktree", "remove", "--force", workspace.worktreePath]);
   git(repositoryDirectory, ["branch", "-D", workspace.branchName]);
@@ -261,7 +292,8 @@ export function cleanupRuns(repositoryDirectory: string, cleanupOptions: Cleanup
       : undefined;
     const mergeRequestStatus =
       mergeRequestUrl === undefined ? undefined : mergeRequestStatusLookup(repositoryDirectory, mergeRequestUrl);
-    const reasonToKeep = force ? undefined : keepReason(workspace, publishRecordPath, mergeRequestStatus);
+    const runRecordPresence = { specFolder: existsSync(specDirectory), archiveFolder: existsSync(archivePath) };
+    const reasonToKeep = force ? undefined : keepReason(workspace, runRecordPresence, publishRecordPath, mergeRequestStatus);
     if (reasonToKeep !== undefined) {
       decisions.push({ specDirectoryName: workspace.specDirectoryName, action: "kept", reason: reasonToKeep });
       continue;
