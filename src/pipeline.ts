@@ -1008,6 +1008,7 @@ export async function runPipeline(
     (implementModelOverride ? ` --implement-model ${implementModelOverride}` : "");
   const stageResults: StageRunResult[] = [];
   const escalationEvents: string[] = [];
+  let runStart: RunStartContext | undefined;
   let complexityTier: ComplexityTier | undefined;
   let routingDecision: RoutingDecision | undefined;
   let pipelineOutcome = "error: unknown";
@@ -1016,7 +1017,49 @@ export async function runPipeline(
   let usageLimitResumeNode: PipelineNodeName = startNode ?? "plan";
   let usageLimitResumeFlags = persistentResumeFlags;
 
+  // One line per run invocation (specs/0005): the `finally` and the signal listener both
+  // end here, and whichever comes first writes it.
+  let runLogAppended = false;
+  const appendRunLogOnce = (): void => {
+    if (runLogAppended) return;
+    runLogAppended = true;
+    appendRunLogEntry(
+      runLogLineFor(
+        {
+          runStartedAt,
+          repositoryPath: workingDirectory,
+          specDirectoryName,
+          taskDescription: runStart?.taskDescription ?? requestedTaskDescription,
+          complexityTier,
+          routingDecision,
+          resumedFromNode: startNode,
+          manualStages: onlyStages,
+          escalationEvents,
+        },
+        pipelineOutcome,
+        stageResults,
+      ),
+    );
+  };
+  // On a signal the run writes its line and exits at once: no stage teardown, no waiting on
+  // the stage session; stage entries finished before the signal are kept.
+  const removeRunInterruptListeners = installRunInterruptListeners((signal) => {
+    pipelineOutcome = interruptedRunOutcome(signal, runStepTracker.currentStep);
+    appendRunLogOnce();
+    process.exit(interruptExitCode(signal));
+  });
+
   try {
+    runStart = startRun(
+      requestedTaskDescription,
+      workingDirectory,
+      specDirectoryName,
+      { worktreeEnabled, resumed: resumeSpecDirectoryName !== undefined, issueMarkdown, resumeRetryContextFileName },
+      runStepTracker,
+    );
+    const { executionDirectory, specDirectory, publishArchivePath, taskDescription } = runStart;
+
+    runStepTracker.currentStep = "route";
     routingDecision = await resolveComplexityTier(
       routerInputForRun(taskDescription, specDirectory),
       executionDirectory,
