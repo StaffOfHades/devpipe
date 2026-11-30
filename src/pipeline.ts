@@ -363,6 +363,8 @@ export function runValidationCommands(
           : paint(`· ${runLabel} pass — ${validationCommand}`, "dim"),
       );
     } catch (validationError) {
+      const interruptSignal = interruptSignalOfChildError(validationError);
+      if (interruptSignal !== undefined) throw new RunInterruptedError(interruptSignal, runLabel);
       const executionError = validationError as { stdout?: Buffer; stderr?: Buffer; code?: string };
       const combinedOutput = `${executionError.stdout ?? ""}\n${executionError.stderr ?? ""}`;
       const outputTail = combinedOutput.split("\n").slice(-50).join("\n");
