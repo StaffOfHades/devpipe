@@ -101,14 +101,15 @@ async function waitForFile(filePath, timeoutMs) {
 // Runs the built CLI in its own process group, waits for readyPath, then delivers the signal
 // to the group (a terminal Ctrl+C) or to the devpipe pid alone (`kill <pid>`).
 async function interruptDevpipe(fixture, commandArguments, { readyPath, signalName, target }) {
+  const devpipeEnvironment = {
+    ...process.env,
+    DEVPIPE_RUN_LOG: fixture.runLogPath,
+    DEVPIPE_CLAUDE_BINARY: fixture.fakeClaudePath,
+  };
+  delete devpipeEnvironment.NODE_TEST_CONTEXT;
   const devpipeProcess = spawn(process.execPath, [devpipeEntryPath, ...commandArguments], {
     cwd: fixture.checkoutDirectory,
-    env: {
-      ...process.env,
-      DEVPIPE_RUN_LOG: fixture.runLogPath,
-      DEVPIPE_CLAUDE_BINARY: fixture.fakeClaudePath,
-      NODE_TEST_CONTEXT: "",
-    },
+    env: devpipeEnvironment,
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
