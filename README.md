@@ -38,8 +38,12 @@ Two ideas drive the design:
    without deleting the local branch; then `devpipe cleanup` refreshes the
    archive from the worktree, adds `cleanup.md` (the final record) and removes
    the worktree and branch; runs with an open MR, uncommitted changes or
-   unpushed commits are kept and the reason printed, and with no run worktree
-   at all it exits 1. `--no-worktree` opts out.
+   unpushed commits are kept and the reason printed (a worktree whose run
+   failed before its spec folder existed is kept as `no spec folder (run
+   never started)`; `devpipe cleanup <NNNN-slug> --force` removes it), and
+   with no run worktree at all it exits 1. Every run that got a number logs
+   one line to `~/.devpipe/runs.jsonl`, including start-up failures and
+   Ctrl+C. `--no-worktree` opts out.
 3. **Plan** — writes `requirements.md`. Interactive in a TTY: the agent
    drafts, you adjust in conversation, type `approve` to end the stage.
    Unresolved `OPEN:` lines halt the run for you to answer in the file.
