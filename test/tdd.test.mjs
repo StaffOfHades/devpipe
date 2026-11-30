@@ -28,6 +28,7 @@ import {
   tddExitHaltDecision,
 } from "../dist/pipeline.js";
 import { pipelineStages } from "../dist/stages.js";
+import { RunInterruptedError } from "../dist/runInterruption.js";
 
 const temporaryDirectory = (prefix = "devpipe-tdd-test-") => mkdtempSync(join(tmpdir(), prefix));
 const denied = (reason) => assert.ok(reason !== undefined, "expected a denial");
