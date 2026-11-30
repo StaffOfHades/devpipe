@@ -1350,9 +1350,6 @@ export async function runPipeline(
       pipelineOutcome = interruptedRunOutcome(pipelineError.signal, runStepTracker.currentStep);
       throw pipelineError;
     }
-    // A query() child killed by the same Ctrl+C rejects before the signal listener runs;
-    // one event-loop turn lets the pending signal record the run as interrupted instead.
-    await new Promise((resolve) => setImmediate(resolve));
     const errorMessage = pipelineError instanceof Error ? pipelineError.message : String(pipelineError);
     // Start-up failures (a setup command appends its output) keep only the first line;
     // errors after start-up log their full message as before.
