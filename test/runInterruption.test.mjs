@@ -24,7 +24,7 @@ function assertInterruptedBy(signalName) {
   };
 }
 
-test("a setup command killed by a signal throws RunInterruptedError, not `worktree setup failed`", { todo: true }, async () => {
+test("a setup command killed by a signal throws RunInterruptedError, not `worktree setup failed`", async () => {
   const { runWorktreeSetupCommands } = await import(worktreeModulePath);
   const worktreeDirectory = mkdtempSync(join(tmpdir(), "devpipe-interrupted-setup-"));
   writeFileSync(join(worktreeDirectory, ".devpipe.json"), JSON.stringify({ setupCommands: ["kill -INT $$"] }));
@@ -36,7 +36,7 @@ test("a setup command killed by a signal throws RunInterruptedError, not `worktr
   });
 });
 
-test("validation and red-check commands killed by a signal throw RunInterruptedError instead of recording a result", { todo: true }, async () => {
+test("validation and red-check commands killed by a signal throw RunInterruptedError instead of recording a result", async () => {
   const { runValidationCommands } = await import(pipelineModulePath);
   const workingDirectory = mkdtempSync(join(tmpdir(), "devpipe-interrupted-validate-"));
 
@@ -156,7 +156,7 @@ function assertOneInterruptLine(fixture, interruption, expectedOutcome, expected
   assert.equal(loggedLines[0].specDirectoryName, expectedSpecDirectoryName);
 }
 
-test("Ctrl+C (SIGINT to the process group) during a setup command logs one interrupt line naming setup and exits non-zero promptly", { todo: true }, async () => {
+test("Ctrl+C (SIGINT to the process group) during a setup command logs one interrupt line naming setup and exits non-zero promptly", async () => {
   const scratchDirectory = mkdtempSync(join(tmpdir(), "devpipe-interrupt-setup-"));
   const setupStartedPath = join(scratchDirectory, "setup-started");
   const fixture = interruptibleCheckout({ setupCommand: `touch "${setupStartedPath}" && sleep 5 && false` });
@@ -171,7 +171,7 @@ test("Ctrl+C (SIGINT to the process group) during a setup command logs one inter
   assert.deepEqual(runLogLines(fixture.runLogPath)[0].stages, []);
 });
 
-test("Ctrl+C (SIGINT to the process group) during an autonomous stage logs one interrupt line naming the node, even though the stage CLI dies too", { todo: true }, async () => {
+test("Ctrl+C (SIGINT to the process group) during an autonomous stage logs one interrupt line naming the node, even though the stage CLI dies too", async () => {
   const fixture = interruptibleCheckout({ resumable: true });
 
   const interruption = await interruptDevpipe(
@@ -183,7 +183,7 @@ test("Ctrl+C (SIGINT to the process group) during an autonomous stage logs one i
   assertOneInterruptLine(fixture, interruption, "error: interrupted by SIGINT during plan", "0001-add-thing");
 });
 
-test("SIGTERM to the devpipe pid during a --stages run logs one interrupt line naming the manual stage", { todo: true }, async () => {
+test("SIGTERM to the devpipe pid during a --stages run logs one interrupt line naming the manual stage", async () => {
   const fixture = interruptibleCheckout({ resumable: true });
 
   const interruption = await interruptDevpipe(

@@ -32,7 +32,7 @@ function checkout({ setupCommands, committedSummaryName } = {}) {
   return checkoutDirectory;
 }
 
-test("spec-less worktrees: no archive is kept as `no spec folder (run never started)`, named or not; with an archive, today's reasons hold", { todo: true }, async () => {
+test("spec-less worktrees: no archive is kept as `no spec folder (run never started)`, named or not; with an archive, today's reasons hold", async () => {
   const { cleanupRuns, formatCleanupDecision } = await import(cleanupModulePath);
   const { archiveRootForRepository, ensureRunWorktree } = await import(worktreeModulePath);
   const checkoutDirectory = checkout();
@@ -67,7 +67,7 @@ test("spec-less worktrees: no archive is kept as `no spec folder (run never star
   assert.ok(!existsSync(join(archiveRoot, "0002-orphan")));
 });
 
-test("cleanup <run> --force on a spec-less run removes worktree and branch, records an archive folder, and the next run never takes its number", { todo: true }, async () => {
+test("cleanup <run> --force on a spec-less run removes worktree and branch, records an archive folder, and the next run never takes its number", async () => {
   const { cleanupRuns } = await import(cleanupModulePath);
   const { archiveRootForRepository, archivedRunNumbers, ensureRunWorktree, existingRunBranchNumbers, worktreesRootForRepository } =
     await import(worktreeModulePath);

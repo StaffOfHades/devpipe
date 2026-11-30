@@ -37,7 +37,7 @@ function runLogLines(runLogPath) {
   return readFileSync(runLogPath, "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
 }
 
-test("a failing setup command rejects with today's error and appends one run-log line: first-line outcome and the pre-stage fields", { todo: true }, async () => {
+test("a failing setup command rejects with today's error and appends one run-log line: first-line outcome and the pre-stage fields", async () => {
   const { runPipeline } = await import(pipelineModulePath);
   const { worktreesRootForRepository } = await import(worktreeModulePath);
   const checkoutDirectory = checkoutWithSetupCommands(["false"]);
@@ -68,7 +68,7 @@ test("a failing setup command rejects with today's error and appends one run-log
   assert.ok(Date.parse(runLogLine.finishedAt) >= startedAtMs);
 });
 
-test("a failure inside ensureRunWorktree (git worktree add refused) appends one line with the error's first line", { todo: true }, async () => {
+test("a failure inside ensureRunWorktree (git worktree add refused) appends one line with the error's first line", async () => {
   const { runPipeline } = await import(pipelineModulePath);
   const { worktreesRootForRepository } = await import(worktreeModulePath);
   const checkoutDirectory = checkoutWithSetupCommands(undefined);
@@ -87,7 +87,7 @@ test("a failure inside ensureRunWorktree (git worktree add refused) appends one 
   assert.deepEqual(loggedLines[0].stages, []);
 });
 
-test("a run with worktrees disabled that fails before stages (resumed spec folder missing) appends one line", { todo: true }, async () => {
+test("a run with worktrees disabled that fails before stages (resumed spec folder missing) appends one line", async () => {
   const { runPipeline } = await import(pipelineModulePath);
   const checkoutDirectory = checkoutWithSetupCommands(undefined);
   const runLogPath = freshRunLogPath();
