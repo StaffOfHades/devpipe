@@ -3,6 +3,11 @@ type: feature-summary
 title: Run-start failure logging and spec-less worktree cleanup
 description: A run that fails or is interrupted after its spec number is assigned now writes one run-log line, and cleanup names spec-less worktrees instead of calling them unpublished.
 tags: [run-log, cleanup, signals, worktree, pipeline]
+generated:
+  by: devpipe/merge-request
+  at: "2026-11-30T02:14:10.424Z"
+sources:
+  - "#50"
 ---
 
 # 0027 — Run-start failures and interrupts reach the run log
