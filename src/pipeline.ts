@@ -55,8 +55,16 @@ import {
   runLogRouting,
   runLogStageEntries,
   stageTokenUsageFromResult,
+  type RunLogEntry,
   type StageTokenUsage,
 } from "./runLog.js";
+import {
+  installRunInterruptListeners,
+  interruptedRunOutcome,
+  interruptExitCode,
+  interruptSignalOfChildError,
+  RunInterruptedError,
+} from "./runInterruption.js";
 import { complexityRecordText, routerInputForRun, type RouterInput, type RoutingDecision } from "./routerInput.js";
 import {
   changedSpecDocuments,
