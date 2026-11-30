@@ -1532,6 +1532,7 @@ export function publishOrDeferTicketNote(
       runBranchName(specDirectoryName),
     );
   } catch (ticketError) {
+    rethrowRunInterruption(ticketError, "ticket note");
     const failureMessage = ticketError instanceof Error ? ticketError.message : String(ticketError);
     console.log(`ticket: publish failed — ${failureMessage}\nPublish manually with:\n  ${manualPublishCommand}`);
   }
