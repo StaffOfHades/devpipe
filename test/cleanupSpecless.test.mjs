@@ -73,7 +73,9 @@ test("cleanup <run> --force on a spec-less run removes worktree and branch, reco
     await import(worktreeModulePath);
   const { runPipeline } = await import(pipelineModulePath);
   process.env.DEVPIPE_RUN_LOG = join(mkdtempSync(join(tmpdir(), "devpipe-run-log-")), "runs.jsonl");
-  const checkoutDirectory = checkout({ setupCommands: ["false"] });
+  // With 0002 committed, 0003 is the highest number only while its branch or archive exists:
+  // a removal that leaves neither hands 0003 to the next run.
+  const checkoutDirectory = checkout({ setupCommands: ["false"], committedSummaryName: "0002-earlier.md" });
   const { worktreePath } = ensureRunWorktree(checkoutDirectory, "0003-orphan");
 
   const decisions = cleanupRuns(checkoutDirectory, { runNames: ["0003-orphan"], force: true });
