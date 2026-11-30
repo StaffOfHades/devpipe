@@ -1,3 +1,5 @@
+import { setImmediate as nextImmediate } from "node:timers/promises";
+
 export type RunInterruptSignal = "SIGINT" | "SIGTERM";
 
 const runInterruptSignalNumbers: Record<RunInterruptSignal, number> = { SIGINT: 2, SIGTERM: 15 };
