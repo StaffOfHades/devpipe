@@ -1134,6 +1134,7 @@ export async function runPipeline(
     };
 
     while (true) {
+    runStepTracker.currentStep = currentNode;
     if (stageSkippedAtTier(currentNode, complexityTier)) {
       announceTrivialTierSkip(currentNode, specDirectory);
       currentNode = currentNode === "solution" ? "tdd" : "implement";
