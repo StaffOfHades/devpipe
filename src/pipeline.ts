@@ -1382,7 +1382,7 @@ export async function runPipeline(
           );
       return stageResults;
     }
-    pipelineOutcome = `error: ${pipelineError instanceof Error ? pipelineError.message : String(pipelineError)}`;
+    pipelineOutcome = `error: ${errorMessage}`;
     throw pipelineError;
   } finally {
     if (complexityTier !== undefined) {
@@ -1391,24 +1391,116 @@ export async function runPipeline(
           `${escalationEvents.length > 0 ? escalationEvents.join(", ") : "none"}`,
       );
     }
-    appendRunLogEntry({
-      schemaVersion: 1,
-      runId: randomUUID(),
-      startedAt: runStartedAt.toISOString(),
-      finishedAt: new Date().toISOString(),
-      repositoryPath: workingDirectory,
-      specDirectoryName: basename(specDirectory),
-      taskDescription,
-      complexityTier: complexityTier ?? null,
-      routing: runLogRouting(routingDecision),
-      resumedFromNode: startNode ?? null,
-      manualStages: onlyStages ?? null,
-      outcome: pipelineOutcome,
-      escalations: escalationEvents,
-      totalCostUsd: stageResults.reduce((runningTotal, stageResult) => runningTotal + stageResult.costUsd, 0),
-      stages: runLogStageEntries(stageResults),
-    });
+    // Written before the listeners go: with none left, a signal takes Node's default exit.
+    appendRunLogOnce();
+    removeRunInterruptListeners();
   }
+}
+
+interface RunStepTracker {
+  currentStep: string;
+}
+
+interface RunStartContext {
+  executionDirectory: string;
+  specDirectory: string;
+  publishArchivePath: string | undefined;
+  taskDescription: string;
+}
+
+interface RunStartOptions {
+  worktreeEnabled: boolean;
+  resumed: boolean;
+  issueMarkdown?: string;
+  resumeRetryContextFileName?: string;
+}
+
+// Everything between spec-number assignment and the first stage. Each step names itself in
+// the tracker before it runs, so a failure or a signal is recorded against the step it hit.
+function startRun(
+  requestedTaskDescription: string,
+  workingDirectory: string,
+  specDirectoryName: string,
+  runStartOptions: RunStartOptions,
+  runStepTracker: RunStepTracker,
+): RunStartContext {
+  const { worktreeEnabled, resumed, issueMarkdown, resumeRetryContextFileName } = runStartOptions;
+  let executionDirectory = workingDirectory;
+  if (worktreeEnabled) {
+    runStepTracker.currentStep = "worktree";
+    const runWorktree = ensureRunWorktree(workingDirectory, specDirectoryName);
+    executionDirectory = runWorktree.worktreePath;
+    console.log(
+      `worktree: ${runWorktree.worktreePath} (branch ${runBranchName(specDirectoryName)}` +
+        `${runWorktree.worktreeAdded ? "" : ", reused"})`,
+    );
+    if (runWorktree.worktreeAdded) {
+      runStepTracker.currentStep = "setup";
+      runWorktreeSetupCommands(runWorktree.worktreePath);
+    }
+  }
+  runStepTracker.currentStep = "skills";
+  installStageSkillsAnnounced(executionDirectory);
+  const publishArchivePath = worktreeEnabled
+    ? join(archiveRootForRepository(workingDirectory), specDirectoryName)
+    : undefined;
+
+  // Working specs live next to the change they describe, in the run worktree, excluded
+  // from the project and versioned in their own repository: they never reach the branch
+  // (specs/0017). Removing the worktree removes them; only the summary outlives it.
+  runStepTracker.currentStep = "spec folder";
+  const specDirectory = specDirectoryPath(executionDirectory, specDirectoryName);
+  if (resumed && executionDirectory !== workingDirectory) {
+    const legacySpecMigration = migrateLegacySpecLayout(workingDirectory, executionDirectory, specDirectoryName);
+    if (legacySpecMigration) console.log(`specs: ${legacySpecMigration} — now at ${specDirectory}`);
+  }
+  if (resumed) {
+    if (!existsSync(specDirectory)) throw new Error(`spec directory not found: ${specDirectory}`);
+    if (resumeRetryContextFileName && !existsSync(join(specDirectory, resumeRetryContextFileName))) {
+      throw new Error(`--retry-context file not found in the spec directory: ${resumeRetryContextFileName}`);
+    }
+  }
+  ensureSpecRepository(executionDirectory, specDirectory);
+  runStepTracker.currentStep = "task";
+  const taskDescription = resolveTaskDescription(requestedTaskDescription, specDirectory);
+  if (!resumed) {
+    runStepTracker.currentStep = "base commit";
+    if (issueMarkdown) writeSpecFile(specDirectory, "issue.md", issueMarkdown);
+    recordBaseCommit(specDirectory, executionDirectory);
+  }
+  return { executionDirectory, specDirectory, publishArchivePath, taskDescription };
+}
+
+interface RunLogContext {
+  runStartedAt: Date;
+  repositoryPath: string;
+  specDirectoryName: string;
+  taskDescription: string;
+  complexityTier: ComplexityTier | undefined;
+  routingDecision: RoutingDecision | undefined;
+  resumedFromNode: PipelineNodeName | undefined;
+  manualStages: string[] | undefined;
+  escalationEvents: string[];
+}
+
+function runLogLineFor(runLogContext: RunLogContext, outcome: string, stageResults: StageRunResult[]): RunLogEntry {
+  return {
+    schemaVersion: 1,
+    runId: randomUUID(),
+    startedAt: runLogContext.runStartedAt.toISOString(),
+    finishedAt: new Date().toISOString(),
+    repositoryPath: runLogContext.repositoryPath,
+    specDirectoryName: runLogContext.specDirectoryName,
+    taskDescription: runLogContext.taskDescription,
+    complexityTier: runLogContext.complexityTier ?? null,
+    routing: runLogRouting(runLogContext.routingDecision),
+    resumedFromNode: runLogContext.resumedFromNode ?? null,
+    manualStages: runLogContext.manualStages ?? null,
+    outcome,
+    escalations: runLogContext.escalationEvents,
+    totalCostUsd: stageResults.reduce((runningTotal, stageResult) => runningTotal + stageResult.costUsd, 0),
+    stages: runLogStageEntries(stageResults),
+  };
 }
 
 export function publishOrDeferTicketNote(
