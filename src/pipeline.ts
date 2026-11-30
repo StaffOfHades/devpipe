@@ -995,45 +995,9 @@ export async function runPipeline(
     retryContextFileName: resumeRetryContextFileName,
     pinnedComplexityTier,
   } = runOptions;
-  const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, requestedTaskDescription);
-
-  let executionDirectory = workingDirectory;
-  if (worktreeEnabled) {
-    const runWorktree = ensureRunWorktree(workingDirectory, specDirectoryName);
-    executionDirectory = runWorktree.worktreePath;
-    console.log(
-      `worktree: ${runWorktree.worktreePath} (branch ${runBranchName(specDirectoryName)}` +
-        `${runWorktree.worktreeAdded ? "" : ", reused"})`,
-    );
-    if (runWorktree.worktreeAdded) runWorktreeSetupCommands(runWorktree.worktreePath);
-  }
-  installStageSkillsAnnounced(executionDirectory);
-  const publishArchivePath = worktreeEnabled
-    ? join(archiveRootForRepository(workingDirectory), specDirectoryName)
-    : undefined;
-
-  // Working specs live next to the change they describe, in the run worktree, excluded
-  // from the project and versioned in their own repository: they never reach the branch
-  // (specs/0017). Removing the worktree removes them; only the summary outlives it.
-  const specDirectory = specDirectoryPath(executionDirectory, specDirectoryName);
-  if (resumeSpecDirectoryName && executionDirectory !== workingDirectory) {
-    const legacySpecMigration = migrateLegacySpecLayout(workingDirectory, executionDirectory, specDirectoryName);
-    if (legacySpecMigration) console.log(`specs: ${legacySpecMigration} — now at ${specDirectory}`);
-  }
-  if (resumeSpecDirectoryName) {
-    if (!existsSync(specDirectory)) throw new Error(`spec directory not found: ${specDirectory}`);
-    if (resumeRetryContextFileName && !existsSync(join(specDirectory, resumeRetryContextFileName))) {
-      throw new Error(`--retry-context file not found in the spec directory: ${resumeRetryContextFileName}`);
-    }
-  }
-  ensureSpecRepository(executionDirectory, specDirectory);
-  const taskDescription = resolveTaskDescription(requestedTaskDescription, specDirectory);
-  if (!resumeSpecDirectoryName) {
-    if (issueMarkdown) writeSpecFile(specDirectory, "issue.md", issueMarkdown);
-    recordBaseCommit(specDirectory, executionDirectory);
-  }
-
   const runStartedAt = new Date();
+  const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, requestedTaskDescription);
+  const runStepTracker: RunStepTracker = { currentStep: "worktree" };
   // Threaded into every halt's printed resume command: flags that must survive
   // a halt/resume cycle or the resumed run silently loses the issue link or
   // reverts implement to the routed model. The escalation-approval halt uses
