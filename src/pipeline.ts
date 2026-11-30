@@ -63,6 +63,8 @@ import {
   interruptedRunOutcome,
   interruptExitCode,
   interruptSignalOfChildError,
+  letPendingSignalArrive,
+  rethrowRunInterruption,
   RunInterruptedError,
 } from "./runInterruption.js";
 import { complexityRecordText, routerInputForRun, type RouterInput, type RoutingDecision } from "./routerInput.js";
