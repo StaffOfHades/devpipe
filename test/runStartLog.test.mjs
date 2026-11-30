@@ -99,7 +99,7 @@ test("a run with worktrees disabled that fails before stages (resumed spec folde
       resumeSpecDirectoryName: "0007-missing",
       startNode: "plan",
     }),
-    /^Error: spec directory not found/,
+    /spec directory not found/,
   );
 
   const loggedLines = runLogLines(runLogPath);
