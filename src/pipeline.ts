@@ -1080,6 +1080,7 @@ export async function runPipeline(
         stageResults,
         persistentResumeFlags,
         publishArchivePath,
+        runStepTracker,
       );
       return stageResults;
     }
