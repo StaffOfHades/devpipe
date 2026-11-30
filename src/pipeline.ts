@@ -1243,6 +1243,7 @@ export async function runPipeline(
           );
         } else {
           webResearchCompletedStages.add(currentNode);
+          runStepTracker.currentStep = "web-research";
           const webResearchStage = stageDefinitionByName("web-research");
           const webResearchOutputHalt = await runAgentNode(
             "web-research",
