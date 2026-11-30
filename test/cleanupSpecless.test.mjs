@@ -16,12 +16,16 @@ function git(directory, ...gitArguments) {
   return execFileSync("git", gitArguments, { cwd: directory, stdio: "pipe" }).toString().trim();
 }
 
-function checkout({ setupCommands } = {}) {
+function checkout({ setupCommands, committedSummaryName } = {}) {
   const checkoutDirectory = mkdtempSync(join(tmpdir(), "devpipe-specless-test-"));
   git(checkoutDirectory, "init", "-q", "-b", "main");
   git(checkoutDirectory, "config", "user.name", "devpipe-test");
   git(checkoutDirectory, "config", "user.email", "devpipe-test@example.com");
   writeFileSync(join(checkoutDirectory, "app.js"), "code\n");
+  if (committedSummaryName) {
+    mkdirSync(join(checkoutDirectory, "specs"));
+    writeFileSync(join(checkoutDirectory, "specs", committedSummaryName), "# Earlier\n");
+  }
   if (setupCommands) writeFileSync(join(checkoutDirectory, ".devpipe.json"), JSON.stringify({ setupCommands }));
   git(checkoutDirectory, "add", "-A");
   git(checkoutDirectory, "commit", "-q", "-m", "base");
