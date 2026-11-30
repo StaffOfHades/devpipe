@@ -29,6 +29,23 @@ export function interruptSignalOfChildError(childError: unknown): RunInterruptSi
   return signal === "SIGINT" || signal === "SIGTERM" ? signal : undefined;
 }
 
+// A catch that turns a command failure into a fallback (PUSH-SKIPPED, `gh pr view` failing
+// into `gh pr create`) must not run the next outward write after Ctrl+C killed the command.
+export function rethrowRunInterruption(commandError: unknown, step: string): void {
+  if (commandError instanceof RunInterruptedError) throw commandError;
+  const interruptSignal = interruptSignalOfChildError(commandError);
+  if (interruptSignal !== undefined) throw new RunInterruptedError(interruptSignal, step);
+}
+
+// A signal that arrives during synchronous work is read from libuv's signal pipe only in a
+// poll phase. An immediate scheduled from an I/O callback runs in the same loop iteration's
+// check phase, before any further poll; one scheduled from inside a check-phase callback runs
+// only after the next poll. Two turns therefore always deliver a pending signal's listener.
+export async function letPendingSignalArrive(): Promise<void> {
+  await nextImmediate();
+  await nextImmediate();
+}
+
 // A listener replaces Node's default exit-on-signal, which skips every `finally`: the
 // caller writes its record and exits itself. The returned remover matters when one process
 // runs many pipelines (the eval harness).
