@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { bitbucketAuthenticationArguments, bitbucketRepositoryPath, detectForge } from "./forge.js";
+import { rethrowRunInterruption } from "./runInterruption.js";
 
 export type PublishOutcome =
   | { published: true; branchName: string; mergeRequestUrl?: string; mergeRequestSkipReason?: string }
@@ -47,13 +48,15 @@ export function pushRunBranch(
 ): { pushed: true } | { pushed: false; skipReason: string } {
   try {
     run("git", ["remote", "get-url", "origin"], repositoryDirectory);
-  } catch {
+  } catch (remoteError) {
+    rethrowRunInterruption(remoteError, "push");
     return { pushed: false, skipReason: "no origin remote" };
   }
   try {
     run("git", ["push", "origin", `HEAD:refs/heads/${branchName}`], repositoryDirectory);
     return { pushed: true };
   } catch (pushError) {
+    rethrowRunInterruption(pushError, "push");
     const pushFailure = failureText(pushError);
     const remoteIsAhead = /non-fast-forward|fetch first|rejected/.test(pushFailure);
     return {
@@ -70,7 +73,9 @@ function openGithubMergeRequest(repositoryDirectory: string, branchName: string,
   let existingUrl: string | undefined;
   try {
     existingUrl = JSON.parse(run("gh", ["pr", "view", branchName, "--json", "url"], repositoryDirectory)).url;
-  } catch {}
+  } catch (lookupError) {
+    rethrowRunInterruption(lookupError, "merge request lookup");
+  }
   if (existingUrl) {
     run("gh", ["pr", "edit", branchName, "--title", document.title, "--body-file", "-"], repositoryDirectory, document.body);
     return existingUrl;
@@ -87,7 +92,9 @@ function openGitlabMergeRequest(repositoryDirectory: string, branchName: string,
   let existingUrl: string | undefined;
   try {
     existingUrl = JSON.parse(run("glab", ["mr", "view", branchName, "--output", "json"], repositoryDirectory)).web_url;
-  } catch {}
+  } catch (lookupError) {
+    rethrowRunInterruption(lookupError, "merge request lookup");
+  }
   if (existingUrl) {
     run("glab", ["mr", "update", branchName, "--title", document.title, "--description", document.body], repositoryDirectory);
     return existingUrl;
@@ -151,6 +158,7 @@ export function publishMergeRequest(
     const mergeRequestUrl = openOrUpdateMergeRequest(repositoryDirectory, branchName, mergeRequestDocument);
     return { published: true, branchName, mergeRequestUrl };
   } catch (mergeRequestError) {
+    rethrowRunInterruption(mergeRequestError, "merge request");
     return { published: true, branchName, mergeRequestSkipReason: failureText(mergeRequestError) };
   }
 }
