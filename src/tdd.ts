@@ -652,7 +652,13 @@ export function confirmTddTestsRed(
     restoreMarkedFiles();
     return haltOutcome("tdd markers could not be removed — write them in the canonical form prompts/tdd.md gives", markersLeft);
   }
-  const unmarkedRun = runSuite({}, "tdd red check (unmarked)", "fail");
+  let unmarkedRun: ReturnType<TddSuiteRunner>;
+  try {
+    unmarkedRun = runSuite({}, "tdd red check (unmarked)", "fail");
+  } catch (suiteError) {
+    restoreMarkedFiles();
+    throw suiteError;
+  }
   if (unmarkedRun.passed) {
     restoreMarkedFiles();
     return haltOutcome("the tdd tests pass with their markers removed — they do not test the missing behavior", [
