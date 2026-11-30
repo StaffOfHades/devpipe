@@ -1382,6 +1382,11 @@ export async function runPipeline(
     pipelineOutcome = `error: ${errorMessage}`;
     throw pipelineError;
   } finally {
+    // A signal that landed during synchronous work (a sync child, a query() child killed by
+    // the same Ctrl+C) is still pending here; with the listeners removed below it would be
+    // lost and the run would log `completed` or a halt. Letting it arrive first records the
+    // run as interrupted on every path, returns included.
+    await letPendingSignalArrive();
     if (complexityTier !== undefined) {
       console.log(
         `\nroute: tier ${complexityTier}; escalations: ` +
