@@ -55,8 +55,18 @@ import {
   runLogRouting,
   runLogStageEntries,
   stageTokenUsageFromResult,
+  type RunLogEntry,
   type StageTokenUsage,
 } from "./runLog.js";
+import {
+  installRunInterruptListeners,
+  interruptedRunOutcome,
+  interruptExitCode,
+  interruptSignalOfChildError,
+  letPendingSignalArrive,
+  rethrowRunInterruption,
+  RunInterruptedError,
+} from "./runInterruption.js";
 import { complexityRecordText, routerInputForRun, type RouterInput, type RoutingDecision } from "./routerInput.js";
 import {
   changedSpecDocuments,
@@ -363,6 +373,8 @@ export function runValidationCommands(
           : paint(`· ${runLabel} pass — ${validationCommand}`, "dim"),
       );
     } catch (validationError) {
+      const interruptSignal = interruptSignalOfChildError(validationError);
+      if (interruptSignal !== undefined) throw new RunInterruptedError(interruptSignal, runLabel);
       const executionError = validationError as { stdout?: Buffer; stderr?: Buffer; code?: string };
       const combinedOutput = `${executionError.stdout ?? ""}\n${executionError.stderr ?? ""}`;
       const outputTail = combinedOutput.split("\n").slice(-50).join("\n");
@@ -985,45 +997,9 @@ export async function runPipeline(
     retryContextFileName: resumeRetryContextFileName,
     pinnedComplexityTier,
   } = runOptions;
-  const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, requestedTaskDescription);
-
-  let executionDirectory = workingDirectory;
-  if (worktreeEnabled) {
-    const runWorktree = ensureRunWorktree(workingDirectory, specDirectoryName);
-    executionDirectory = runWorktree.worktreePath;
-    console.log(
-      `worktree: ${runWorktree.worktreePath} (branch ${runBranchName(specDirectoryName)}` +
-        `${runWorktree.worktreeAdded ? "" : ", reused"})`,
-    );
-    if (runWorktree.worktreeAdded) runWorktreeSetupCommands(runWorktree.worktreePath);
-  }
-  installStageSkillsAnnounced(executionDirectory);
-  const publishArchivePath = worktreeEnabled
-    ? join(archiveRootForRepository(workingDirectory), specDirectoryName)
-    : undefined;
-
-  // Working specs live next to the change they describe, in the run worktree, excluded
-  // from the project and versioned in their own repository: they never reach the branch
-  // (specs/0017). Removing the worktree removes them; only the summary outlives it.
-  const specDirectory = specDirectoryPath(executionDirectory, specDirectoryName);
-  if (resumeSpecDirectoryName && executionDirectory !== workingDirectory) {
-    const legacySpecMigration = migrateLegacySpecLayout(workingDirectory, executionDirectory, specDirectoryName);
-    if (legacySpecMigration) console.log(`specs: ${legacySpecMigration} — now at ${specDirectory}`);
-  }
-  if (resumeSpecDirectoryName) {
-    if (!existsSync(specDirectory)) throw new Error(`spec directory not found: ${specDirectory}`);
-    if (resumeRetryContextFileName && !existsSync(join(specDirectory, resumeRetryContextFileName))) {
-      throw new Error(`--retry-context file not found in the spec directory: ${resumeRetryContextFileName}`);
-    }
-  }
-  ensureSpecRepository(executionDirectory, specDirectory);
-  const taskDescription = resolveTaskDescription(requestedTaskDescription, specDirectory);
-  if (!resumeSpecDirectoryName) {
-    if (issueMarkdown) writeSpecFile(specDirectory, "issue.md", issueMarkdown);
-    recordBaseCommit(specDirectory, executionDirectory);
-  }
-
   const runStartedAt = new Date();
+  const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, requestedTaskDescription);
+  const runStepTracker: RunStepTracker = { currentStep: "worktree" };
   // Threaded into every halt's printed resume command: flags that must survive
   // a halt/resume cycle or the resumed run silently loses the issue link or
   // reverts implement to the routed model. The escalation-approval halt uses
@@ -1034,6 +1010,7 @@ export async function runPipeline(
     (implementModelOverride ? ` --implement-model ${implementModelOverride}` : "");
   const stageResults: StageRunResult[] = [];
   const escalationEvents: string[] = [];
+  let runStart: RunStartContext | undefined;
   let complexityTier: ComplexityTier | undefined;
   let routingDecision: RoutingDecision | undefined;
   let pipelineOutcome = "error: unknown";
@@ -1042,7 +1019,49 @@ export async function runPipeline(
   let usageLimitResumeNode: PipelineNodeName = startNode ?? "plan";
   let usageLimitResumeFlags = persistentResumeFlags;
 
+  // One line per run invocation (specs/0005): the `finally` and the signal listener both
+  // end here, and whichever comes first writes it.
+  let runLogAppended = false;
+  const appendRunLogOnce = (): void => {
+    if (runLogAppended) return;
+    runLogAppended = true;
+    appendRunLogEntry(
+      runLogLineFor(
+        {
+          runStartedAt,
+          repositoryPath: workingDirectory,
+          specDirectoryName,
+          taskDescription: runStart?.taskDescription ?? requestedTaskDescription,
+          complexityTier,
+          routingDecision,
+          resumedFromNode: startNode,
+          manualStages: onlyStages,
+          escalationEvents,
+        },
+        pipelineOutcome,
+        stageResults,
+      ),
+    );
+  };
+  // On a signal the run writes its line and exits at once: no stage teardown, no waiting on
+  // the stage session; stage entries finished before the signal are kept.
+  const removeRunInterruptListeners = installRunInterruptListeners((signal) => {
+    pipelineOutcome = interruptedRunOutcome(signal, runStepTracker.currentStep);
+    appendRunLogOnce();
+    process.exit(interruptExitCode(signal));
+  });
+
   try {
+    runStart = startRun(
+      requestedTaskDescription,
+      workingDirectory,
+      specDirectoryName,
+      { worktreeEnabled, resumed: resumeSpecDirectoryName !== undefined, issueMarkdown, resumeRetryContextFileName },
+      runStepTracker,
+    );
+    const { executionDirectory, specDirectory, publishArchivePath, taskDescription } = runStart;
+
+    runStepTracker.currentStep = "route";
     routingDecision = await resolveComplexityTier(
       routerInputForRun(taskDescription, specDirectory),
       executionDirectory,
@@ -1063,6 +1082,7 @@ export async function runPipeline(
         stageResults,
         persistentResumeFlags,
         publishArchivePath,
+        runStepTracker,
       );
       return stageResults;
     }
@@ -1116,6 +1136,7 @@ export async function runPipeline(
     };
 
     while (true) {
+    runStepTracker.currentStep = currentNode;
     if (stageSkippedAtTier(currentNode, complexityTier)) {
       announceTrivialTierSkip(currentNode, specDirectory);
       currentNode = currentNode === "solution" ? "tdd" : "implement";
@@ -1224,6 +1245,7 @@ export async function runPipeline(
           );
         } else {
           webResearchCompletedStages.add(currentNode);
+          runStepTracker.currentStep = "web-research";
           const webResearchStage = stageDefinitionByName("web-research");
           const webResearchOutputHalt = await runAgentNode(
             "web-research",
@@ -1326,6 +1348,18 @@ export async function runPipeline(
     }
     }
   } catch (pipelineError) {
+    if (pipelineError instanceof RunInterruptedError) {
+      pipelineOutcome = interruptedRunOutcome(pipelineError.signal, runStepTracker.currentStep);
+      throw pipelineError;
+    }
+    const errorMessage = pipelineError instanceof Error ? pipelineError.message : String(pipelineError);
+    // Start-up failures (a setup command appends its output) keep only the first line;
+    // errors after start-up log their full message as before.
+    if (runStart === undefined) {
+      pipelineOutcome = `error: ${errorMessage.split("\n")[0]}`;
+      throw pipelineError;
+    }
+    const { specDirectory } = runStart;
     if (pipelineError instanceof UsageLimitReachedError) {
       stageResults.push({
         stageName: pipelineError.stageName,
@@ -1347,33 +1381,130 @@ export async function runPipeline(
           );
       return stageResults;
     }
-    pipelineOutcome = `error: ${pipelineError instanceof Error ? pipelineError.message : String(pipelineError)}`;
+    pipelineOutcome = `error: ${errorMessage}`;
     throw pipelineError;
   } finally {
+    // A signal that landed during synchronous work (a sync child, a query() child killed by
+    // the same Ctrl+C) is still pending here; with the listeners removed below it would be
+    // lost and the run would log `completed` or a halt. Letting it arrive first records the
+    // run as interrupted on every path, returns included.
+    await letPendingSignalArrive();
     if (complexityTier !== undefined) {
       console.log(
         `\nroute: tier ${complexityTier}; escalations: ` +
           `${escalationEvents.length > 0 ? escalationEvents.join(", ") : "none"}`,
       );
     }
-    appendRunLogEntry({
-      schemaVersion: 1,
-      runId: randomUUID(),
-      startedAt: runStartedAt.toISOString(),
-      finishedAt: new Date().toISOString(),
-      repositoryPath: workingDirectory,
-      specDirectoryName: basename(specDirectory),
-      taskDescription,
-      complexityTier: complexityTier ?? null,
-      routing: runLogRouting(routingDecision),
-      resumedFromNode: startNode ?? null,
-      manualStages: onlyStages ?? null,
-      outcome: pipelineOutcome,
-      escalations: escalationEvents,
-      totalCostUsd: stageResults.reduce((runningTotal, stageResult) => runningTotal + stageResult.costUsd, 0),
-      stages: runLogStageEntries(stageResults),
-    });
+    // Written before the listeners go: with none left, a signal takes Node's default exit.
+    appendRunLogOnce();
+    removeRunInterruptListeners();
   }
+}
+
+interface RunStepTracker {
+  currentStep: string;
+}
+
+interface RunStartContext {
+  executionDirectory: string;
+  specDirectory: string;
+  publishArchivePath: string | undefined;
+  taskDescription: string;
+}
+
+interface RunStartOptions {
+  worktreeEnabled: boolean;
+  resumed: boolean;
+  issueMarkdown?: string;
+  resumeRetryContextFileName?: string;
+}
+
+// Everything between spec-number assignment and the first stage. Each step names itself in
+// the tracker before it runs, so a failure or a signal is recorded against the step it hit.
+function startRun(
+  requestedTaskDescription: string,
+  workingDirectory: string,
+  specDirectoryName: string,
+  runStartOptions: RunStartOptions,
+  runStepTracker: RunStepTracker,
+): RunStartContext {
+  const { worktreeEnabled, resumed, issueMarkdown, resumeRetryContextFileName } = runStartOptions;
+  let executionDirectory = workingDirectory;
+  if (worktreeEnabled) {
+    runStepTracker.currentStep = "worktree";
+    const runWorktree = ensureRunWorktree(workingDirectory, specDirectoryName);
+    executionDirectory = runWorktree.worktreePath;
+    console.log(
+      `worktree: ${runWorktree.worktreePath} (branch ${runBranchName(specDirectoryName)}` +
+        `${runWorktree.worktreeAdded ? "" : ", reused"})`,
+    );
+    if (runWorktree.worktreeAdded) {
+      runStepTracker.currentStep = "setup";
+      runWorktreeSetupCommands(runWorktree.worktreePath);
+    }
+  }
+  runStepTracker.currentStep = "skills";
+  installStageSkillsAnnounced(executionDirectory);
+  const publishArchivePath = worktreeEnabled
+    ? join(archiveRootForRepository(workingDirectory), specDirectoryName)
+    : undefined;
+
+  // Working specs live next to the change they describe, in the run worktree, excluded
+  // from the project and versioned in their own repository: they never reach the branch
+  // (specs/0017). Removing the worktree removes them; only the summary outlives it.
+  runStepTracker.currentStep = "spec folder";
+  const specDirectory = specDirectoryPath(executionDirectory, specDirectoryName);
+  if (resumed && executionDirectory !== workingDirectory) {
+    const legacySpecMigration = migrateLegacySpecLayout(workingDirectory, executionDirectory, specDirectoryName);
+    if (legacySpecMigration) console.log(`specs: ${legacySpecMigration} — now at ${specDirectory}`);
+  }
+  if (resumed) {
+    if (!existsSync(specDirectory)) throw new Error(`spec directory not found: ${specDirectory}`);
+    if (resumeRetryContextFileName && !existsSync(join(specDirectory, resumeRetryContextFileName))) {
+      throw new Error(`--retry-context file not found in the spec directory: ${resumeRetryContextFileName}`);
+    }
+  }
+  ensureSpecRepository(executionDirectory, specDirectory);
+  runStepTracker.currentStep = "task";
+  const taskDescription = resolveTaskDescription(requestedTaskDescription, specDirectory);
+  if (!resumed) {
+    runStepTracker.currentStep = "base commit";
+    if (issueMarkdown) writeSpecFile(specDirectory, "issue.md", issueMarkdown);
+    recordBaseCommit(specDirectory, executionDirectory);
+  }
+  return { executionDirectory, specDirectory, publishArchivePath, taskDescription };
+}
+
+interface RunLogContext {
+  runStartedAt: Date;
+  repositoryPath: string;
+  specDirectoryName: string;
+  taskDescription: string;
+  complexityTier: ComplexityTier | undefined;
+  routingDecision: RoutingDecision | undefined;
+  resumedFromNode: PipelineNodeName | undefined;
+  manualStages: string[] | undefined;
+  escalationEvents: string[];
+}
+
+function runLogLineFor(runLogContext: RunLogContext, outcome: string, stageResults: StageRunResult[]): RunLogEntry {
+  return {
+    schemaVersion: 1,
+    runId: randomUUID(),
+    startedAt: runLogContext.runStartedAt.toISOString(),
+    finishedAt: new Date().toISOString(),
+    repositoryPath: runLogContext.repositoryPath,
+    specDirectoryName: runLogContext.specDirectoryName,
+    taskDescription: runLogContext.taskDescription,
+    complexityTier: runLogContext.complexityTier ?? null,
+    routing: runLogRouting(runLogContext.routingDecision),
+    resumedFromNode: runLogContext.resumedFromNode ?? null,
+    manualStages: runLogContext.manualStages ?? null,
+    outcome,
+    escalations: runLogContext.escalationEvents,
+    totalCostUsd: stageResults.reduce((runningTotal, stageResult) => runningTotal + stageResult.costUsd, 0),
+    stages: runLogStageEntries(stageResults),
+  };
 }
 
 export function publishOrDeferTicketNote(
@@ -1401,6 +1532,7 @@ export function publishOrDeferTicketNote(
       runBranchName(specDirectoryName),
     );
   } catch (ticketError) {
+    rethrowRunInterruption(ticketError, "ticket note");
     const failureMessage = ticketError instanceof Error ? ticketError.message : String(ticketError);
     console.log(`ticket: publish failed — ${failureMessage}\nPublish manually with:\n  ${manualPublishCommand}`);
   }
@@ -1473,12 +1605,14 @@ async function runManualStageSequence(
   stageResults: StageRunResult[],
   persistentResumeFlags: string,
   publishArchivePath: string | undefined,
+  runStepTracker: RunStepTracker,
 ): Promise<string> {
   const requestedStageNames = pipelineStages
     .map((stageDefinition) => stageDefinition.stageName)
     .filter((stageName) => onlyStages.includes(stageName));
   for (const stageDefinition of pipelineStages) {
     if (!onlyStages.includes(stageDefinition.stageName)) continue;
+    runStepTracker.currentStep = stageDefinition.stageName;
     if (stageSkippedAtTier(stageDefinition.stageName, complexityTier)) {
       announceTrivialTierSkip(stageDefinition.stageName, specDirectory);
       continue;
@@ -1528,6 +1662,7 @@ async function runManualStageSequence(
         "NEEDS-WEB:",
       );
       if (needsWebQuestions.length > 0) {
+        runStepTracker.currentStep = "web-research";
         const webResearchOutputHalt =
           (await runAgentNode(
             "web-research",
@@ -1577,6 +1712,7 @@ async function runManualStageSequence(
     // A hand-picked stage list picks stages, not gates: implement is still followed by the
     // validate code gate, and a review without a verdict never reaches merge-request.
     if (stageDefinition.stageName === "implement") {
+      runStepTracker.currentStep = "validate";
       console.log(formatStageBanner("validate", "code gate", "code"));
       const validationOutcome = runValidationNode(workingDirectory, recordedBaseCommitSha(specDirectory));
       if (!validationOutcome.passed) {

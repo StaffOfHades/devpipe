@@ -14,6 +14,7 @@ import { cleanupExitCode, cleanupRuns, formatCleanupDecision } from "./cleanup.j
 import { runEvalHarness } from "./evals.js";
 import { pipelineNodeNames, runPipeline, type PipelineNodeName } from "./pipeline.js";
 import { postStandaloneReview, runStandaloneReview } from "./review.js";
+import { interruptExitCode, RunInterruptedError } from "./runInterruption.js";
 import { publishTicketBreakdown, runTicketBreakdown } from "./tickets.js";
 import {
   fetchTrackerTicket,
@@ -168,6 +169,9 @@ async function main(): Promise<void> {
 main().catch((error) => {
   if (error instanceof CommandLineUsageError) {
     console.error(`devpipe: ${error.message}\n${devpipeUsageText}`);
+  } else if (error instanceof RunInterruptedError) {
+    console.error(`devpipe: ${error.message}`);
+    process.exit(interruptExitCode(error.signal));
   } else {
     console.error(error);
   }

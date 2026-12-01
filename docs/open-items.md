@@ -28,6 +28,10 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 - Publish-time archive (0026): never taken live, nor a `--delete-branch` worktree loss recovered from it; the `--stages` merge-request wiring and the end-of-run message in a full run are unit-untested.
 
+### Signals and run start
+
+- Run-start logging and interrupts (0027): SIGINT/SIGTERM in a real stage session and at an interactive prompt (readline forwarding), an interrupted node keeping its finished stage entries, Ctrl+C during a real push, MR or ticket note, a forced spec-less cleanup — unit-tested only, with a fake stage CLI, fake setup commands and fake `git`/`gh`.
+
 ### Router
 
 - Router level 2 input (ticket text on `--issue` runs, forced re-rating from issue.md) and the router self-report (CONTEXT-LEVEL / CONTEXT-SUFFICIENCY, complexity.md and run-log `routing`): unit-tested only beyond the router evals (`router-ticket-title-understates` passes live, over by one).
@@ -47,4 +51,6 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 - Haiku rewrites the summary 2–3 times per merge-request stage, each a checkpoint commit.
 - A heredoc or quoted text containing a denied command name is refused.
 - A large untracked build output left by a non-owning stage is moved into the spec folder.
+- A SIGTERM sent to devpipe's pid alone, not its process group, during sync work is logged against the step where it lands, and publish can open the MR before the interrupt is written (0027). Ctrl+C is attributed correctly.
+- A setup, validation or publish child killed by SIGINT or SIGTERM counts as a user interrupt even when devpipe got no signal, so a watchdog kill skips the validation retry and exits 128 + n (0027). A validation timeout stays a named failure.
 - On subscription auth `total_cost_usd` is API-equivalent — run-log and eval costs are a proxy, not spend.

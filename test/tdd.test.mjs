@@ -28,6 +28,7 @@ import {
   tddExitHaltDecision,
 } from "../dist/pipeline.js";
 import { pipelineStages } from "../dist/stages.js";
+import { RunInterruptedError } from "../dist/runInterruption.js";
 
 const temporaryDirectory = (prefix = "devpipe-tdd-test-") => mkdtempSync(join(tmpdir(), prefix));
 const denied = (reason) => assert.ok(reason !== undefined, "expected a denial");
@@ -249,6 +250,23 @@ test("AC2a: tests still green with markers removed have their markers restored a
   assert.equal(readFileSync(join(repositoryDirectory, "test", "vacuous.test.js"), "utf8"), runSensitiveTest);
   assert.notEqual(gitIn(repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
   assert.equal(implementEntryHaltDecision(repositoryDirectory, specDirectory).resumeNode, "tdd");
+});
+
+test("AC2a: an interrupt during the unmarked run restores the markers on disk and rethrows", () => {
+  const { repositoryDirectory, baseCommitSha } = nodeTestRepository();
+  tddCheckpoint(repositoryDirectory, "test/average.test.js", averageTests);
+  const runMarkedSuite = nodeTestSuiteRunner(repositoryDirectory);
+  const interruption = new RunInterruptedError("SIGINT", "tdd red check (unmarked)");
+  assert.throws(
+    () =>
+      confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["node:test"], (extraEnvironment, runLabel, expectedResult) => {
+        if (runLabel.endsWith("(unmarked)")) throw interruption;
+        return runMarkedSuite(extraEnvironment, runLabel, expectedResult);
+      }),
+    (error) => error === interruption,
+  );
+  assert.equal(readFileSync(join(repositoryDirectory, "test", "average.test.js"), "utf8"), averageTests);
+  assert.notEqual(gitIn(repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
 });
 
 // node:test reports a todo test whose assertions sit in subtests as pass: a todo subtest's

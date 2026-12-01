@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { detectForge, fetchIssueFromForge, type ForgeName } from "./forge.js";
+import { rethrowRunInterruption } from "./runInterruption.js";
 
 export type TrackerType = "github" | "gitlab" | "bitbucket" | "jira";
 
@@ -325,7 +326,9 @@ function lookupMergeRequestUrl(repositoryDirectory: string, branchName: string):
         }).toString(),
       ).web_url;
     }
-  } catch {}
+  } catch (lookupError) {
+    rethrowRunInterruption(lookupError, "merge request lookup");
+  }
   return undefined;
 }
 
