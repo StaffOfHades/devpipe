@@ -1,0 +1,50 @@
+# Open items
+
+What is still unverified live, accepted as a limit, or waiting on later work. Read the section for the area you are changing; add an item your change opens, delete one it closes. Only what is still open — the dated verification history lives on each spec's issue and in the summaries' Verification and Untested sections; history with no spec is on #36, the 2026-11-14 gate work on PR #3.
+
+## Unverified live (as of 2026-11-29)
+
+### Forges and trackers
+
+- GitLab, Bitbucket and Jira paths everywhere (issue fetch, MR create and state lookup, review post, tracker writes, Jira transitions): code-complete, never run — no credentials.
+- `devpipe review --post --formal` (GitHub forbids formal reviews on your own PR); cross-fork PR fetch.
+- Configured `publishOnMergeRequest` (only the flag override exercised).
+
+### Research tooling
+
+- claude-context MCP env var names for the Ollama embedding provider.
+
+### Interactive sessions
+
+- Interactive sessions in a real terminal: the document-following prompt (reply / numbered OPEN: lines with file:line and the wrapped-sentence hint / approve) and an interactive solution session.
+
+### Gates, halts and escalation
+
+- Escalation: declining with `--retry-context` and retry-cap exhaustion.
+- Halts never fired live: plan usage limit, turn cap, stage-ended-early, validation timeout.
+- All of PR #3 beyond the unit suite: gates on `--stages` runs, review-round retirement, base-commit validation config, `task.md` resume, non-owning shell refusals, stage leftovers set aside, `tokenUsage` in a live run-log line.
+
+### Archive and cleanup
+
+- Publish-time archive (0026): never taken live, nor a `--delete-branch` worktree loss recovered from it; the `--stages` merge-request wiring and the end-of-run message in a full run are unit-untested.
+
+### Router
+
+- Router level 2 input (ticket text on `--issue` runs, forced re-rating from issue.md) and the router self-report (CONTEXT-LEVEL / CONTEXT-SUFFICIENCY, complexity.md and run-log `routing`): unit-tested only beyond the router evals (`router-ticket-title-understates` passes live, over by one).
+- `runPipeline`'s eval tier-pin forwarding has no unit test (seen working live).
+
+### Review
+
+- Review map (0024): the two evals (`review-map-tiers-weak-test`, `merge-request-names-review-areas`) never shown failing on the old prompts; AC8 halts, the stage-end map check and standalone map/note/`--post` body unit-tested only.
+
+### Solution and tdd
+
+- The plan.md rule behind halt-on-divergent-solutions has one passing sample.
+- TDD stage (0025): `tdd-writes-marked-failing-tests` never shown failing without the stage; the implement and review tdd prompt additions have no eval; the interactive tdd session and its halts (AC2c, AC7a, AC7b, red check) never fired live. The red check and unmark ran live only against node:test on Node 26.12 under `npm test` (the leftover check and subtest ordering are unit-tested only); jest, vitest and RSpec never run (the RSpec JSON path is unit-tested with a fake runner) — SPEC_OPTS adding vs replacing formats, `pending_message` values for marked and skipped examples (read from RSpec's source), jest-circus judged by dependencies, vitest `import()` of a missing file failing inside the test.
+
+## Accepted limits and costs
+
+- Haiku rewrites the summary 2–3 times per merge-request stage, each a checkpoint commit.
+- A heredoc or quoted text containing a denied command name is refused.
+- A large untracked build output left by a non-owning stage is moved into the spec folder.
+- On subscription auth `total_cost_usd` is API-equivalent — run-log and eval costs are a proxy, not spend.
