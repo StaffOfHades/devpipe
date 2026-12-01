@@ -30,6 +30,7 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 - `AGENTS.md` — this file, the instruction source; `CLAUDE.md` is a one-line `@AGENTS.md` import. Target repos work the same way (`settingSources: ["project"]`)
 - `src/index.ts`, `src/commandLine.ts` — CLI entry and flag parsing; subcommands `review`, `tickets`, `ticket-note`, `cleanup`, `eval`
 - `src/pipeline.ts` — `runPipeline` / `runStage`: transition loop, gates, validate node, retry caps, escalation, halt and resume messages
+- `src/runInterruption.ts` — SIGINT/SIGTERM during a run: listeners that write the run's one log line and exit, `RunInterruptedError` for sync children killed by the signal
 - `src/stages.ts` — stage definitions: tools, MCP config, write scope, turn caps, prompt builders, output artifact
 - `src/router.ts`, `src/routerInput.ts` — complexity router, (stage, tier) → model table, escalation ladder; router prompt input levels and self-report parsing
 - `src/tdd.ts`, `src/tddReporter.ts` — tdd's code side: test-path rule, framework detection, red check and unmark at implement's entry, leftover-marker/placeholder validate check; node:test event reporter injected via NODE_OPTIONS

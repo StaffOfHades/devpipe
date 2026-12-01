@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { interruptSignalOfChildError, RunInterruptedError } from "./runInterruption.js";
 
 const runBranchPrefix = "devpipe/";
 
@@ -109,6 +110,8 @@ export function runWorktreeSetupCommands(worktreePath: string): void {
       execSync(setupCommand, { cwd: worktreePath, stdio: "pipe" });
       console.log(`worktree setup: pass — ${setupCommand}`);
     } catch (setupError) {
+      const interruptSignal = interruptSignalOfChildError(setupError);
+      if (interruptSignal !== undefined) throw new RunInterruptedError(interruptSignal, "setup");
       const executionError = setupError as { stdout?: Buffer; stderr?: Buffer };
       const outputTail = `${executionError.stdout ?? ""}\n${executionError.stderr ?? ""}`
         .split("\n")
