@@ -48,6 +48,7 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 - `prompts/<stage>.md` — system prompts (nine stages + router); refine behavior here, not in code
 - `.claude/skills/spec-authoring`, `.claude/skills/code-search` — skills stages load inside target repos
 - `skills/devpipe-handoff/SKILL.md` — user-level skill: conversation → devpipe command
+- `docs/open-items.md` — what is unverified live, accepted limits and costs; read on demand, never imported
 - `test/*.test.mjs` — free unit suite for the deterministic layer; agent behavior belongs to the eval harness
 - `specs/NNNN-slug.md`, `specs/index.md` — one committed summary per shipped spec; full requirements live in the spec's GitHub issue
 - `.github/ISSUE_TEMPLATE/spec.md` — requirements template for a new spec issue
@@ -86,25 +87,9 @@ Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: t
 - **validate**, between implement and review, is plain code, not a stage.
 - **Target repos** must provide `.claude/settings.json` allowlisting Bash/Read/Edit/Write/Glob/Grep — `permissionMode: "acceptEdits"` covers edits only, and headless Bash denials degrade implement.
 
-## Currently unverified (as of 2026-11-29)
+## Open items
 
-Only what is still open. The dated verification history lives on each spec's issue and in the summaries' Untested sections; history with no spec is on #36, the 2026-11-14 gate work on PR #3.
-
-- GitLab, Bitbucket and Jira paths everywhere (issue fetch, MR create and state lookup, review post, tracker writes, Jira transitions): code-complete, never run — no credentials.
-- claude-context MCP env var names for the Ollama embedding provider.
-- `devpipe review --post --formal` (GitHub forbids formal reviews on your own PR); cross-fork PR fetch.
-- Interactive sessions in a real terminal: the document-following prompt (reply / numbered OPEN: lines with file:line and the wrapped-sentence hint / approve) and an interactive solution session.
-- Escalation: declining with `--retry-context` and retry-cap exhaustion.
-- Halts never fired live: plan usage limit, turn cap, stage-ended-early, validation timeout.
-- All of PR #3 beyond the unit suite: gates on `--stages` runs, review-round retirement, base-commit validation config, `task.md` resume, non-owning shell refusals, stage leftovers set aside, `tokenUsage` in a live run-log line.
-- Configured `publishOnMergeRequest` (only the flag override exercised).
-- Publish-time archive (0026): never taken live, nor a `--delete-branch` worktree loss recovered from it; the `--stages` merge-request wiring and the end-of-run message in a full run are unit-untested.
-- Router level 2 input (ticket text on `--issue` runs, forced re-rating from issue.md) and the router self-report (CONTEXT-LEVEL / CONTEXT-SUFFICIENCY, complexity.md and run-log `routing`): unit-tested only beyond the router evals (`router-ticket-title-understates` passes live, over by one).
-- Review map (0024): the two evals (`review-map-tiers-weak-test`, `merge-request-names-review-areas`) never shown failing on the old prompts; AC8 halts, the stage-end map check and standalone map/note/`--post` body unit-tested only.
-- TDD stage (0025): `tdd-writes-marked-failing-tests` never shown failing without the stage; the implement and review tdd prompt additions have no eval; the interactive tdd session and its halts (AC2c, AC7a, AC7b, red check) never fired live. The red check and unmark ran live only against node:test on Node 26.12 under `npm test` (the leftover check and subtest ordering are unit-tested only); jest, vitest and RSpec never run (the RSpec JSON path is unit-tested with a fake runner) — SPEC_OPTS adding vs replacing formats, `pending_message` values for marked and skipped examples (read from RSpec's source), jest-circus judged by dependencies, vitest `import()` of a missing file failing inside the test.
-- `runPipeline`'s eval tier-pin forwarding has no unit test (seen working live). The plan.md rule behind halt-on-divergent-solutions has one passing sample.
-
-Known costs, accepted: Haiku rewrites the summary 2–3 times per merge-request stage, each a checkpoint commit; a heredoc or quoted text containing a denied command name is refused; a large untracked build output left by a non-owning stage is moved into the spec folder. On subscription auth `total_cost_usd` is API-equivalent — run-log and eval costs are a proxy, not spend.
+Unverified-live items, accepted limits and costs live in `docs/open-items.md`, grouped by area — read the section for the area you are changing.
 
 ## Roadmap
 
@@ -123,7 +108,7 @@ devpipe runs on itself like on any target: a worktree under `~/.devpipe/worktree
 - Every stage runs at `effort: "high"`; prompt wording tuned at another effort does not transfer.
 - Deterministic gates stay in TypeScript (principle 4). Do not move a gate, cap, or transition into a prompt to make a test pass.
 - Marker lines (`DECIDED:`, `OPEN:`, `VERDICT:`, `NEEDS-WEB:`, `BASE-COMMIT:`, `SPEC-FORMAT:`) are parsed by `src/specFormat.ts`; changing their shape, or a mechanical rule in the spec-authoring skill (line cap, no code blocks, marker placement), means changing the parser, its tests, and bumping `specFormatVersion` together.
-- Record what you verified live versus by unit test in the run's summary (Verification and Untested sections), dated. In "Currently unverified", add a line for anything new that is untested live and delete a line once it is verified. Elsewhere in this file, correct a fact your change made wrong and add nothing else. Never grow a history here — it is loaded into every session and every stage.
+- Record what you verified live versus by unit test in the run's summary (Verification and Untested sections), dated. In `docs/open-items.md`, add an item for anything new that is untested live or accepted as a limit, and delete one once it is verified or fixed. Elsewhere in this file, correct a fact your change made wrong and add nothing else. Never grow a history here — it is loaded into every session and every stage.
 - A change that adds, removes or renames a stage, flag, subcommand or `src/` file updates the file map, the stage/model/tool matrix, `README.md` and `skills/devpipe-handoff/SKILL.md` in the same run.
 
 ## Owner preferences
