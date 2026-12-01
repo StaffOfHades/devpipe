@@ -217,7 +217,8 @@ in `pipeline.ts`/`interactive.ts`/`router.ts` — glue that could be rewritten a
 another harness in a weekend without touching the refined prompts, skills,
 or specs.
 
-Design rules, the file map and what is still unverified live in `AGENTS.md`;
+Design rules and the file map live in `AGENTS.md`; what is still unverified
+live and the accepted limits in `docs/open-items.md`;
 verification history is on each spec's issue. The roadmap is the
 [devpipe roadmap](https://github.com/users/StaffOfHades/projects/1) Project.
 Every shipped feature has a summary in `specs/` (indexed by `specs/index.md`)
