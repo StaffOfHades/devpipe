@@ -40,7 +40,7 @@ Observations:
 
 - `scope: implement could not write a fixture under specs/ — its write scope permits only implementation-notes.md and observations.md there`
 - `prompt: the solution prompt asks for up to four archetypes and for no padding — unclear which wins on a one-line change`
-- `tool: code-search names ast-grep as tier 2 but the sandbox has no sg binary — research fell back to ripgrep`
+- `gate: the review map's line cap halted a review of a generated lockfile — the map had nothing to say about it`
 
 Not observations (they belong in the artifact):
 
