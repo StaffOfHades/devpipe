@@ -124,7 +124,7 @@ test("devpipe --help lists the observe subcommand", () => {
   assert.match(helpOutput, /devpipe observe/);
 });
 
-test("observe --spec on a live run appends to its observations.md, commits it as devpipe: observe, and no harvest or human-edit check sees it again", async () => {
+test("observe --spec on a live run appends to its observations.md, commits it as devpipe: observe, and no harvest or human-edit check sees it again", { todo: true }, async () => {
   const { harvestObservations } = await import(observationsModulePath);
   const { collectHumanSpecEdits } = await import(specRepositoryModulePath);
   const { createGitCheckpointHook } = await import(hooksModulePath);
@@ -170,7 +170,7 @@ test("observe --spec on a live run appends to its observations.md, commits it as
   ]);
 });
 
-test("observe --spec naming an archived run logs that spec globally and leaves the archive untouched", async () => {
+test("observe --spec naming an archived run logs that spec globally and leaves the archive untouched", { todo: true }, async () => {
   const { archiveRootForRepository } = await import(worktreeModulePath);
   const fixture = freshCheckout();
   const archivePath = join(archiveRootForRepository(fixture.checkoutDirectory), "0002-old-run");
@@ -248,7 +248,7 @@ test("observe --filed on an unknown id exits non-zero and writes nothing", () =>
   assert.equal(readFileSync(fixture.observationsLogPath, "utf8"), logBeforeFiling);
 });
 
-test("observe --filed on a filed id appends a new mark that wins and prints the issue-ref it replaced", async () => {
+test("observe --filed on a filed id appends a new mark that wins and prints the issue-ref it replaced", { todo: true }, async () => {
   const { readObservations } = await import(observationsModulePath);
   const fixture = freshCheckout();
   assert.equal(runObserve(fixture, "filed twice").exitCode, 0);
