@@ -69,7 +69,7 @@ async function liveRunSpecFolder(checkoutDirectory, specDirectoryName) {
   return { worktreePath, specDirectory };
 }
 
-test("observe appends one human entry to the global log, with the checkout as repository and no spec", { todo: true }, () => {
+test("observe appends one human entry to the global log, with the checkout as repository and no spec", () => {
   const fixture = freshCheckout();
 
   const observeResult = runObserve(fixture, "the tdd red check reran the whole suite");
@@ -87,7 +87,7 @@ test("observe appends one human entry to the global log, with the checkout as re
   assert.ok(!Number.isNaN(Date.parse(loggedLines[0].date)), loggedLines[0].date);
 });
 
-test("observing the same text twice records two entries with distinct ids", { todo: true }, () => {
+test("observing the same text twice records two entries with distinct ids", () => {
   const fixture = freshCheckout();
 
   assert.equal(runObserve(fixture, "same friction").exitCode, 0);
@@ -98,7 +98,7 @@ test("observing the same text twice records two entries with distinct ids", { to
   assert.notEqual(loggedLines[0].id, loggedLines[1].id);
 });
 
-test("observe takes text that starts with a dash after a -- separator", { todo: true }, () => {
+test("observe takes text that starts with a dash after a -- separator", () => {
   const fixture = freshCheckout();
 
   const observeResult = runObserve(fixture, "--", "--stages skipped validate silently");
@@ -109,7 +109,7 @@ test("observe takes text that starts with a dash after a -- separator", { todo: 
   ]);
 });
 
-test("observe with neither text nor a mode prints its usage and exits non-zero", { todo: true }, () => {
+test("observe with neither text nor a mode prints its usage and exits non-zero", () => {
   const fixture = freshCheckout();
 
   const observeResult = runObserve(fixture);
@@ -119,12 +119,12 @@ test("observe with neither text nor a mode prints its usage and exits non-zero",
   assert.equal(existsSync(fixture.observationsLogPath), false);
 });
 
-test("devpipe --help lists the observe subcommand", { todo: true }, () => {
+test("devpipe --help lists the observe subcommand", () => {
   const helpOutput = execFileSync(process.execPath, [devpipeEntryPath, "--help"]).toString();
   assert.match(helpOutput, /devpipe observe/);
 });
 
-test("observe --spec on a live run appends to its observations.md, commits it as devpipe: observe, and no harvest or human-edit check sees it again", { todo: true }, async () => {
+test("observe --spec on a live run appends to its observations.md, commits it as devpipe: observe, and no harvest or human-edit check sees it again", async () => {
   const { harvestObservations } = await import(observationsModulePath);
   const { collectHumanSpecEdits } = await import(specRepositoryModulePath);
   const { createGitCheckpointHook } = await import(hooksModulePath);
@@ -170,7 +170,7 @@ test("observe --spec on a live run appends to its observations.md, commits it as
   ]);
 });
 
-test("observe --spec naming an archived run logs that spec globally and leaves the archive untouched", { todo: true }, async () => {
+test("observe --spec naming an archived run logs that spec globally and leaves the archive untouched", async () => {
   const { archiveRootForRepository } = await import(worktreeModulePath);
   const fixture = freshCheckout();
   const archivePath = join(archiveRootForRepository(fixture.checkoutDirectory), "0002-old-run");
@@ -187,7 +187,7 @@ test("observe --spec naming an archived run logs that spec globally and leaves t
   ]);
 });
 
-test("observe --spec naming no run exits non-zero, names the spec, and writes nothing", { todo: true }, async () => {
+test("observe --spec naming no run exits non-zero, names the spec, and writes nothing", async () => {
   const { worktreesRootForRepository } = await import(worktreeModulePath);
   const fixture = freshCheckout();
 
@@ -200,7 +200,7 @@ test("observe --spec naming no run exits non-zero, names the spec, and writes no
   assert.equal(existsSync(join(fixture.checkoutDirectory, "specs")), false);
 });
 
-test("observe --list prints unfiled entries newest first", { todo: true }, () => {
+test("observe --list prints unfiled entries newest first", () => {
   const fixture = freshCheckout();
   for (const observationText of ["alpha friction", "bravo friction", "charlie friction"]) {
     assert.equal(runObserve(fixture, observationText).exitCode, 0);
@@ -222,7 +222,7 @@ test("observe --list prints unfiled entries newest first", { todo: true }, () =>
   assert.ok(!listResult.combinedOutput.includes(bravoEntry.id));
 });
 
-test("observe --filed appends one filed line and leaves every existing line byte for byte", { todo: true }, () => {
+test("observe --filed appends one filed line and leaves every existing line byte for byte", () => {
   const fixture = freshCheckout();
   assert.equal(runObserve(fixture, "to be filed").exitCode, 0);
   const logBeforeFiling = readFileSync(fixture.observationsLogPath, "utf8");
@@ -241,7 +241,7 @@ test("observe --filed appends one filed line and leaves every existing line byte
   assert.ok(!Number.isNaN(Date.parse(appendedLines[0].date)), appendedLines[0].date);
 });
 
-test("observe --filed on an unknown id exits non-zero and writes nothing", { todo: true }, () => {
+test("observe --filed on an unknown id exits non-zero and writes nothing", () => {
   const fixture = freshCheckout();
   assert.equal(runObserve(fixture, "an entry").exitCode, 0);
   const logBeforeFiling = readFileSync(fixture.observationsLogPath, "utf8");
@@ -252,7 +252,7 @@ test("observe --filed on an unknown id exits non-zero and writes nothing", { tod
   assert.equal(readFileSync(fixture.observationsLogPath, "utf8"), logBeforeFiling);
 });
 
-test("observe --filed on a filed id appends a new mark that wins and prints the issue-ref it replaced", { todo: true }, async () => {
+test("observe --filed on a filed id appends a new mark that wins and prints the issue-ref it replaced", async () => {
   const { readObservations } = await import(observationsModulePath);
   const fixture = freshCheckout();
   assert.equal(runObserve(fixture, "filed twice").exitCode, 0);

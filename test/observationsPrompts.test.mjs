@@ -46,7 +46,7 @@ async function everyAgentStagePrompt() {
   ];
 }
 
-test("the observations instruction names the observations skill and the working folder's observations.md", { todo: true }, async () => {
+test("the observations instruction names the observations skill and the working folder's observations.md", async () => {
   const { observationsInstruction } = await import(stagesModulePath);
   for (const workingFolder of [specDirectory, reviewWorkspace, documentDirectory]) {
     const instructionText = observationsInstruction(workingFolder);
@@ -55,14 +55,14 @@ test("the observations instruction names the observations skill and the working 
   }
 });
 
-test("every agent stage's prompt carries the observations instruction for its own working folder", { todo: true }, async () => {
+test("every agent stage's prompt carries the observations instruction for its own working folder", async () => {
   const { observationsInstruction } = await import(stagesModulePath);
   for (const [promptName, workingFolder, promptText] of await everyAgentStagePrompt()) {
     assert.ok(promptText.includes(observationsInstruction(workingFolder)), `${promptName} lacks the line for ${workingFolder}`);
   }
 });
 
-test("the stage-facing observation rules ship as a bundled skill that every run installs", { todo: true }, async () => {
+test("the stage-facing observation rules ship as a bundled skill that every run installs", async () => {
   const { installStageSkills } = await import(stageSkillsModulePath);
   const bundledSkillPath = join(repositoryRoot, ".claude", "skills", "observations", "SKILL.md");
   assert.ok(existsSync(bundledSkillPath), "no bundled observations skill");
