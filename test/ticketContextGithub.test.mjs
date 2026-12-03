@@ -137,7 +137,8 @@ test("github: the parent issue is recorded with reference, URL, title and body (
 });
 
 test("github: sub-issues, blocked-by, blocking, closing PRs and mentions each get one line in issue.md and one full entry in issue-extras.md (AC5, AC11)", { todo: true }, async () => {
-  const { issueText, extrasText } = await fetchGithubTicket(richGithubFixture());
+  const fetched = await fetchGithubTicket(richGithubFixture());
+  const { issueText } = fetched;
   const linkedSection = markdownSection(issueText, "Linked tickets");
   assert.ok(linkedSection, `no ## Linked tickets section:\n${issueText}`);
   const expectedLinkedTickets = [
