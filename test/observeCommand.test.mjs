@@ -187,13 +187,17 @@ test("observe --spec naming an archived run logs that spec globally and leaves t
   ]);
 });
 
-test("observe --spec naming no run exits non-zero and writes nothing", { todo: true }, () => {
+test("observe --spec naming no run exits non-zero, names the spec, and writes nothing", { todo: true }, async () => {
+  const { worktreesRootForRepository } = await import(worktreeModulePath);
   const fixture = freshCheckout();
 
   const observeResult = runObserve(fixture, "lost note", "--spec", "0099-no-such-run");
 
   assert.notEqual(observeResult.exitCode, 0);
+  assert.match(observeResult.combinedOutput, /^observe: .*0099-no-such-run/m);
   assert.equal(existsSync(fixture.observationsLogPath), false);
+  assert.equal(existsSync(join(worktreesRootForRepository(fixture.checkoutDirectory), "0099-no-such-run")), false);
+  assert.equal(existsSync(join(fixture.checkoutDirectory, "specs")), false);
 });
 
 test("observe --list prints unfiled entries newest first", { todo: true }, () => {
