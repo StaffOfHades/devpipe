@@ -204,6 +204,20 @@ export type ObserveSpecTarget =
   | { kind: "live"; specName: string; specDirectory: string }
   | { kind: "log-only"; specName: string | null };
 
+// Live means a working spec folder that is still its own repository: the run worktree's, or a
+// --no-worktree run's in the checkout. An archived run is only named in the log, never written
+// (archives are never rewritten); a name matching nothing is refused before anything is written.
+export function resolveObserveSpecTarget(repositoryPath: string, specName: string | undefined): ObserveSpecTarget {
+  if (specName === undefined) return { kind: "log-only", specName: null };
+  const liveSpecDirectory = [
+    join(worktreesRootForRepository(repositoryPath), specName, "specs", specName),
+    join(repositoryPath, "specs", specName),
+  ].find((candidateDirectory) => existsSync(join(candidateDirectory, ".git")));
+  if (liveSpecDirectory) return { kind: "live", specName, specDirectory: liveSpecDirectory };
+  if (existsSync(join(archiveRootForRepository(repositoryPath), specName))) return { kind: "log-only", specName };
+  throw new ObserveError(`no live run or archived run named ${specName} for this repository; nothing written`);
+}
+
 // `devpipe observe "<text>"`: a human entry. In a live spec folder the line is appended and
 // committed under a devpipe subject, so the next stage entry never announces it as a human edit
 // and harvest — computing the same content id — never logs it twice. Elsewhere the entry goes
