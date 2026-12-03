@@ -735,6 +735,7 @@ async function runAgentNode(
 ): Promise<string | undefined> {
   const { specDirectory, repositoryPath } = stageLocation;
   let stageInterrupted = false;
+  const stageStartedAt = new Date();
   try {
     return await runAgentNodeStage(nodeName, modelIdentifier, stagePrompt, stageLocation, stageResults, interactive, stagePosition);
   } catch (stageError) {
@@ -749,6 +750,7 @@ async function runAgentNode(
         modelIdentifier,
         repositoryPath,
         attributeWritersByCheckpointCommits: true,
+        stageStartedAt,
       });
     }
   }
