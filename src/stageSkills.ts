@@ -6,7 +6,7 @@ import { excludeFromProject } from "./specRepository.js";
 
 // Stages load skills from the run directory's .claude/skills only (settingSources is
 // project-only), so the skills devpipe's own prompts depend on travel with devpipe.
-const stageSkillNames = ["spec-authoring", "code-search"];
+const stageSkillNames = ["spec-authoring", "code-search", "observations"];
 const managedMarkerFileName = ".devpipe-managed";
 
 const bundledSkillsRoot = fileURLToPath(new URL("../.claude/skills/", import.meta.url));

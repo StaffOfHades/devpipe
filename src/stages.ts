@@ -56,6 +56,16 @@ export function reviewMapInstruction(reviewDirectory: string): string {
   );
 }
 
+// Named in every agent stage's prompt for the same reason as spec-authoring (specs/0020): the
+// rules live in the skill, and a skill the prompt never names is ignored. Code harvests the file
+// after the stage (src/observations.ts), so the folder named here is the one harvest reads.
+export function observationsInstruction(workingFolder: string): string {
+  return (
+    `Friction or surprises in devpipe itself (not this repository's code) go one line each in ` +
+    `${workingFolder}/observations.md, never in your output artifact — follow the observations skill.`
+  );
+}
+
 // The interactive prompt the human sees is built from the file's unresolved OPEN: lines, so
 // a question asked only in chat would be offered as approvable.
 const openQuestionsInFileInstruction =
