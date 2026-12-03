@@ -135,6 +135,9 @@ test("a pipeline stage that ends by a thrown error still harvests its observatio
   });
 
   assert.notEqual(runResult.code, 0, runResult.combinedOutput);
+  const { worktreesRootForRepository } = await import(worktreeModulePath);
+  const worktreeSpecDirectory = join(worktreesRootForRepository(checkoutDirectory), "0001-add-thing", "specs", "0001-add-thing");
+  assert.ok(existsSync(join(worktreeSpecDirectory, "observations.md")), `the fake research stage never ran:\n${runResult.combinedOutput}`);
   const loggedLines = observationsLogLines(observationsLogPath);
   assert.equal(loggedLines.length, 1, `${JSON.stringify(loggedLines)}\n${runResult.combinedOutput}`);
   assert.equal(loggedLines[0].kind, "observation");
