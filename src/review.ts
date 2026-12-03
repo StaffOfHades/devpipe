@@ -17,7 +17,7 @@ import { reviewMapFileNames, reviewMapFiles, reviewMapHaltCondition } from "./sp
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
 import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "./runLog.js";
 import { levelOneRouterInput, type RoutingDecision } from "./routerInput.js";
-import { pipelineStages, reviewMapInstruction } from "./stages.js";
+import { observationsInstruction, pipelineStages, reviewMapInstruction } from "./stages.js";
 import { reviewsRootForRepository, worktreesRootForRepository } from "./worktree.js";
 
 interface ForgeMergeRequest {
@@ -195,7 +195,7 @@ function mergeRequestMarkdown(mergeRequest: ForgeMergeRequest, diffStat: string)
   );
 }
 
-function buildStandaloneReviewPrompt(
+export function buildStandaloneReviewPrompt(
   reviewWorkspace: string,
   baseReference: string,
   linkedIssuesPresent: boolean,
@@ -210,7 +210,8 @@ function buildStandaloneReviewPrompt(
     `tickets, and this repository's conventions and docs. Never assume unstated intent — ` +
     `surface anything you cannot verify as a question in your findings. Write ` +
     `${reviewWorkspace}/review.md with findings (file:line references) and a verdict line: ` +
-    `VERDICT: APPROVE or VERDICT: REQUEST_CHANGES. ${reviewMapInstruction(reviewWorkspace)}`
+    `VERDICT: APPROVE or VERDICT: REQUEST_CHANGES. ${reviewMapInstruction(reviewWorkspace)} ` +
+    observationsInstruction(reviewWorkspace)
   );
 }
 
