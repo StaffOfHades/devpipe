@@ -90,7 +90,7 @@ async function fetchGithubTicket(fixture, ticketReference = "27") {
 function callsReadingIssue(calls, issueNumber, repository = "owner/repo") {
   return calls.filter(({ cli, args }) => {
     if (cli !== "gh") return false;
-    if (args[0] === "api") return new RegExp(`repos/(${repository}|\\{owner\\}/\\{repo\\})/issues/${issueNumber}(/|$|\\?)`).test(args.join(" "));
+    if (args[0] === "api") return new RegExp(`repos/(${repository}|\\{owner\\}/\\{repo\\})/issues/${issueNumber}(/|$|\\?|\\s)`).test(args.join(" "));
     if (args[0] !== "issue" || args[1] !== "view") return false;
     const reference = args.slice(2).find((argument, index, rest) => !argument.startsWith("-") && !["-R", "--repo", "--json"].includes(rest[index - 1]));
     return reference === String(issueNumber) || reference === `#${issueNumber}` || reference === issueUrl(`${repository}#${issueNumber}`);
