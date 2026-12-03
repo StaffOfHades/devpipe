@@ -319,9 +319,10 @@ test("github: a linked ticket that keeps failing prints one failure line naming 
 test("github: a linked-ticket read failing once then succeeding is recorded with no failure line (AC8a)", { todo: true }, async () => {
   const fixture = richGithubFixture();
   fixture.failures = [{ cli: "gh", target: "^(issue:owner/repo#31|api:repos/owner/repo/issues/31)$", times: 1, kind: "error" }];
-  const { extrasText, capturedLines } = await fetchGithubTicket(fixture);
-  assert.deepEqual(failureLines(capturedLines), []);
-  assert.ok(extrasText?.includes("Body of 31, which mentions #40."));
+  const fetched = await fetchGithubTicket(fixture);
+  assert.ok(callsReadingIssue(fetched.calls, 31).length >= 2, "the failed read was retried");
+  assert.deepEqual(failureLines(fetched.capturedLines), []);
+  assert.ok(fetched.extrasText?.includes("Body of 31, which mentions #40."));
 });
 
 test("github: the ticket's own read failing once then succeeding is retried, not fatal (R5)", { todo: true }, async () => {
