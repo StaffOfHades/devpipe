@@ -44,6 +44,10 @@ export interface HarvestObservationsOptions {
   // True in a spec repository, where checkpoint commits say who wrote each line; false for
   // tickets and standalone review, whose folder has no history and one stage writing to it.
   attributeWritersByCheckpointCommits: boolean;
+  // With attribution, a line this stage's name wrote before this moment came from an earlier
+  // attempt (an interrupted one, or one before a resume with another model), so its model is
+  // unknown and logged as null rather than stamped with this attempt's model.
+  stageStartedAt?: Date;
 }
 
 export function observationsLogFilePath(): string {
@@ -129,11 +133,16 @@ function observationLinesOf(fileText: string): ObservationLine[] {
   return observationLines;
 }
 
-// The commit subject behind each line of the working-tree file, by file line index. A line not
-// yet committed blames to the all-zero commit; a file never committed makes blame fail. Both
-// leave the line with no checkpoint subject, so it reads as human (principle 6: whatever is
+interface LineCommit {
+  subject: string;
+  committedAtSeconds: number;
+}
+
+// The commit behind each line of the working-tree file, by file line index. A line not yet
+// committed blames to the all-zero commit; a file never committed makes blame fail. Both leave
+// the line with no checkpoint subject, so it reads as human (principle 6: whatever is
 // uncommitted at a stage boundary is a human edit).
-function blameCommitSubjectsByLine(workingFolder: string): string[] {
+function blameLineCommits(workingFolder: string): LineCommit[] {
   let blameOutput: string;
   try {
     blameOutput = execFileSync("git", ["blame", "--line-porcelain", "--", observationsFileName], {
@@ -144,18 +153,23 @@ function blameCommitSubjectsByLine(workingFolder: string): string[] {
   } catch {
     return [];
   }
-  const commitSubjects: string[] = [];
+  const lineCommits: LineCommit[] = [];
   let currentSubject = "";
+  let currentCommittedAtSeconds = 0;
   for (const blameLine of blameOutput.split("\n")) {
     if (blameLine.startsWith("summary ")) currentSubject = blameLine.slice("summary ".length);
-    else if (blameLine.startsWith("\t")) commitSubjects.push(currentSubject);
+    else if (blameLine.startsWith("committer-time ")) currentCommittedAtSeconds = Number(blameLine.slice("committer-time ".length));
+    else if (blameLine.startsWith("\t")) lineCommits.push({ subject: currentSubject, committedAtSeconds: currentCommittedAtSeconds });
   }
-  return commitSubjects;
+  return lineCommits;
 }
 
 export function harvestObservations(harvestOptions: HarvestObservationsOptions): void {
-  const { workingFolder, specName, stageName, modelIdentifier, repositoryPath, attributeWritersByCheckpointCommits } =
+  const { workingFolder, specName, stageName, modelIdentifier, repositoryPath, attributeWritersByCheckpointCommits, stageStartedAt } =
     harvestOptions;
+  // Commit times have whole-second resolution, so a checkpoint in the stage's first second
+  // must still count as this attempt's.
+  const stageStartedAtSeconds = stageStartedAt === undefined ? undefined : Math.floor(stageStartedAt.getTime() / 1000);
   try {
     const observationsFilePath = join(workingFolder, observationsFileName);
     if (!existsSync(observationsFilePath)) return;
@@ -169,24 +183,24 @@ export function harvestObservations(harvestOptions: HarvestObservationsOptions):
       }))
       .filter((observationLine) => !loggedIds.has(observationLine.id));
     if (newObservationLines.length === 0) return;
-    const commitSubjects =
-      attributeWritersByCheckpointCommits && existsSync(join(workingFolder, ".git"))
-        ? blameCommitSubjectsByLine(workingFolder)
-        : undefined;
+    const lineCommits =
+      attributeWritersByCheckpointCommits && existsSync(join(workingFolder, ".git")) ? blameLineCommits(workingFolder) : undefined;
     const harvestedAt = new Date().toISOString();
     appendObservationsLogLines(
       newObservationLines.map((observationLine): ObservationLogEntry => {
+        const lineCommit = lineCommits?.[observationLine.fileLineIndex];
         const writerName =
-          commitSubjects === undefined
-            ? stageName
-            : (stageNameOfCheckpointCommit(commitSubjects[observationLine.fileLineIndex] ?? "") ?? humanWriterName);
+          lineCommits === undefined ? stageName : (stageNameOfCheckpointCommit(lineCommit?.subject ?? "") ?? humanWriterName);
+        const writtenByThisAttempt =
+          writerName === stageName &&
+          (lineCommit === undefined || stageStartedAtSeconds === undefined || lineCommit.committedAtSeconds >= stageStartedAtSeconds);
         return {
           kind: "observation",
           id: observationLine.id,
           date: harvestedAt,
           spec: specName,
           stage: writerName,
-          model: writerName === stageName ? modelIdentifier : null,
+          model: writtenByThisAttempt ? modelIdentifier : null,
           repository: repositoryPath,
           text: observationLine.text,
         };
@@ -205,11 +219,19 @@ export type ObserveSpecTarget =
   | { kind: "live"; specName: string; specDirectory: string }
   | { kind: "log-only"; specName: string | null };
 
+function isPlainRunName(specName: string): boolean {
+  return specName !== "" && !specName.startsWith(".") && !/[/\\]/.test(specName);
+}
+
 // Live means a working spec folder that is still its own repository: the run worktree's, or a
 // --no-worktree run's in the checkout. An archived run is only named in the log, never written
 // (archives are never rewritten); a name matching nothing is refused before anything is written.
 export function resolveObserveSpecTarget(repositoryPath: string, specName: string | undefined): ObserveSpecTarget {
   if (specName === undefined) return { kind: "log-only", specName: null };
+  // The name is joined under specs/, the worktrees root and the archive root, so a separator or
+  // a dot name would escape them: `..` resolves to the checkout itself, which has a .git, and
+  // observe would commit into the user's branch. A run name is one plain path segment.
+  if (!isPlainRunName(specName)) throw new ObserveError(`${specName} is not a run name (NNNN-slug); nothing written`);
   const liveSpecDirectory = [
     join(worktreesRootForRepository(repositoryPath), specName, "specs", specName),
     join(repositoryPath, "specs", specName),
