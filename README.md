@@ -43,7 +43,11 @@ Two ideas drive the design:
    never started)`; `devpipe cleanup <NNNN-slug> --force` removes it), and
    with no run worktree at all it exits 1. Every run that got a number logs
    one line to `~/.devpipe/runs.jsonl`, including start-up failures and
-   Ctrl+C. `--no-worktree` opts out.
+   Ctrl+C. `--no-worktree` opts out. Friction a stage meets in devpipe
+   itself goes one line each into the spec folder's `observations.md`;
+   code harvests new lines into `~/.devpipe/observations.jsonl`
+   (`DEVPIPE_OBSERVATIONS_LOG` overrides) after every stage, halts and
+   errors included, Ctrl+C excepted.
 3. **Plan** — writes `requirements.md`. Interactive in a TTY: the agent
    drafts, you adjust in conversation, type `approve` to end the stage.
    Unresolved `OPEN:` lines halt the run for you to answer in the file.
@@ -120,8 +124,16 @@ devpipe review <MR-ref> [--post [--formal]]
 devpipe tickets <doc-path> [--post]
 devpipe ticket-note <ticket-ref> --spec <NNNN-slug>
 devpipe cleanup [NNNN-slug ...] [--dry-run] [--force]
+devpipe observe "<text>" [--spec NNNN-slug]
+devpipe observe --list | --filed <id> <issue-ref>
 devpipe eval [--only <name>] [--kind router|stage]
 ```
+
+`devpipe observe` adds your own note on devpipe friction to the observations
+log (with `--spec`, also to a live run's `observations.md`, committed;
+an archived run is named in the log only). `--list` prints unfiled entries,
+newest first; `--filed` marks one filed by appending a line. Filing the issue
+stays yours.
 
 `--stages` is the human checkpoint: run `plan,research`, hand-edit the spec,
 resume with `implement,review`. Generation and publication are always
@@ -183,7 +195,7 @@ Bitbucket uses `BITBUCKET_USERNAME`/`BITBUCKET_APP_PASSWORD`.
 The target repo must also provide `.claude/settings.json` allowlisting the
 stage tools (Bash/Read/Edit/Write/Glob/Grep). Stages load settings and
 skills from the run directory only, never from `~/.claude`; devpipe installs its
-own `spec-authoring` and `code-search` skills there each run (excluded from
+own `spec-authoring`, `code-search` and `observations` skills there each run (excluded from
 commits). A skill of the same name that the repo has committed takes precedence.
 Project instructions are read from the repo's `AGENTS.md` (the vendor-neutral
 convention) or `CLAUDE.md`; devpipe's own repo keeps `AGENTS.md` as the source
