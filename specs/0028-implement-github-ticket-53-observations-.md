@@ -3,6 +3,11 @@ type: feature-summary
 title: Observations log for devpipe friction and emergent behavior
 description: Stages write friction in devpipe itself to observations.md, code files each new line into a global JSONL log, and devpipe observe adds, lists and files entries by hand.
 tags: [observations, harvest, observe-cli, write-scope, jsonl]
+generated:
+  by: devpipe/merge-request
+  at: "2026-12-03T05:55:01.358Z"
+sources:
+  - "#53"
 ---
 
 # Observations log for devpipe friction and emergent behavior
