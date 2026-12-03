@@ -178,6 +178,8 @@ test("github: linked and child tickets are one hop — their comments, links, ch
       for (const field of jsonFields) assert.ok(["number", "title", "body", "url", "state"].includes(field), `#31 read with ${field}`);
     }
   }
+  const extrasText = fetched.extrasText;
+  assert.ok(extrasText?.includes("Body of 31, which mentions #40."));
   assert.ok(!issueText.includes("Comment on 31") && !extrasText.includes("Comment on 31"));
 });
 
