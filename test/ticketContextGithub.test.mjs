@@ -246,14 +246,14 @@ test("github: 12 mentioned tickets record 9 in full and all 12 by reference, sta
   const mentionedIssues = Object.fromEntries(
     mentionedNumbers.map((number) => [`owner/repo#${number}`, { title: `Mentioned ${number}`, body: `Body of mention ${number}.` }]),
   );
-  const { issueText, extrasText } = await fetchGithubTicket(
+  const fetched = await fetchGithubTicket(
     githubFixtureWith({ body: `Related: ${mentionedNumbers.map((number) => `#${number}`).join(" ")}` }, mentionedIssues),
   );
-  const linkedSection = markdownSection(issueText, "Linked tickets");
-  assert.ok(linkedSection, issueText);
+  const linkedSection = markdownSection(fetched.issueText, "Linked tickets");
+  assert.ok(linkedSection, fetched.issueText);
   for (const number of mentionedNumbers) assert.match(linkedSection, new RegExp(`#${number}\\b`));
   assert.match(linkedSection, /\b3\b[^\n]*omitted|omitted[^\n]*\b3\b/);
-  const fullBodies = mentionedNumbers.filter((number) => extrasText?.includes(`Body of mention ${number}.`));
+  const fullBodies = mentionedNumbers.filter((number) => fetched.extrasText?.includes(`Body of mention ${number}.`));
   assert.equal(fullBodies.length, 9, `full entries: ${fullBodies}`);
 });
 
