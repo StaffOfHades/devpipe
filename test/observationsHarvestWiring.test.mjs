@@ -10,6 +10,7 @@ process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 
 const routerModulePath = "../dist/router.js";
 const ticketsModulePath = "../dist/tickets.js";
+const worktreeModulePath = "../dist/worktree.js";
 const devpipeEntryPath = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 
 function git(directory, ...gitArguments) {
