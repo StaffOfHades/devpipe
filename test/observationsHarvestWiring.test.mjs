@@ -204,6 +204,7 @@ test("a tickets run harvests its document folder's observations as the tickets s
   process.env.DEVPIPE_CLAUDE_BINARY = fakeClaudePath;
   try {
     await assert.rejects(runTicketBreakdown(repositoryDirectory, "docs/roadmap/plan.md"));
+    assert.ok(existsSync(join(documentDirectory, "observations.md")), "the fake tickets stage never ran");
   } finally {
     for (const [variableName, previousValue] of Object.entries(previousEnvironment)) {
       if (previousValue === undefined) delete process.env[variableName];
