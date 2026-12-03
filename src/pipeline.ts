@@ -33,6 +33,7 @@ import {
   type ComplexityTier,
 } from "./router.js";
 import { runInteractiveStage } from "./interactive.js";
+import { harvestObservations } from "./observations.js";
 import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
 import { finalizeKnowledgeBundle } from "./knowledgeBundle.js";
 import {
@@ -712,15 +713,55 @@ export function publishAfterMergeRequest(
   console.log(formatEndOfRunMessage(publishArchivePath));
 }
 
+// Where a stage runs and which checkout it belongs to: the worktree is where the session
+// works, the checkout path is what runs.jsonl and observations.jsonl record as the repository.
+interface StageLocation {
+  specDirectory: string;
+  workingDirectory: string;
+  repositoryPath: string;
+}
+
+// Every exit of a stage harvests its observations except a signal (decided 2026-12-01): the
+// signal listener exits before any finally runs, and a RunInterruptedError thrown from a
+// killed child is skipped here, so the next stage's harvest picks those lines up instead.
 async function runAgentNode(
   nodeName: PipelineNodeName,
   modelIdentifier: string,
   stagePrompt: string,
-  specDirectory: string,
-  workingDirectory: string,
+  stageLocation: StageLocation,
   stageResults: StageRunResult[],
   interactive = false,
   stagePosition?: StagePosition,
+): Promise<string | undefined> {
+  const { specDirectory, repositoryPath } = stageLocation;
+  let stageInterrupted = false;
+  try {
+    return await runAgentNodeStage(nodeName, modelIdentifier, stagePrompt, stageLocation, stageResults, interactive, stagePosition);
+  } catch (stageError) {
+    stageInterrupted = stageError instanceof RunInterruptedError;
+    throw stageError;
+  } finally {
+    if (!stageInterrupted) {
+      harvestObservations({
+        workingFolder: specDirectory,
+        specName: basename(specDirectory),
+        stageName: nodeName,
+        modelIdentifier,
+        repositoryPath,
+        attributeWritersByCheckpointCommits: true,
+      });
+    }
+  }
+}
+
+async function runAgentNodeStage(
+  nodeName: PipelineNodeName,
+  modelIdentifier: string,
+  stagePrompt: string,
+  { specDirectory, workingDirectory }: StageLocation,
+  stageResults: StageRunResult[],
+  interactive: boolean,
+  stagePosition: StagePosition | undefined,
 ): Promise<string | undefined> {
   const stageDefinition = stageDefinitionByName(nodeName);
   console.log(formatStageBanner(stageDefinition.stageName, modelIdentifier, interactive ? "ai+human" : "ai", stagePosition));
@@ -1060,6 +1101,7 @@ export async function runPipeline(
       runStepTracker,
     );
     const { executionDirectory, specDirectory, publishArchivePath, taskDescription } = runStart;
+    const stageLocation: StageLocation = { specDirectory, workingDirectory: executionDirectory, repositoryPath: workingDirectory };
 
     runStepTracker.currentStep = "route";
     routingDecision = await resolveComplexityTier(
@@ -1074,8 +1116,7 @@ export async function runPipeline(
     if (onlyStages) {
       pipelineOutcome = await runManualStageSequence(
         taskDescription,
-        executionDirectory,
-        specDirectory,
+        stageLocation,
         onlyStages,
         complexityTier,
         interactiveEnabled,
@@ -1221,8 +1262,7 @@ export async function runPipeline(
       currentNode,
       nodeModelIdentifier,
       stagePrompt,
-      specDirectory,
-      executionDirectory,
+      stageLocation,
       stageResults,
       runInteractively,
       { currentIndex: pipelineNodeNames.indexOf(currentNode), totalNodes: pipelineNodeNames.length },
@@ -1251,8 +1291,7 @@ export async function runPipeline(
             "web-research",
             modelForStageAtTier("web-research", complexityTier),
             webResearchStage.buildPrompt(specDirectory, needsWebQuestions.join("\n")),
-            specDirectory,
-            executionDirectory,
+            stageLocation,
             stageResults,
           );
           if (webResearchOutputHalt) {
@@ -1597,8 +1636,7 @@ export async function resolveComplexityTier(
 
 async function runManualStageSequence(
   taskDescription: string,
-  workingDirectory: string,
-  specDirectory: string,
+  stageLocation: StageLocation,
   onlyStages: string[],
   complexityTier: ComplexityTier,
   interactiveEnabled: boolean,
@@ -1607,6 +1645,7 @@ async function runManualStageSequence(
   publishArchivePath: string | undefined,
   runStepTracker: RunStepTracker,
 ): Promise<string> {
+  const { specDirectory, workingDirectory } = stageLocation;
   const requestedStageNames = pipelineStages
     .map((stageDefinition) => stageDefinition.stageName)
     .filter((stageName) => onlyStages.includes(stageName));
@@ -1631,8 +1670,7 @@ async function runManualStageSequence(
       stageDefinition.stageName as PipelineNodeName,
       modelForStageAtTier(stageDefinition.stageName, complexityTier),
       stageSessionPrompt(stageDefinition, specDirectory, taskDescription, workingDirectory, runInteractively),
-      specDirectory,
-      workingDirectory,
+      stageLocation,
       stageResults,
       runInteractively,
       {
@@ -1668,16 +1706,14 @@ async function runManualStageSequence(
             "web-research",
             modelForStageAtTier("web-research", complexityTier),
             stageDefinitionByName("web-research").buildPrompt(specDirectory, needsWebQuestions.join("\n")),
-            specDirectory,
-            workingDirectory,
+            stageLocation,
             stageResults,
           )) ??
           (await runAgentNode(
             stageDefinition.stageName as PipelineNodeName,
             modelForStageAtTier(stageDefinition.stageName, complexityTier),
             stageDefinition.buildRetryPrompt(specDirectory, "web-research.md"),
-            specDirectory,
-            workingDirectory,
+            stageLocation,
             stageResults,
           ));
         if (webResearchOutputHalt) {
