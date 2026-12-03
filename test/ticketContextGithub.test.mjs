@@ -165,8 +165,9 @@ test("github: sub-issues, blocked-by, blocking, closing PRs and mentions each ge
 });
 
 test("github: linked and child tickets are one hop — their comments, links, children and mentions are never fetched (AC6)", { todo: true }, async () => {
-  const { issueText, extrasText, calls } = await fetchGithubTicket(richGithubFixture());
-  assert.ok(extrasText?.includes("Body of 31, which mentions #40."), "#31 itself is fetched");
+  const fetched = await fetchGithubTicket(richGithubFixture());
+  const { issueText, calls } = fetched;
+  assert.ok(callsReadingIssue(calls, 31).length >= 1, "#31 itself is fetched");
   assert.deepEqual(callsReadingIssue(calls, 40), [], "#40 is mentioned only by a linked ticket");
   assert.deepEqual(callsReadingIssue(calls, 41), [], "#41 is a child of a linked ticket");
   for (const { args } of callsReadingIssue(calls, 31)) {
