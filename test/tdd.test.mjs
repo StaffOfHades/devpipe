@@ -780,14 +780,18 @@ test("AC7b and AC7c: tdd's exit halts on an open question in plan.md, then on no
   assert.equal(tddExitHaltDecision(repositoryDirectory, specDirectory), undefined);
 });
 
-test("AC7a: an open question in implementation-notes.md halts before validate only when plan.md exists", () => {
+test("AC7a: an open question in implementation-notes.md halts before validate, tdd run or not", () => {
   const specDirectory = temporaryDirectory();
   writeFileSync(join(specDirectory, "implementation-notes.md"), "DECIDED: x — y\nOPEN: test/average.test.js expects 3 for [2, 4]; is that right?\n");
-  assert.equal(implementExitHaltDecision(specDirectory), undefined);
+  const haltWithoutPlan = implementExitHaltDecision(specDirectory);
+  assert.equal(haltWithoutPlan.haltReason, "implement left open questions in implementation-notes.md");
   writeFileSync(join(specDirectory, "plan.md"), "# Plan\n");
   const haltDecision = implementExitHaltDecision(specDirectory);
   assert.equal(haltDecision.resumeNode, "implement");
   assert.match(haltDecision.detailLines[0], /^implementation-notes\.md:2  OPEN: test\/average\.test\.js/);
+  assert.match(haltDecision.detailLines.at(-1), /--from validate/);
+  writeFileSync(join(specDirectory, "implementation-notes.md"), "OPEN: is the skill in place?\nDECIDED: moved by hand\n");
+  assert.equal(implementExitHaltDecision(specDirectory), undefined);
 });
 
 test("AC1: tdd sits between solution and implement, is skipped on trivial runs, and solution halts resume at it", () => {

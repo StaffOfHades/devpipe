@@ -624,14 +624,18 @@ export function implementEntryHaltDecision(workingDirectory: string, specDirecto
   };
 }
 
-// AC7a: implement judged a tdd test wrong and could not say why or how to fix it.
+// AC7a: implement is told to write OPEN: only for a tdd test it judges wrong, but it also
+// improvises one when blocked (a refused write, a missing tool). Any unanswered question halts,
+// tdd run or not: on a trivial run validate would otherwise fail and retry into the same block.
 export function implementExitHaltDecision(specDirectory: string): NodeHaltDecision | undefined {
-  if (!existsSync(join(specDirectory, tddPlanFileName))) return undefined;
   const openNoteLines = formatUnresolvedMarkerLines("implementation-notes.md", readSpecArtifact(specDirectory, "implementation-notes.md"), "OPEN:");
   if (openNoteLines.length === 0) return undefined;
   return {
-    haltReason: "implement left open questions in implementation-notes.md about the tdd tests",
-    detailLines: [...openNoteLines, "Answer each with a DECIDED: line directly under it, then resume."],
+    haltReason: "implement left open questions in implementation-notes.md",
+    detailLines: [
+      ...openNoteLines,
+      "Answer each with a DECIDED: line directly under it, then resume. If you resolved it by hand in the worktree, resume --from validate instead.",
+    ],
     resumeNode: "implement",
   };
 }
