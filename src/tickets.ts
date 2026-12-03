@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { runInteractiveStage } from "./interactive.js";
+import { harvestObservations } from "./observations.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
 import { formatStageBanner, formatStageDone } from "./terminal.js";
 import { resolveComplexityTier, runStage, type StageRunResult } from "./pipeline.js";
@@ -154,6 +155,7 @@ export async function runTicketBreakdown(
   let breakdownOutcome = "error: unknown";
   let complexityTier: ComplexityTier | undefined;
   let routingDecision: RoutingDecision | undefined;
+  let stageModelIdentifier: string | undefined;
   try {
     routingDecision = await resolveComplexityTier(
       levelOneRouterInput(
@@ -165,6 +167,7 @@ export async function runTicketBreakdown(
     );
     complexityTier = routingDecision.complexityTier;
     const modelIdentifier = modelForStageAtTier("tickets", complexityTier);
+    stageModelIdentifier = modelIdentifier;
     const runInteractively = process.stdin.isTTY === true;
     const stagePrompt = runInteractively
       ? ticketsStageDefinition.buildInteractivePrompt!(documentDirectory, documentPath)
@@ -201,6 +204,18 @@ export async function runTicketBreakdown(
     breakdownOutcome = `error: ${breakdownError instanceof Error ? breakdownError.message : String(breakdownError)}`;
     throw breakdownError;
   } finally {
+    // The document folder has no history and one stage writes it, so every new line is the
+    // stage's; a stage that never started leaves nothing of its own to harvest.
+    if (stageModelIdentifier !== undefined) {
+      harvestObservations({
+        workingFolder: documentDirectory,
+        specName: basename(documentDirectory),
+        stageName: "tickets",
+        modelIdentifier: stageModelIdentifier,
+        repositoryPath: repositoryDirectory,
+        attributeWritersByCheckpointCommits: false,
+      });
+    }
     appendRunLogEntry({
       schemaVersion: 1,
       runId: randomUUID(),

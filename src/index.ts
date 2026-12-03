@@ -9,9 +9,18 @@ import {
   takeBooleanFlag,
   takeEvalKindFlag,
   takeFlagValue,
+  takeFlagValuePair,
 } from "./commandLine.js";
 import { cleanupExitCode, cleanupRuns, formatCleanupDecision } from "./cleanup.js";
 import { runEvalHarness } from "./evals.js";
+import {
+  formatObservationListLine,
+  markObservationFiled,
+  ObserveError,
+  recordHumanObservation,
+  resolveObserveSpecTarget,
+  unfiledObservationsNewestFirst,
+} from "./observations.js";
 import { pipelineNodeNames, runPipeline, type PipelineNodeName } from "./pipeline.js";
 import { postStandaloneReview, runStandaloneReview } from "./review.js";
 import { interruptExitCode, RunInterruptedError } from "./runInterruption.js";
@@ -82,6 +91,11 @@ async function main(): Promise<void> {
     }
     if (postFlag) publishTicketBreakdown(process.cwd(), documentPath);
     else await runTicketBreakdown(process.cwd(), documentPath);
+    return;
+  }
+
+  if (commandLineArguments[0] === "observe") {
+    runObserveCommand(commandLineArguments.slice(1));
     return;
   }
 
@@ -164,6 +178,52 @@ async function main(): Promise<void> {
   });
   const totalCostUsd = stageResults.reduce((sum, result) => sum + result.costUsd, 0);
   console.log(`\nRun finished (${stageResults.length} agent stages). Total cost: $${totalCostUsd.toFixed(4)}`);
+}
+
+const observeUsageText = 'usage: devpipe observe "<text>" [--spec NNNN-slug] | --list | --filed <id> <issue-ref>';
+
+// Three exclusive modes. Everything after a `--` is text, so a note may start with a dash
+// without being refused as an unrecognized flag.
+function runObserveCommand(observeArguments: string[]): void {
+  const separatorIndex = observeArguments.indexOf("--");
+  const flagArguments = separatorIndex === -1 ? [...observeArguments] : observeArguments.slice(0, separatorIndex);
+  const textAfterSeparator = separatorIndex === -1 ? [] : observeArguments.slice(separatorIndex + 1);
+  const specDirectoryName = takeFlagValue(flagArguments, "--spec");
+  const listFlag = takeBooleanFlag(flagArguments, "--list");
+  const filedFlagValues = takeFlagValuePair(flagArguments, "--filed");
+  rejectUnrecognizedFlags(flagArguments);
+  const observationText = [...flagArguments, ...textAfterSeparator].join(" ").trim();
+  const selectedModeCount = [observationText !== "", listFlag, filedFlagValues !== undefined].filter(Boolean).length;
+  if (selectedModeCount !== 1 || (specDirectoryName !== undefined && observationText === "")) {
+    console.error(observeUsageText);
+    process.exit(1);
+  }
+  try {
+    if (listFlag) {
+      const unfiledObservations = unfiledObservationsNewestFirst();
+      if (unfiledObservations.length === 0) console.log("observe: no unfiled observations");
+      for (const observation of unfiledObservations) console.log(formatObservationListLine(observation));
+    } else if (filedFlagValues) {
+      const [observationId, issueRef] = filedFlagValues;
+      const replacedIssueRef = markObservationFiled(observationId, issueRef);
+      console.log(
+        replacedIssueRef === null
+          ? `observe: ${observationId} filed as ${issueRef}`
+          : `observe: ${observationId} filed as ${issueRef}, replacing ${replacedIssueRef}`,
+      );
+    } else {
+      const observationLogEntry = recordHumanObservation(
+        observationText,
+        process.cwd(),
+        resolveObserveSpecTarget(process.cwd(), specDirectoryName),
+      );
+      console.log(`observe: logged ${observationLogEntry.id}${observationLogEntry.spec ? ` (${observationLogEntry.spec})` : ""}`);
+    }
+  } catch (observeError) {
+    if (!(observeError instanceof ObserveError)) throw observeError;
+    console.error(`observe: ${observeError.message}`);
+    process.exit(1);
+  }
 }
 
 main().catch((error) => {

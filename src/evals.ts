@@ -278,6 +278,7 @@ async function runSingleEval(
   }
   const runLogCapturePath = join(repositoryCopyPath, "eval-run-log.jsonl");
   process.env.DEVPIPE_RUN_LOG = runLogCapturePath;
+  process.env.DEVPIPE_OBSERVATIONS_LOG = join(repositoryCopyPath, "eval-observations.jsonl");
 
   let errorMessage: string | null = null;
   try {
@@ -571,6 +572,7 @@ export async function runEvalHarness(selection: EvalSelection = {}): Promise<boo
   const harnessDevpipeVersion = devpipeVersion();
   const previousResults = readRecordedResults();
   const originalRunLogOverride = process.env.DEVPIPE_RUN_LOG;
+  const originalObservationsLogOverride = process.env.DEVPIPE_OBSERVATIONS_LOG;
 
   console.log(`eval harness: ${evalDefinitions.length} eval(s), devpipe ${harnessDevpipeVersion}\n`);
   let allPassed = true;
@@ -596,6 +598,8 @@ export async function runEvalHarness(selection: EvalSelection = {}): Promise<boo
   } finally {
     if (originalRunLogOverride === undefined) delete process.env.DEVPIPE_RUN_LOG;
     else process.env.DEVPIPE_RUN_LOG = originalRunLogOverride;
+    if (originalObservationsLogOverride === undefined) delete process.env.DEVPIPE_OBSERVATIONS_LOG;
+    else process.env.DEVPIPE_OBSERVATIONS_LOG = originalObservationsLogOverride;
   }
   reportRouterEvals(currentRouterResults);
   console.log(`eval harness ${allPassed ? "PASS" : "FAIL"} | total $${totalHarnessCostUsd.toFixed(4)}`);

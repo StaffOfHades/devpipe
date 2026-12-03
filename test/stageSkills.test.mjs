@@ -20,10 +20,10 @@ function freshRepository() {
 
 const skillFile = (repositoryDirectory, skillName) => join(repositoryDirectory, ".claude", "skills", skillName, "SKILL.md");
 
-test("installs both stage skills into a repo that has none, invisible to git status", () => {
+test("installs every stage skill into a repo that has none, invisible to git status", () => {
   const repositoryDirectory = freshRepository();
   const installation = installStageSkills(repositoryDirectory);
-  assert.deepEqual(installation.installedSkillNames, ["spec-authoring", "code-search"]);
+  assert.deepEqual(installation.installedSkillNames, ["spec-authoring", "code-search", "observations"]);
   assert.ok(existsSync(skillFile(repositoryDirectory, "spec-authoring")));
   assert.equal(git(repositoryDirectory, "status", "--porcelain").trim(), "");
 });
@@ -36,7 +36,7 @@ test("a tracked skill of the same name is the repo's and is left untouched", () 
   git(repositoryDirectory, "commit", "-q", "-m", "skill");
   const installation = installStageSkills(repositoryDirectory);
   assert.deepEqual(installation.repositoryOwnedSkillNames, ["spec-authoring"]);
-  assert.deepEqual(installation.installedSkillNames, ["code-search"]);
+  assert.deepEqual(installation.installedSkillNames, ["code-search", "observations"]);
   assert.equal(readFileSync(skillFile(repositoryDirectory, "spec-authoring"), "utf8"), "repo version\n");
 });
 
