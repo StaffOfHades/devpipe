@@ -149,6 +149,7 @@ test("github: sub-issues, blocked-by, blocking, closing PRs and mentions each ge
     { relation: "closed by", reference: "#45", title: "Implement ticket context", url: "https://github.com/owner/repo/pull/45", body: "Body of PR 45." },
     { relation: "mentioned", reference: "#33", title: "Mentioned sibling", url: issueUrl("owner/repo#33"), body: "Body of 33." },
   ];
+  const extrasText = fetched.extrasText;
   assert.equal(typeof extrasText, "string", "issue-extras.md content expected");
   for (const linkedTicket of expectedLinkedTickets) {
     const linkedLine = linkedLineFor(linkedSection, linkedTicket.url);
