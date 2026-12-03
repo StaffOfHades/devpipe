@@ -190,8 +190,6 @@ test("github: URLs from the body and comments are recorded once each under Remot
 });
 
 test("github: an enriched issue.md keeps its header, names issue-extras.md, and orders body, parent, linked, remote links, comments; the task pointer is unchanged (AC6b, AC10, R6)", { todo: true }, async () => {
-  const { issueTicketDescription } = { issueTicketDescription: undefined };
-  void issueTicketDescription;
   const { issueTaskDescription } = await import(trackerModulePath);
   const { trackerTicket, issueText } = await fetchGithubTicket(richGithubFixture());
   assert.ok(
