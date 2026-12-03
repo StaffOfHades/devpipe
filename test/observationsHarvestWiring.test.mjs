@@ -182,6 +182,7 @@ test("a tickets run harvests its document folder's observations as the tickets s
   const { modelForStageAtTier } = await import(routerModulePath);
   const repositoryDirectory = realpathSync(mkdtempSync(join(tmpdir(), "devpipe-harvest-tickets-")));
   git(repositoryDirectory, "init", "-q", "-b", "main");
+  writeFileSync(join(repositoryDirectory, ".devpipe.json"), JSON.stringify({ tracker: "github" }));
   const documentDirectory = join(repositoryDirectory, "docs", "roadmap");
   mkdirSync(documentDirectory, { recursive: true });
   writeFileSync(join(documentDirectory, "plan.md"), "# Roadmap\n\nShip the thing.\n");
