@@ -11,7 +11,7 @@ import {
   tddFilesChangedSinceUnmark,
   tddValidationFailures,
 } from "./tdd.js";
-import { buildStageHooks } from "./hooks.js";
+import { buildStageHooks, checkpointCommitSubject } from "./hooks.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
 import {
   formatStageBanner,
@@ -744,7 +744,7 @@ async function runAgentNode(
   stageResults.push(stageResult);
   console.log(formatStageDone(stageResult.stageName, stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
   if (stageDefinition.writeScope === "repository") {
-    commitAllRepositoryChanges(workingDirectory, `agent(${stageDefinition.stageName}): checkpoint changes made via Bash`);
+    commitAllRepositoryChanges(workingDirectory, checkpointCommitSubject(stageDefinition.stageName, "changes made via Bash"));
   } else if (canonicalPath(workingDirectory).startsWith(canonicalPath(devpipeHomeDirectory()))) {
     // Only in a run worktree, where every change is the run's: in a --no-worktree checkout
     // a file that appeared during the stage may be the human's own work in progress.

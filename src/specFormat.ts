@@ -24,6 +24,9 @@ const reviewTierFileNames = reviewMapFileNames.slice(0, 4);
 const reviewTierOneFileName = reviewTierFileNames[0];
 export const reviewTierOneEntryCap = 4;
 
+// Not exempt from the lint as an append-only log (specs/0028): its cap finding is print-only too.
+export const observationsFileName = "observations.md";
+
 const lintedSpecDocuments = [
   "requirements.md",
   "research.md",
@@ -32,6 +35,7 @@ const lintedSpecDocuments = [
   "implementation-notes.md",
   "review.md",
   "web-research.md",
+  observationsFileName,
   ...reviewMapFileNames,
 ];
 const gateMarkers = ["OPEN", "DECIDED", "VERDICT", "NEEDS-WEB"];

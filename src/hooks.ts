@@ -15,6 +15,18 @@ function currentTimestamp(): string {
   return new Date().toISOString();
 }
 
+// One builder and one parser for the checkpoint subject (principle 6): observations harvest
+// reads a line's writer back from these subjects through git blame, so they change together.
+export function checkpointCommitSubject(stageName: string, checkpointWhat: string): string {
+  return `agent(${stageName}): checkpoint ${checkpointWhat}`;
+}
+
+const checkpointCommitSubjectPattern = /^agent\(([^()\s]+)\): checkpoint /;
+
+export function stageNameOfCheckpointCommit(commitSubject: string): string | undefined {
+  return checkpointCommitSubjectPattern.exec(commitSubject)?.[1];
+}
+
 function repoRelativePath(filePath: string, workingDirectory: string): string {
   return isAbsolute(filePath) ? relative(canonicalPath(workingDirectory), canonicalPath(filePath)) : filePath;
 }
@@ -53,7 +65,7 @@ export function createGitCheckpointHook(
       commitSpecFile(
         specDirectory,
         absoluteFilePath,
-        `agent(${stageName}): checkpoint ${relative(canonicalPath(specDirectory), canonicalPath(absoluteFilePath))}`,
+        checkpointCommitSubject(stageName, relative(canonicalPath(specDirectory), canonicalPath(absoluteFilePath))),
       );
       return {};
     }
@@ -62,7 +74,7 @@ export function createGitCheckpointHook(
       : "files";
     if (!sweepWorkingTree) {
       if (toolInput?.file_path) {
-        commitRepositoryPaths(workingDirectory, [modifiedFilePath], `agent(${stageName}): checkpoint ${modifiedFilePath}`);
+        commitRepositoryPaths(workingDirectory, [modifiedFilePath], checkpointCommitSubject(stageName, modifiedFilePath));
       }
       return {};
     }
@@ -73,7 +85,7 @@ export function createGitCheckpointHook(
       execFileSync("git", ["add", "-A"], { cwd: workingDirectory });
       execFileSync(
         "git",
-        ["commit", "-m", `agent(${stageName}): checkpoint ${modifiedFilePath}`, "--no-verify"],
+        ["commit", "-m", checkpointCommitSubject(stageName, modifiedFilePath), "--no-verify"],
         { cwd: workingDirectory },
       );
     } catch {
@@ -91,7 +103,7 @@ export function createBashSpecCheckpointHook(stageName: string, specDirectory: s
   return async (hookInput: unknown) => {
     const bashCommand = (hookInput as { tool_input?: { command?: string } }).tool_input?.command ?? "";
     if (bashCommand.includes(basename(specDirectory))) {
-      commitAllSpecChanges(specDirectory, `agent(${stageName}): checkpoint spec files written via Bash`);
+      commitAllSpecChanges(specDirectory, checkpointCommitSubject(stageName, "spec files written via Bash"));
     }
     return {};
   };

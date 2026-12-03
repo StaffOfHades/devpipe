@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { WriteScope } from "./guardrails.js";
 import { loadPromptFile } from "./prompts.js";
-import { reviewMapFileNames, specDocumentLineCap } from "./specFormat.js";
+import { observationsFileName, reviewMapFileNames, specDocumentLineCap } from "./specFormat.js";
 import { tddStubToken, type TestFramework } from "./tdd.js";
 
 // What code knows about the tdd stage's work, computed by the pipeline from the worktree;
@@ -62,7 +62,7 @@ export function reviewMapInstruction(reviewDirectory: string): string {
 export function observationsInstruction(workingFolder: string): string {
   return (
     `Friction or surprises in devpipe itself (not this repository's code) go one line each in ` +
-    `${workingFolder}/observations.md, never in your output artifact — follow the observations skill.`
+    `${workingFolder}/${observationsFileName}, never in your output artifact — follow the observations skill.`
   );
 }
 
@@ -95,7 +95,8 @@ function tddWorkInstruction(specDirectory: string, tddPromptContext: TddPromptCo
     `Write the failing tests for the DECIDED solution into the repository, each under its framework's ` +
     `expected-failure marker, and ${specDirectory}/${tddPlanFileName}: every acceptance criterion in ` +
     `requirements.md mapped to at least one test (file and test name) or to a one-line reason it is not ` +
-    `unit-testable, then the implementation outline, each test mapped to an outline step. ${specAuthoringInstruction}`
+    `unit-testable, then the implementation outline, each test mapped to an outline step. ${specAuthoringInstruction} ` +
+    observationsInstruction(specDirectory)
   );
 }
 
@@ -157,12 +158,12 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `Task: ${taskDescription}\n\n` +
       `Write ${specDirectory}/requirements.md. ` +
       `Include: goal, acceptance criteria, constraints, out-of-scope, open questions. ` +
-      specAuthoringInstruction,
+      `${specAuthoringInstruction} ${observationsInstruction(specDirectory)}`,
     buildRetryPrompt: (specDirectory, retryContextFileName) =>
       `Read ${specDirectory}/requirements.md and ${specDirectory}/${retryContextFileName}. ` +
       `The web research in ${retryContextFileName} answers your NEEDS-WEB: questions. Resolve ` +
       `each NEEDS-WEB: line with a DECIDED: line grounded in those findings and update the ` +
-      `rest of the document accordingly, editing in place. ${specAuthoringInstruction}`,
+      `rest of the document accordingly, editing in place. ${specAuthoringInstruction} ${observationsInstruction(specDirectory)}`,
     buildInteractivePrompt: (specDirectory, taskDescription) =>
       `Task: ${taskDescription}\n\n` +
       `Draft ${specDirectory}/requirements.md following the spec-authoring skill (goal, ` +
@@ -172,7 +173,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `into requirements.md, recording conversational decisions as DECIDED: lines and ` +
       `resolving OPEN: lines the same way. ${editInPlaceInstruction}` +
       `Anything decided in this conversation must land in the file — the transcript is ` +
-      `discarded. ${openQuestionsInFileInstruction} Iterate until I approve.`,
+      `discarded. ${openQuestionsInFileInstruction} ${observationsInstruction(specDirectory)} Iterate until I approve.`,
     interactive: true,
     outputArtifact: "requirements.md",
   },
@@ -187,12 +188,12 @@ export const pipelineStages: PipelineStageDefinition[] = [
     buildPrompt: (specDirectory) =>
       `Read ${specDirectory}/requirements.md. Investigate the codebase and write ` +
       `${specDirectory}/research.md: relevant files with line references, existing patterns ` +
-      `to follow, integration points, and risks. ${specAuthoringInstruction}`,
+      `to follow, integration points, and risks. ${specAuthoringInstruction} ${observationsInstruction(specDirectory)}`,
     buildRetryPrompt: (specDirectory, retryContextFileName) =>
       `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md, and ` +
       `${specDirectory}/${retryContextFileName}. The web research in ${retryContextFileName} ` +
       `answers your NEEDS-WEB: questions. Resolve each NEEDS-WEB: line in research.md with a ` +
-      `DECIDED: line grounded in those findings, editing in place. ${specAuthoringInstruction}`,
+      `DECIDED: line grounded in those findings, editing in place. ${specAuthoringInstruction} ${observationsInstruction(specDirectory)}`,
     outputArtifact: "research.md",
   },
   {
@@ -205,7 +206,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
     buildPrompt: (specDirectory, needsWebQuestions) =>
       `Questions to research:\n${needsWebQuestions}\n\n` +
       `Answer each using web search. Write ${specDirectory}/web-research.md: one section per ` +
-      `question with findings and source URLs. ${specAuthoringInstruction}`,
+      `question with findings and source URLs. ${specAuthoringInstruction} ${observationsInstruction(specDirectory)}`,
     outputArtifact: "web-research.md",
   },
   {
@@ -224,7 +225,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `any acceptance criteria an archetype cannot satisfy. Close with ` +
       `'DECIDED: solution <slug-or-hybrid> — <why>' when one dominates or they converge, or ` +
       `an 'OPEN:' question presenting the choice when they genuinely diverge. Under ` +
-      `${specDocumentLineCap} lines. ${requirementsAmendmentInstruction}`,
+      `${specDocumentLineCap} lines. ${requirementsAmendmentInstruction} ${observationsInstruction(specDirectory)}`,
     buildInteractivePrompt: (specDirectory, taskDescription) =>
       `Task: ${taskDescription}\n\n` +
       `Draft ${specDirectory}/solution.md following the spec-authoring skill: the build ` +
@@ -235,7 +236,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `recommendation if one dominates. I will choose, adjust, or mix; record the outcome as ` +
       `'DECIDED: solution <slug-or-hybrid> — <why>' in the file. ${editInPlaceInstruction}` +
       `Anything decided in this conversation must land in the file — the transcript is ` +
-      `discarded. ${openQuestionsInFileInstruction} Iterate until I approve.`,
+      `discarded. ${openQuestionsInFileInstruction} ${observationsInstruction(specDirectory)} Iterate until I approve.`,
     interactive: true,
     outputArtifact: "solution.md",
   },
@@ -271,7 +272,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md, and ` +
       `${specDirectory}/solution.md. Implement the DECIDED solution. ` +
       implementTddTargetInstruction(specDirectory, tddPromptContext) +
-      `${implementationNotesInstruction(specDirectory)} Run tests before declaring completion.`,
+      `${implementationNotesInstruction(specDirectory)} ${observationsInstruction(specDirectory)} Run tests before declaring completion.`,
     buildRetryPrompt: (specDirectory, retryContextFileName, tddPromptContext) =>
       `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md, ` +
       `${specDirectory}/solution.md, and ${specDirectory}/${retryContextFileName}. Your ` +
@@ -280,7 +281,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       implementTddTargetInstruction(specDirectory, tddPromptContext) +
       `${implementationNotesInstruction(specDirectory)} Update the notes in place: a decision ` +
       `this attempt changes gets a new DECIDED: line superseding the old one, never a history ` +
-      `of attempts. Run tests before declaring completion.`,
+      `of attempts. ${observationsInstruction(specDirectory)} Run tests before declaring completion.`,
     outputArtifact: "implementation-notes.md",
   },
   {
@@ -300,7 +301,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `git diff ${baseCommitSha ?? "<base commit>"} via Bash to see all changes. Write ` +
       `${specDirectory}/review.md with findings and a verdict line: VERDICT: APPROVE or ` +
       `VERDICT: REQUEST_CHANGES. ${reviewMapInstruction(specDirectory)} ${specAuthoringInstruction} ` +
-      `Cite command output by what it showed, never by pasting it.`,
+      `Cite command output by what it showed, never by pasting it. ${observationsInstruction(specDirectory)}`,
     outputArtifact: "review.md",
   },
   {
@@ -325,7 +326,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `If ${specDirectory}/issue.md exists, also write ` +
       `${specDirectory}/ticket-note.md: a 3-6 sentence update for the ticket's watchers — ` +
       `what was built and any issues surfaced in review.md; no pipeline internals. Do not ` +
-      `post anything anywhere.`,
+      `post anything anywhere. ${observationsInstruction(specDirectory)}`,
     outputArtifact: "merge-request.md",
   },
   {
@@ -339,14 +340,15 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `Read ${documentPath}. Break it down into the smallest set of independently ` +
       `deliverable tickets and write ${documentDirectory}/tickets.md: one '## TICKET: <title>' ` +
       `section per ticket with a self-contained body, optional 'PARENT:' and 'RELATES:' lines, ` +
-      `parents before children. Investigate the repository where it sharpens a ticket's scope.`,
+      `parents before children. Investigate the repository where it sharpens a ticket's scope. ` +
+      observationsInstruction(documentDirectory),
     buildInteractivePrompt: (documentDirectory, documentPath) =>
       `Read ${documentPath}. Draft ${documentDirectory}/tickets.md: one '## TICKET: <title>' ` +
       `section per ticket with a self-contained body, optional 'PARENT:' and 'RELATES:' lines, ` +
       `parents before children. Then present the breakdown in chat, tersely: each ticket in a ` +
       `line, your scoping concerns, and any question you need answered. I will merge, split, ` +
       `re-scope, or drop tickets; fold every adjustment into the file. ${editInPlaceInstruction}` +
-      `The transcript is discarded. Iterate until I approve.`,
+      `The transcript is discarded. ${observationsInstruction(documentDirectory)} Iterate until I approve.`,
     interactive: true,
     outputArtifact: "tickets.md",
   },
