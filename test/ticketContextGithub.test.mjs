@@ -304,13 +304,15 @@ test("github: a body or comment over 10000 chars is cut at 10000 with a marker n
 test("github: a linked ticket that keeps failing prints one failure line naming it, is retried, and the other parts are recorded (AC8)", { todo: true }, async () => {
   const fixture = richGithubFixture();
   fixture.failures = [{ cli: "gh", target: "^(issue:owner/repo#31|api:repos/owner/repo/issues/31)$", times: -1, kind: "error" }];
-  const { issueText, extrasText, capturedLines, calls } = await fetchGithubTicket(fixture);
+  const fetched = await fetchGithubTicket(fixture);
+  const { issueText, capturedLines, calls } = fetched;
   const printedFailures = failureLines(capturedLines);
   assert.equal(printedFailures.length, 1, capturedLines.join("\n"));
   assert.match(printedFailures[0], /#31/);
   assert.ok(callsReadingIssue(calls, 31).length >= 2, "the failing read was retried");
   assert.ok(markdownSection(issueText, "Comments")?.includes("First comment"));
   assert.ok(markdownSection(issueText, "Parent")?.includes("Parent body: the epic goal."));
+  const extrasText = fetched.extrasText;
   assert.ok(extrasText?.includes("Body of 32.") && !extrasText.includes("Body of 31"));
 });
 
