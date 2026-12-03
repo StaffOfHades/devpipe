@@ -74,10 +74,13 @@ async function fetchGithubTicket(fixture, ticketReference = "27") {
   try {
     const repositoryDirectory = trackerRepository("github");
     const { result: trackerTicket, capturedLines } = await captureConsoleLines(() => fetchTrackerTicket(repositoryDirectory, ticketReference));
+    // Read lazily: a test about issue.md alone fails on its own behavior, not on the extras export.
     return {
       trackerTicket,
       issueText: trackerTicketMarkdown(trackerTicket),
-      extrasText: issueExtrasMarkdown(trackerTicket),
+      get extrasText() {
+        return issueExtrasMarkdown(trackerTicket);
+      },
       capturedLines,
       calls: fakeClis.calls(),
     };
