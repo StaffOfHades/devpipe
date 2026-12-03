@@ -46,6 +46,10 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 - The plan.md rule behind halt-on-divergent-solutions has one passing sample.
 - TDD stage (0025): `tdd-writes-marked-failing-tests` never shown failing without the stage; the implement and review tdd prompt additions have no eval; the interactive tdd session and its halts (AC2c, AC7a, AC7b, red check) never fired live. The red check and unmark ran live only against node:test on Node 26.12 under `npm test` (the leftover check and subtest ordering are unit-tested only); jest, vitest and RSpec never run (the RSpec JSON path is unit-tested with a fake runner) — SPEC_OPTS adding vs replacing formats, `pending_message` values for marked and skipped examples (read from RSpec's source), jest-circus judged by dependencies, vitest `import()` of a missing file failing inside the test.
 
+### Observations
+
+- Observations (0028): `solution-records-devpipe-friction` never shown failing on the old prompts; harvest after a normal stage end, after a halt and at standalone review, `devpipe observe` and the eval harness's `DEVPIPE_OBSERVATIONS_LOG` isolation are unit-tested or read only — no live run has written an observation yet.
+
 ## Accepted limits and costs
 
 - Haiku rewrites the summary 2–3 times per merge-request stage, each a checkpoint commit.
@@ -53,4 +57,5 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 - A large untracked build output left by a non-owning stage is moved into the spec folder.
 - A SIGTERM sent to devpipe's pid alone, not its process group, during sync work is logged against the step where it lands, and publish can open the MR before the interrupt is written (0027). Ctrl+C is attributed correctly.
 - A setup, validation or publish child killed by SIGINT or SIGTERM counts as a user interrupt even when devpipe got no signal, so a watchdog kill skips the validation retry and exits 128 + n (0027). A validation timeout stays a named failure.
+- Observations (0028): a line edited in place is logged again as a new entry (stored verbatim, the id is content); a line a human types into `observations.md` after the last stage, or during an interactive session before the agent's next checkpoint sweeps it, is never harvested or is attributed to the stage — `devpipe observe` is the path for human notes. tickets and standalone review attribute every new line in their folder to their one stage.
 - On subscription auth `total_cost_usd` is API-equivalent — run-log and eval costs are a proxy, not spend.
