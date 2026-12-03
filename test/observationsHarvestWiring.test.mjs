@@ -120,7 +120,7 @@ function observationsLogLines(observationsLogPath) {
 
 const freshObservationsLogPath = () => join(mkdtempSync(join(tmpdir(), "devpipe-harvest-log-")), "observations.jsonl");
 
-test("a pipeline stage that ends by a thrown error still harvests its observation, attributed to it, with the checkout as repository", { todo: true }, async () => {
+test("a pipeline stage that ends by a thrown error still harvests its observation, attributed to it, with the checkout as repository", async () => {
   const { modelForStageAtTier } = await import(routerModulePath);
   const checkoutDirectory = resumableCheckout();
   const observationsLogPath = freshObservationsLogPath();
@@ -149,7 +149,7 @@ test("a pipeline stage that ends by a thrown error still harvests its observatio
   assert.equal(loggedLines[0].repository, checkoutDirectory);
 });
 
-test("Ctrl+C during a stage harvests nothing; the next stage's harvest picks the line up, attributed to the interrupted stage", { todo: true }, async () => {
+test("Ctrl+C during a stage harvests nothing; the next stage's harvest picks the line up, attributed to the interrupted stage", async () => {
   const checkoutDirectory = resumableCheckout();
   const observationsLogPath = freshObservationsLogPath();
   const fakeStage = fakeClaudeWritingObservation({
@@ -181,7 +181,7 @@ test("Ctrl+C during a stage harvests nothing; the next stage's harvest picks the
   );
 });
 
-test("a tickets run harvests its document folder's observations as the tickets stage, even when the stage throws", { todo: true }, async () => {
+test("a tickets run harvests its document folder's observations as the tickets stage, even when the stage throws", async () => {
   const { runTicketBreakdown } = await import(ticketsModulePath);
   const { modelForStageAtTier } = await import(routerModulePath);
   const repositoryDirectory = realpathSync(mkdtempSync(join(tmpdir(), "devpipe-harvest-tickets-")));
