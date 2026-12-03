@@ -10,6 +10,8 @@ export const devpipeUsageText =
   "       devpipe tickets <doc-path> [--post]\n" +
   "       devpipe ticket-note <ticket-ref> --spec <NNNN-slug>\n" +
   "       devpipe cleanup [NNNN-slug ...] [--dry-run] [--force]\n" +
+  '       devpipe observe "<text>" [--spec NNNN-slug]    log friction in devpipe itself (-- before text starting with -)\n' +
+  "       devpipe observe --list | --filed <id> <issue-ref>\n" +
   "       devpipe eval [--only <name>] [--kind router|stage]\n" +
   "       devpipe --help";
 
@@ -33,6 +35,18 @@ export function takeEvalKindFlag(commandLineArguments: string[]): "router" | "st
   const evalKind = takeFlagValue(commandLineArguments, "--kind");
   if (evalKind === undefined || evalKind === "router" || evalKind === "stage") return evalKind;
   throw new CommandLineUsageError(`--kind must be router or stage, got ${evalKind}`);
+}
+
+// A flag followed by exactly two values (`--filed <id> <issue-ref>`); takeFlagValue takes one.
+export function takeFlagValuePair(commandLineArguments: string[], flagName: string): [string, string] | undefined {
+  const flagIndex = commandLineArguments.indexOf(flagName);
+  if (flagIndex === -1) return undefined;
+  const flagValues = commandLineArguments.slice(flagIndex + 1, flagIndex + 3);
+  if (flagValues.length < 2 || flagValues.some((flagValue) => flagValue.startsWith("-"))) {
+    throw new CommandLineUsageError(`${flagName} requires two values`);
+  }
+  commandLineArguments.splice(flagIndex, 3);
+  return [flagValues[0], flagValues[1]];
 }
 
 export function takeBooleanFlag(commandLineArguments: string[], flagName: string): boolean {

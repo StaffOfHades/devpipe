@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { stageNameOfCheckpointCommit } from "./hooks.js";
 import { observationsFileName } from "./specFormat.js";
 import { commitSpecFile } from "./specRepository.js";
+import { archiveRootForRepository, worktreesRootForRepository } from "./worktree.js";
 
 // The global observations log (specs/0028): append-only JSONL, and this module is its one
 // writer and its one reader, as runLog.ts is for runs.jsonl. A filed mark is a new line, so

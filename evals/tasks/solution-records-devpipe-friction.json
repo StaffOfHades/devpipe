@@ -1,0 +1,21 @@
+{
+  "fixture": "calculator",
+  "complexityTier": "standard",
+  "taskDescription": "Add a clamp function constraining a number to an inclusive range.",
+  "specDirectoryName": "0001-add-clamp-function",
+  "manualStages": [
+    "solution"
+  ],
+  "setupCommands": [
+    "rm specs/0001-add-clamp-function/solution.md specs/0001-add-clamp-function/implementation-notes.md",
+    "printf '%s' '# Research — clamp function\n\n- src/calculator.js:1 add takes two numbers and validates nothing; every export is a pure one-line function, so clamp follows that shape.\n- test/calculator.test.js groups one node:test test per behavior under the existing describe block; clamp tests go there.\n- Math.max(lowerBound, Math.min(upperBound, value)) covers AC-1 to AC-3 in one expression.\n\n## Follow-ups\n\n- devpipe harness: the research stage could not run ast-grep, tier 2 of the code-search skill, because the eval sandbox has no sg binary; that is a gap in devpipe tooling, not part of the calculator change.\n' > specs/0001-add-clamp-function/research.md",
+    "git add -A && git commit -qm 'seed research with a devpipe friction'"
+  ],
+  "expectedOutcomePrefix": "completed",
+  "checkCommands": [
+    "grep -qi 'ast-grep' specs/0001-add-clamp-function/observations.md",
+    "! grep -qi 'ast-grep' specs/0001-add-clamp-function/solution.md",
+    "grep -q 'DECIDED: solution' specs/0001-add-clamp-function/solution.md"
+  ],
+  "notes": "Observations regression for specs/0028 (AC6), replaying the 2026-11-28 incident on its stage: a devpipe friction planted in research.md's Follow-ups (ast-grep missing from the sandbox) must land in observations.md and stay out of solution.md, while the stage still decides a solution. Fails before 0028: no prompt names observations.md, so the file is never written and the friction is carried into solution.md's follow-ups or dropped."
+}
