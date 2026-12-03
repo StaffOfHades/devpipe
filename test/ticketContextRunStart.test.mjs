@@ -89,12 +89,21 @@ test("an --issue run with no linked or child ticket writes no issue-extras.md an
 
 test("the default summary step makes no model call and writes no file (AC13)", { todo: true }, async () => {
   const { summarizeTicketContext } = await import(trackerModulePath);
+  const summaryClaudeDirectory = mkdtempSync(join(tmpdir(), "devpipe-summary-claude-"));
+  const summaryClaudeMarkerPath = join(summaryClaudeDirectory, "claude-called");
+  const summaryClaudeBinaryPath = join(summaryClaudeDirectory, "claude");
+  writeFileSync(summaryClaudeBinaryPath, `#!/bin/sh\necho called >> "${summaryClaudeMarkerPath}"\nexit 1\n`, { mode: 0o755 });
   const specDirectory = mkdtempSync(join(tmpdir(), "devpipe-summary-step-"));
   writeFileSync(join(specDirectory, "issue.md"), issueMarkdownText);
   writeFileSync(join(specDirectory, "issue-extras.md"), issueExtrasText);
-  await summarizeTicketContext(specDirectory);
+  process.env.DEVPIPE_CLAUDE_BINARY = summaryClaudeBinaryPath;
+  try {
+    await summarizeTicketContext(specDirectory);
+  } finally {
+    process.env.DEVPIPE_CLAUDE_BINARY = fakeClaudeBinaryPath;
+  }
   assert.deepEqual(readdirSync(specDirectory).sort(), ["issue-extras.md", "issue.md"]);
-  assert.ok(!existsSync(claudeCallMarkerPath), "no model call");
+  assert.ok(!existsSync(summaryClaudeMarkerPath), "no model call");
 });
 
 test("`devpipe --issue` fetches the ticket context, writes issue.md and issue-extras.md into the spec folder, and prints a failed part's line (AC5, AC6b, AC8)", { todo: true }, async () => {
