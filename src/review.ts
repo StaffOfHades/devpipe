@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { detectForge, fetchForgeIssue, forgeIssueMarkdown, type ForgeName } from "./forge.js";
+import { harvestObservations } from "./observations.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
 import { formatStageBanner, formatStageDone } from "./terminal.js";
 import {
@@ -17,7 +18,7 @@ import { reviewMapFileNames, reviewMapFiles, reviewMapHaltCondition } from "./sp
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
 import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "./runLog.js";
 import { levelOneRouterInput, type RoutingDecision } from "./routerInput.js";
-import { pipelineStages, reviewMapInstruction } from "./stages.js";
+import { observationsInstruction, pipelineStages, reviewMapInstruction } from "./stages.js";
 import { reviewsRootForRepository, worktreesRootForRepository } from "./worktree.js";
 
 interface ForgeMergeRequest {
@@ -195,7 +196,7 @@ function mergeRequestMarkdown(mergeRequest: ForgeMergeRequest, diffStat: string)
   );
 }
 
-function buildStandaloneReviewPrompt(
+export function buildStandaloneReviewPrompt(
   reviewWorkspace: string,
   baseReference: string,
   linkedIssuesPresent: boolean,
@@ -210,7 +211,8 @@ function buildStandaloneReviewPrompt(
     `tickets, and this repository's conventions and docs. Never assume unstated intent — ` +
     `surface anything you cannot verify as a question in your findings. Write ` +
     `${reviewWorkspace}/review.md with findings (file:line references) and a verdict line: ` +
-    `VERDICT: APPROVE or VERDICT: REQUEST_CHANGES. ${reviewMapInstruction(reviewWorkspace)}`
+    `VERDICT: APPROVE or VERDICT: REQUEST_CHANGES. ${reviewMapInstruction(reviewWorkspace)} ` +
+    observationsInstruction(reviewWorkspace)
   );
 }
 
@@ -270,6 +272,7 @@ export async function runStandaloneReview(
   let reviewOutcome = "error: unknown";
   let complexityTier: ComplexityTier | undefined;
   let routingDecision: RoutingDecision | undefined;
+  let stageModelIdentifier: string | undefined;
   try {
     const routerTaskText =
       `Review merge request: ${mergeRequest.title}\n${mergeRequest.body.slice(0, 2000)}\n\n` +
@@ -285,6 +288,7 @@ export async function runStandaloneReview(
     const reviewStageDefinition = pipelineStages.find((candidate) => candidate.stageName === "review");
     if (!reviewStageDefinition) throw new Error("review stage definition missing");
     const modelIdentifier = modelForStageAtTier("review", complexityTier);
+    stageModelIdentifier = modelIdentifier;
     console.log(formatStageBanner("review", `${modelIdentifier}, standalone`, "ai"));
     const stageResult = await runStage(
       reviewStageDefinition,
@@ -313,6 +317,17 @@ export async function runStandaloneReview(
     reviewOutcome = `error: ${reviewError instanceof Error ? reviewError.message : String(reviewError)}`;
     throw reviewError;
   } finally {
+    // Same rule as a tickets run: no history in the workspace, one stage writing it.
+    if (stageModelIdentifier !== undefined) {
+      harvestObservations({
+        workingFolder: reviewWorkspace,
+        specName: basename(reviewWorkspace),
+        stageName: "review",
+        modelIdentifier: stageModelIdentifier,
+        repositoryPath: repositoryDirectory,
+        attributeWritersByCheckpointCommits: false,
+      });
+    }
     appendRunLogEntry({
       schemaVersion: 1,
       runId: randomUUID(),

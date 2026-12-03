@@ -28,7 +28,7 @@ The owner previously built this workflow as a hand-rolled multi-agent system in 
 One line per file: what it owns. Behavior detail lives in the code and in the spec summaries (`specs/index.md`).
 
 - `AGENTS.md` — this file, the instruction source; `CLAUDE.md` is a one-line `@AGENTS.md` import. Target repos work the same way (`settingSources: ["project"]`)
-- `src/index.ts`, `src/commandLine.ts` — CLI entry and flag parsing; subcommands `review`, `tickets`, `ticket-note`, `cleanup`, `eval`
+- `src/index.ts`, `src/commandLine.ts` — CLI entry and flag parsing; subcommands `review`, `tickets`, `ticket-note`, `cleanup`, `observe`, `eval`
 - `src/pipeline.ts` — `runPipeline` / `runStage`: transition loop, gates, validate node, retry caps, escalation, halt and resume messages
 - `src/runInterruption.ts` — SIGINT/SIGTERM during a run: listeners that write the run's one log line and exit, `RunInterruptedError` for sync children killed by the signal
 - `src/stages.ts` — stage definitions: tools, MCP config, write scope, turn caps, prompt builders, output artifact
@@ -45,9 +45,10 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 - `src/tickets.ts`, `src/review.ts` — `devpipe tickets <doc>` breakdown and `devpipe review <MR-ref>` standalone review, each with a separate `--post`
 - `src/evals.ts`, `evals/` — eval harness, task definitions, fixtures, committed `evals/results.jsonl`
 - `src/runLog.ts` — one JSONL line per run to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides)
+- `src/observations.ts` — observations log's one writer and reader: harvest of new `observations.md` lines after every stage exit but a signal (writer from checkpoint blame), `devpipe observe`, filed marks; `~/.devpipe/observations.jsonl` (`DEVPIPE_OBSERVATIONS_LOG` overrides)
 - `src/terminal.ts`, `src/claudeCli.ts`, `src/stageSkills.ts`, `src/prompts.ts` — console presentation; CLI binary seam and usage-limit watcher; bundled-skill install into the run; prompt loading
 - `prompts/<stage>.md` — system prompts (nine stages + router); refine behavior here, not in code
-- `.claude/skills/spec-authoring`, `.claude/skills/code-search` — skills stages load inside target repos
+- `.claude/skills/spec-authoring`, `.claude/skills/code-search`, `.claude/skills/observations` — skills stages load inside target repos
 - `skills/devpipe-handoff/SKILL.md` — user-level skill: conversation → devpipe command
 - `docs/open-items.md` — what is unverified live, accepted limits and costs; read on demand, never imported
 - `test/*.test.mjs` — free unit suite for the deterministic layer; agent behavior belongs to the eval harness
@@ -58,7 +59,7 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 
 - **Gates never fail open.** Marker lines are read through bullets, numbering, blockquotes and emphasis. A stage that leaves no output artifact, or ends early with it unchanged, halts the run (implement exempt: validate is its gate). A review without a verdict halts; REQUEST_CHANGES wins when both verdicts appear; each review round starts without review.md or its map (earlier rounds kept as `review-round-N.md`, `review-tier-1-round-N.md` …). After the verdict gate and before its edge, a missing `review-tier-1.md`, 5+ tier 1 entries, or a map file over 120 lines halts for the human; the map-completeness check is print-only. `--stages` runs keep the same gates.
 - **Validation is code.** `validationCommands` come from the `.devpipe.json` at the run's base commit, so a stage cannot redefine its gate. A timeout is a failure that names itself; an unparseable config is an error, never a skipped gate.
-- **Write scope.** Spec-writing stages write only inside the spec folder; merge-request adds the one summary; tdd adds only plan.md there plus worktree paths with `test` or `devpipe_tdd_stub` in a name, under a `spec` folder, or ending `_spec.rb` / `.spec.<js|ts>`; implement owns the worktree and, inside the spec folder, only implementation-notes.md. `.claude/settings*.json`, `.claude/hooks`, `.devpipe.json`, `.git` are unwritable everywhere; `.claude/skills` stays writable. Whatever a non-owning stage leaves in the worktree is set aside in the spec folder and the tree restored.
+- **Write scope.** Spec-writing stages write only inside the spec folder; merge-request adds the one summary; tdd adds only plan.md and observations.md there plus worktree paths with `test` or `devpipe_tdd_stub` in a name, under a `spec` folder, or ending `_spec.rb` / `.spec.<js|ts>`; implement owns the worktree and, inside the spec folder, only implementation-notes.md and observations.md (exact paths at the folder's top). `.claude/settings*.json`, `.claude/hooks`, `.devpipe.json`, `.git` are unwritable everywhere; `.claude/skills` stays writable. Whatever a non-owning stage leaves in the worktree is set aside in the spec folder and the tree restored.
 - **Bash deny list.** git push, worktree removal, network clients, forge write verbs, rm outside the worktree, repository writes from non-owning stages. Shallow parsing by design — the worktree is the isolation boundary. Guardrails apply on top of the target repo's settings and never loosen them.
 - **Outward writes are separate and never forced.** Push is plain, never forced; a rejected push records PUSH-SKIPPED. Posting a review, creating tickets and publishing a ticket note are second, human-mediated invocations (or explicit config/flag opt-in). Cleanup never touches the remote branch and keeps unmerged, dirty or unpushed runs; `--force` applies only to named runs.
 - **Resume.** The task is recorded once as `task.md`; printed resume commands are `devpipe [flags] --spec NNNN-slug --from <node>` with no task text. Flags that must survive a halt (`--issue`, `--implement-model`) are threaded into every later resume command.
@@ -74,7 +75,7 @@ Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: t
 | plan | sonnet-5-5 | sonnet-5-5 | opus-5-5 | Read, Glob, Grep, Write, Edit (spec folder) | — |
 | research | sonnet-5-5 | sonnet-5-5 | sonnet-5-5 | Read, Glob, Grep, Bash, Write, Edit (spec folder) | claude-context (opt-in) |
 | solution | skipped (status-quo stub) | sonnet-5-5 | opus-5-5 | Read, Glob, Grep, Write, Edit (spec folder) | — |
-| tdd | skipped | opus-5-5 | opus-5-5 | Read, Glob, Grep, Bash, Write, Edit (plan.md + test-shaped worktree paths) | — |
+| tdd | skipped | opus-5-5 | opus-5-5 | Read, Glob, Grep, Bash, Write, Edit (plan.md, observations.md + test-shaped worktree paths) | — |
 | implement | sonnet-5-5 | opus-5-5 | opus-5-5 | Read, Glob, Grep, Edit, Write, Bash (worktree) | — |
 | review | sonnet-5-5 | opus-5-5 | opus-5-5 | Read, Glob, Grep, Bash, Write, Edit (spec folder) | — |
 | merge-request | haiku-5-5 | haiku-5-5 | haiku-5-5 | Read, Write, Edit (spec folder + summary) | — |
