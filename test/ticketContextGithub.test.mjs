@@ -260,13 +260,13 @@ test("github: 12 mentioned tickets record 9 in full and all 12 by reference, sta
 test("github: the child omitted count comes from the tracker's total, not the page it returned (AC8c, R5a)", { todo: true }, async () => {
   const childNumbers = Array.from({ length: 10 }, (_, index) => 201 + index);
   const childIssues = Object.fromEntries(childNumbers.map((number) => [`owner/repo#${number}`, { title: `Child ${number}`, body: `Body of child ${number}.` }]));
-  const { issueText, extrasText } = await fetchGithubTicket(
+  const fetched = await fetchGithubTicket(
     githubFixtureWith({ subIssues: childNumbers.map((number) => `owner/repo#${number}`), subIssuesTotal: 12 }, childIssues),
   );
-  const linkedSection = markdownSection(issueText, "Linked tickets");
-  assert.ok(linkedSection, issueText);
+  const linkedSection = markdownSection(fetched.issueText, "Linked tickets");
+  assert.ok(linkedSection, fetched.issueText);
   assert.match(linkedSection, /\b3\b[^\n]*omitted|omitted[^\n]*\b3\b/);
-  assert.equal(childNumbers.filter((number) => extrasText?.includes(`Body of child ${number}.`)).length, 9);
+  assert.equal(childNumbers.filter((number) => fetched.extrasText?.includes(`Body of child ${number}.`)).length, 9);
 });
 
 test("github: 60 comments keep the newest 50, oldest first, with 10 earlier comments omitted (AC8d)", { todo: true }, async () => {
