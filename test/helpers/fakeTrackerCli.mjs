@@ -722,8 +722,3 @@ function fakeCurl(fixture, cliArguments) {
   }
   return { stdout };
 }
-
-export function ensureDirectory(directoryPath) {
-  mkdirSync(directoryPath, { recursive: true });
-  return directoryPath;
-}
