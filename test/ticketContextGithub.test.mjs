@@ -383,3 +383,11 @@ test("github: a gh release that rejects parent, subIssues, blockedBy and blockin
     assert.doesNotMatch(failureLine, /comment|closed|mention/i);
   }
 });
+
+test("github: a ticket with no extra context but a body over 10000 chars is still cut at 10000 with the marker (R5a over R6)", { todo: true }, async () => {
+  const fetched = await fetchGithubTicket(githubFixtureWith({ body: "A".repeat(10000) + "B".repeat(5000) }));
+  assert.ok(fetched.issueText.startsWith("# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\n\n"));
+  assert.ok(fetched.issueText.includes("A".repeat(10000)) && !fetched.issueText.includes("BBBBB"), "cut at 10000");
+  assert.ok(fetched.issueText.includes("[truncated at 10000 chars — full text: https://github.com/owner/repo/issues/27]"));
+  assert.equal(fetched.extrasText, undefined);
+});
