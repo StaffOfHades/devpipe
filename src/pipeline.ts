@@ -83,7 +83,12 @@ import {
   type SpecDocumentSnapshot,
 } from "./specFormat.js";
 export { extractMarkerLines, extractUnresolvedMarkerLines, reviewVerdict } from "./specFormat.js";
-import { publishMergeRequestTicketNote, readTrackerConfig } from "./tracker.js";
+import {
+  issueExtrasFileName,
+  publishMergeRequestTicketNote,
+  readTrackerConfig,
+  summarizeTicketContext as summarizeTrackerTicketContext,
+} from "./tracker.js";
 import {
   ensureRunWorktree,
   archiveRootForRepository,
@@ -1017,6 +1022,9 @@ export interface RunPipelineOptions {
   interactiveEnabled?: boolean;
   worktreeEnabled?: boolean;
   issueMarkdown?: string;
+  issueExtrasMarkdown?: string;
+  // Replaced only by tests: the summary step's call point and order are what they pin.
+  summarizeTicketContext?: (specDirectory: string) => void;
   issueReference?: string;
   publishTicketOverride?: boolean;
   implementModelOverride?: string;
@@ -1038,6 +1046,8 @@ export async function runPipeline(
     interactiveEnabled = true,
     worktreeEnabled = true,
     issueMarkdown,
+    issueExtrasMarkdown,
+    summarizeTicketContext = summarizeTrackerTicketContext,
     issueReference,
     publishTicketOverride,
     implementModelOverride,
@@ -1103,7 +1113,14 @@ export async function runPipeline(
       requestedTaskDescription,
       workingDirectory,
       specDirectoryName,
-      { worktreeEnabled, resumed: resumeSpecDirectoryName !== undefined, issueMarkdown, resumeRetryContextFileName },
+      {
+        worktreeEnabled,
+        resumed: resumeSpecDirectoryName !== undefined,
+        issueMarkdown,
+        issueExtrasMarkdown,
+        summarizeTicketContext,
+        resumeRetryContextFileName,
+      },
       runStepTracker,
     );
     const { executionDirectory, specDirectory, publishArchivePath, taskDescription } = runStart;
@@ -1461,6 +1478,8 @@ interface RunStartOptions {
   worktreeEnabled: boolean;
   resumed: boolean;
   issueMarkdown?: string;
+  issueExtrasMarkdown?: string;
+  summarizeTicketContext: (specDirectory: string) => void;
   resumeRetryContextFileName?: string;
 }
 
@@ -1473,7 +1492,8 @@ function startRun(
   runStartOptions: RunStartOptions,
   runStepTracker: RunStepTracker,
 ): RunStartContext {
-  const { worktreeEnabled, resumed, issueMarkdown, resumeRetryContextFileName } = runStartOptions;
+  const { worktreeEnabled, resumed, issueMarkdown, issueExtrasMarkdown, summarizeTicketContext, resumeRetryContextFileName } =
+    runStartOptions;
   let executionDirectory = workingDirectory;
   if (worktreeEnabled) {
     runStepTracker.currentStep = "worktree";
@@ -1513,8 +1533,13 @@ function startRun(
   runStepTracker.currentStep = "task";
   const taskDescription = resolveTaskDescription(requestedTaskDescription, specDirectory);
   if (!resumed) {
+    if (issueMarkdown) {
+      runStepTracker.currentStep = "ticket context";
+      writeSpecFile(specDirectory, "issue.md", issueMarkdown);
+      if (issueExtrasMarkdown) writeSpecFile(specDirectory, issueExtrasFileName, issueExtrasMarkdown);
+      summarizeTicketContext(specDirectory);
+    }
     runStepTracker.currentStep = "base commit";
-    if (issueMarkdown) writeSpecFile(specDirectory, "issue.md", issueMarkdown);
     recordBaseCommit(specDirectory, executionDirectory);
   }
   return { executionDirectory, specDirectory, publishArchivePath, taskDescription };

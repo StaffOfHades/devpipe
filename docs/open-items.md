@@ -9,6 +9,8 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 - GitLab, Bitbucket and Jira paths everywhere (issue fetch, MR create and state lookup, review post, tracker writes, Jira transitions): code-complete, never run — no credentials.
 - `devpipe review --post --formal` (GitHub forbids formal reviews on your own PR); cross-fork PR fetch.
 - Configured `publishOnMergeRequest` (only the flag override exercised).
+- Ticket context (0030): every tracker path is unit-tested against fake gh/glab/curl only; GitLab and Jira never run. Stubbed, UNCONFIRMED shapes: gh `parent` / `subIssues` / `blockedBy` / `blocking` node keys (number, title, url, repository) and `closedByPullRequestsReferences` entries; glab `references.full` and the notes `activity_filter`; the GitLab work-item hierarchy query (`workItems(iid:)`, `reference(full: true)`, `children.count`, DESCRIPTION widget) and whether `glab api graphql` exits non-zero on a field error (it prints a failure line if so); Jira's embedded comment page, the comment endpoint's `orderBy=created`, `/search/jql` vs `/search`, remote-link `object{url, title}`.
+- Bitbucket Issues were removed by Atlassian on 2026-08-20 (endpoints answer 410): `--issue` on a Bitbucket tracker fails at the fetch; dropping the path or pointing Bitbucket repos at Jira is a follow-up issue.
 
 ### Research tooling
 
