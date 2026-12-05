@@ -22,7 +22,56 @@ export interface TrackerTicket {
   url: string;
   title: string;
   body: string;
+  ticketContext?: TicketContext;
 }
+
+export interface TicketComment {
+  author: string;
+  createdAt: string;
+  body: string;
+}
+
+export interface ContextTicket {
+  relation: string;
+  reference: string;
+  url: string;
+  title: string;
+  body: string;
+}
+
+export interface ReferencedTicket {
+  relation: string;
+  reference: string;
+  url: string;
+}
+
+export interface RemoteLink {
+  url: string;
+  title?: string;
+}
+
+// What an --issue run records around the ticket, one hop out (specs/0030). Bodies are already
+// cut to the run-off cap; omitted counts are the tracker's true totals beyond what is recorded.
+export interface TicketContext {
+  comments: TicketComment[];
+  omittedCommentCount: number;
+  parent?: ContextTicket;
+  fullTickets: ContextTicket[];
+  referencedTickets: ReferencedTicket[];
+  omittedChildCount: number;
+  omittedLinkedCount: number;
+  remoteLinks: RemoteLink[];
+}
+
+export const issueExtrasFileName = "issue-extras.md";
+
+const maximumFullChildTickets = 9;
+const maximumFullLinkedTickets = 9;
+const maximumRecordedComments = 50;
+const maximumRecordedTextCharacters = 10000;
+const trackerReadTimeoutMilliseconds = 30_000;
+const trackerReadRetryDelayMilliseconds = 1_000;
+const trackerReadOutputLimitBytes = 64 * 1024 * 1024;
 
 export function readTrackerConfig(repositoryDirectory: string): TrackerConfig {
   const configPath = join(repositoryDirectory, ".devpipe.json");
