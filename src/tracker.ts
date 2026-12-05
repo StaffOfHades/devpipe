@@ -592,11 +592,13 @@ function fetchGithubTicket(repositoryDirectory: string, ticketReference: string)
 
 // ---------------------------------------------------------------- GitLab
 
-// Children are capped at the read limit in the query itself; `count` still gives the true total.
+// One page of children at GitLab's 100-node maximum, so the overflow past the nine read in full is
+// still listed by reference (R5a); `count` gives the true total beyond the page.
+const gitlabChildPageSize = 100;
 const gitlabHierarchyQuery =
   "query($fullPath: ID!, $iid: String!) { project(fullPath: $fullPath) { workItems(iid: $iid) { nodes { widgets { type " +
   "... on WorkItemWidgetHierarchy { parent { ...relatedWorkItem } " +
-  `children(first: ${maximumFullChildTickets}) { count nodes { ...relatedWorkItem } } } } } } } } ` +
+  `children(first: ${gitlabChildPageSize}) { count nodes { ...relatedWorkItem } } } } } } } } ` +
   "fragment relatedWorkItem on WorkItem { iid title webUrl reference(full: true) " +
   "widgets { type ... on WorkItemWidgetDescription { description } } }";
 
