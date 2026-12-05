@@ -377,7 +377,10 @@ test("github: a gh release that rejects parent, subIssues, blockedBy and blockin
   assert.ok(linkedLineFor(linkedSection, "https://github.com/owner/repo/pull/45").includes("closed by"));
   assert.ok(linkedLineFor(linkedSection, issueUrl("owner/repo#33")).includes("mentioned"));
   const printedFailures = failureLines(capturedLines);
-  assert.ok(printedFailures.length >= 1, "the rejected parts are named");
+  for (const rejectedPartPattern of [/parent/i, /child|sub-issue/i, /blocked/i, /blocking/i]) {
+    const namingLines = printedFailures.filter((failureLine) => rejectedPartPattern.test(failureLine));
+    assert.equal(namingLines.length, 1, `one failure line for ${rejectedPartPattern}:\n${printedFailures.join("\n")}`);
+  }
   for (const failureLine of printedFailures) {
     assert.match(failureLine, /parent|child|sub-issue|blocked|blocking/i);
     assert.doesNotMatch(failureLine, /comment|closed|mention/i);
