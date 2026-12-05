@@ -477,6 +477,23 @@ function fakeGlab(fixture, cliArguments) {
   failWith(`fake glab: unsupported command: ${cliArguments.join(" ")}`);
 }
 
+// GitLab returns at most `first` children per page while `count` keeps the true total; a fake that
+// ignored the page size would hide a query that drops the overflow before it can be listed (R5a).
+function graphqlResponseHonoringChildPage(graphqlResponse, fieldValues) {
+  const queryText = fieldValues.find((fieldValue) => fieldValue.startsWith("query="))?.slice("query=".length) ?? "";
+  const childPageSizeMatch = /children\s*\(\s*first\s*:\s*(\d+)/.exec(queryText);
+  if (!childPageSizeMatch) return graphqlResponse;
+  const pagedResponse = structuredClone(graphqlResponse);
+  for (const workItem of pagedResponse?.data?.project?.workItems?.nodes ?? []) {
+    for (const widget of workItem?.widgets ?? []) {
+      if (widget?.type === "HIERARCHY" && Array.isArray(widget.children?.nodes)) {
+        widget.children.nodes = widget.children.nodes.slice(0, Number(childPageSizeMatch[1]));
+      }
+    }
+  }
+  return pagedResponse;
+}
+
 function fakeGlabApi(fixture, apiArguments) {
   const argumentList = [...apiArguments];
   const paginateAll = takeFlag(argumentList, "--paginate");
