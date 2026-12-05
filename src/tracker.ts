@@ -786,11 +786,9 @@ function jiraChildSearch(issueKey: string): { issues: any[]; total: number } {
 const jiraKeyPattern = /(?<![\w-])([A-Z][A-Z0-9_]+-\d+)(?![\w-])/g;
 
 function fetchJiraTicket(ticketReference: string): TrackerTicket {
-  const issueJson = JSON.parse(
-    readTrackerWithRetry(() =>
-      jiraRequest(`/rest/api/2/issue/${ticketReference}?fields=summary,description,comment,issuelinks,parent,subtasks`, "GET"),
-    ),
-  );
+  const { jiraBaseUrl, jiraCredentials } = jiraConnection();
+  const issueApiUrl = `${jiraBaseUrl}/rest/api/2/issue/${ticketReference}?fields=summary,description,comment,issuelinks,parent,subtasks`;
+  const issueJson = readTrackerWithRetry(() => JSON.parse(runTrackerRead("curl", ["-sf", "-u", jiraCredentials, issueApiUrl])));
   const ticketKey: string = issueJson.key;
   const issueFields = issueJson.fields ?? {};
   const baseTicket: TrackerTicket = {
