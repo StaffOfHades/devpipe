@@ -106,7 +106,7 @@ function linkedLineFor(linkedSection, url) {
   return matchingLines[0];
 }
 
-test("github: comments are recorded oldest first, each with author, timestamp and body (AC1, AC11)", { todo: true }, async () => {
+test("github: comments are recorded oldest first, each with author, timestamp and body (AC1, AC11)", async () => {
   const { issueText } = await fetchGithubTicket(richGithubFixture());
   const commentsSection = markdownSection(issueText, "Comments");
   assert.ok(commentsSection, `no ## Comments section:\n${issueText}`);
@@ -126,7 +126,7 @@ test("github: comments are recorded oldest first, each with author, timestamp an
   }
 });
 
-test("github: the parent issue is recorded with reference, URL, title and body (AC3, AC11)", { todo: true }, async () => {
+test("github: the parent issue is recorded with reference, URL, title and body (AC3, AC11)", async () => {
   const { issueText } = await fetchGithubTicket(richGithubFixture());
   const parentSection = markdownSection(issueText, "Parent");
   assert.ok(parentSection, `no ## Parent section:\n${issueText}`);
@@ -136,7 +136,7 @@ test("github: the parent issue is recorded with reference, URL, title and body (
   assert.ok(parentSection.includes("Parent body: the epic goal."));
 });
 
-test("github: sub-issues, blocked-by, blocking, closing PRs and mentions each get one line in issue.md and one full entry in issue-extras.md (AC5, AC11)", { todo: true }, async () => {
+test("github: sub-issues, blocked-by, blocking, closing PRs and mentions each get one line in issue.md and one full entry in issue-extras.md (AC5, AC11)", async () => {
   const fetched = await fetchGithubTicket(richGithubFixture());
   const { issueText } = fetched;
   const linkedSection = markdownSection(issueText, "Linked tickets");
@@ -166,7 +166,7 @@ test("github: sub-issues, blocked-by, blocking, closing PRs and mentions each ge
   assert.ok(!linkedSection.includes(issueUrl("owner/repo#27")), "the ticket never links itself");
 });
 
-test("github: linked and child tickets are one hop — their comments, links, children and mentions are never fetched (AC6)", { todo: true }, async () => {
+test("github: linked and child tickets are one hop — their comments, links, children and mentions are never fetched (AC6)", async () => {
   const fetched = await fetchGithubTicket(richGithubFixture());
   const { issueText, calls } = fetched;
   assert.ok(callsReadingIssue(calls, 31).length >= 1, "#31 itself is fetched");
@@ -185,7 +185,7 @@ test("github: linked and child tickets are one hop — their comments, links, ch
   assert.ok(!issueText.includes("Comment on 31") && !extrasText.includes("Comment on 31"));
 });
 
-test("github: URLs from the body and comments are recorded once each under Remote links, and none is requested (AC7)", { todo: true }, async () => {
+test("github: URLs from the body and comments are recorded once each under Remote links, and none is requested (AC7)", async () => {
   const { issueText, calls } = await fetchGithubTicket(richGithubFixture());
   const remoteLinksSection = markdownSection(issueText, "Remote links");
   assert.ok(remoteLinksSection, `no ## Remote links section:\n${issueText}`);
@@ -197,7 +197,7 @@ test("github: URLs from the body and comments are recorded once each under Remot
   assert.deepEqual(urlRequests, [], "a recorded URL is never requested");
 });
 
-test("github: an enriched issue.md keeps its header, names issue-extras.md, and orders body, parent, linked, remote links, comments; the task pointer is unchanged (AC6b, AC10, R6)", { todo: true }, async () => {
+test("github: an enriched issue.md keeps its header, names issue-extras.md, and orders body, parent, linked, remote links, comments; the task pointer is unchanged (AC6b, AC10, R6)", async () => {
   const { issueTaskDescription } = await import(trackerModulePath);
   const { trackerTicket, issueText } = await fetchGithubTicket(richGithubFixture());
   assert.ok(
@@ -217,7 +217,7 @@ test("github: an enriched issue.md keeps its header, names issue-extras.md, and 
   );
 });
 
-test("github: a ticket with comments but no linked or child ticket writes no issue-extras.md and names none (AC6b, AC4)", { todo: true }, async () => {
+test("github: a ticket with comments but no linked or child ticket writes no issue-extras.md and names none (AC6b, AC4)", async () => {
   const { issueText, extrasText } = await fetchGithubTicket(
     githubFixtureWith({ comments: [{ id: 1, author: "ana", createdAt: "2026-11-01T10:00:00Z", body: "Only a comment." }] }),
   );
@@ -227,7 +227,7 @@ test("github: a ticket with comments but no linked or child ticket writes no iss
   assert.equal(markdownSection(issueText, "Parent"), undefined, "no parent, no parent section");
 });
 
-test("github: a ticket with a parent but no comments has no comment section and no error (AC2)", { todo: true }, async () => {
+test("github: a ticket with a parent but no comments has no comment section and no error (AC2)", async () => {
   const { issueText, capturedLines } = await fetchGithubTicket(
     githubFixtureWith({ parent: "owner/repo#10" }, { "owner/repo#10": { title: "Ticket context epic", body: "Parent body." } }),
   );
@@ -236,14 +236,14 @@ test("github: a ticket with a parent but no comments has no comment section and 
   assert.deepEqual(failureLines(capturedLines), []);
 });
 
-test("github: a ticket with no extra context renders today's issue.md byte for byte and no issue-extras.md (R6, AC9)", { todo: true }, async () => {
+test("github: a ticket with no extra context renders today's issue.md byte for byte and no issue-extras.md (R6, AC9)", async () => {
   const { issueText, extrasText, capturedLines } = await fetchGithubTicket(githubFixtureWith({}));
   assert.equal(issueText, "# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\n\nPlain body.\n");
   assert.equal(extrasText, undefined);
   assert.deepEqual(failureLines(capturedLines), []);
 });
 
-test("github: 12 mentioned tickets record 9 in full and all 12 by reference, stating 3 omitted (AC8c)", { todo: true }, async () => {
+test("github: 12 mentioned tickets record 9 in full and all 12 by reference, stating 3 omitted (AC8c)", async () => {
   const mentionedNumbers = Array.from({ length: 12 }, (_, index) => 101 + index);
   const mentionedIssues = Object.fromEntries(
     mentionedNumbers.map((number) => [`owner/repo#${number}`, { title: `Mentioned ${number}`, body: `Body of mention ${number}.` }]),
@@ -259,7 +259,7 @@ test("github: 12 mentioned tickets record 9 in full and all 12 by reference, sta
   assert.equal(fullBodies.length, 9, `full entries: ${fullBodies}`);
 });
 
-test("github: the child omitted count comes from the tracker's total, not the page it returned (AC8c, R5a)", { todo: true }, async () => {
+test("github: the child omitted count comes from the tracker's total, not the page it returned (AC8c, R5a)", async () => {
   const childNumbers = Array.from({ length: 10 }, (_, index) => 201 + index);
   const childIssues = Object.fromEntries(childNumbers.map((number) => [`owner/repo#${number}`, { title: `Child ${number}`, body: `Body of child ${number}.` }]));
   const fetched = await fetchGithubTicket(
@@ -271,7 +271,7 @@ test("github: the child omitted count comes from the tracker's total, not the pa
   assert.equal(childNumbers.filter((number) => fetched.extrasText?.includes(`Body of child ${number}.`)).length, 9);
 });
 
-test("github: 60 comments keep the newest 50, oldest first, with 10 earlier comments omitted (AC8d)", { todo: true }, async () => {
+test("github: 60 comments keep the newest 50, oldest first, with 10 earlier comments omitted (AC8d)", async () => {
   const comments = Array.from({ length: 60 }, (_, index) => ({
     id: index + 1,
     author: "ana",
@@ -290,7 +290,7 @@ test("github: 60 comments keep the newest 50, oldest first, with 10 earlier comm
   assert.match(commentsSection, /10 earlier comments omitted/);
 });
 
-test("github: a body or comment over 10000 chars is cut at 10000 with a marker naming its URL (AC8d)", { todo: true }, async () => {
+test("github: a body or comment over 10000 chars is cut at 10000 with a marker naming its URL (AC8d)", async () => {
   const { issueText } = await fetchGithubTicket(
     githubFixtureWith({
       body: "A".repeat(10000) + "B".repeat(5000),
@@ -303,7 +303,7 @@ test("github: a body or comment over 10000 chars is cut at 10000 with a marker n
   assert.ok(issueText.includes("[truncated at 10000 chars — full text: https://github.com/owner/repo/issues/27#issuecomment-1]"));
 });
 
-test("github: a linked ticket that keeps failing prints one failure line naming it, is retried, and the other parts are recorded (AC8)", { todo: true }, async () => {
+test("github: a linked ticket that keeps failing prints one failure line naming it, is retried, and the other parts are recorded (AC8)", async () => {
   const fixture = richGithubFixture();
   fixture.failures = [{ cli: "gh", target: "^(issue:owner/repo#31|api:repos/owner/repo/issues/31)$", times: -1, kind: "error" }];
   const fetched = await fetchGithubTicket(fixture);
@@ -318,7 +318,7 @@ test("github: a linked ticket that keeps failing prints one failure line naming 
   assert.ok(extrasText?.includes("Body of 32.") && !extrasText.includes("Body of 31"));
 });
 
-test("github: a linked-ticket read failing once then succeeding is recorded with no failure line (AC8a)", { todo: true }, async () => {
+test("github: a linked-ticket read failing once then succeeding is recorded with no failure line (AC8a)", async () => {
   const fixture = richGithubFixture();
   fixture.failures = [{ cli: "gh", target: "^(issue:owner/repo#31|api:repos/owner/repo/issues/31)$", times: 1, kind: "error" }];
   const fetched = await fetchGithubTicket(fixture);
@@ -327,14 +327,14 @@ test("github: a linked-ticket read failing once then succeeding is recorded with
   assert.ok(fetched.extrasText?.includes("Body of 31, which mentions #40."));
 });
 
-test("github: the ticket's own read failing once then succeeding is retried, not fatal (R5)", { todo: true }, async () => {
+test("github: the ticket's own read failing once then succeeding is retried, not fatal (R5)", async () => {
   const fixture = githubFixtureWith({});
   fixture.failures = [{ cli: "gh", target: "^issue:owner/repo#27$", times: 1, kind: "error" }];
   const { trackerTicket } = await fetchGithubTicket(fixture);
   assert.equal(trackerTicket.title, "Fetch ticket context");
 });
 
-test("github: an interrupted linked-ticket read is never retried and propagates as a run interruption (AC8b)", { todo: true }, async () => {
+test("github: an interrupted linked-ticket read is never retried and propagates as a run interruption (AC8b)", async () => {
   const { fetchTrackerTicket } = await import(trackerModulePath);
   const fixture = richGithubFixture();
   fixture.failures = [{ cli: "gh", target: "^(issue:owner/repo#31|api:repos/owner/repo/issues/31)$", times: -1, kind: "interrupt" }];
@@ -351,7 +351,7 @@ test("github: an interrupted linked-ticket read is never retried and propagates 
   }
 });
 
-test("github: an interrupted read of the ticket itself is never retried and propagates as a run interruption (AC8b)", { todo: true }, async () => {
+test("github: an interrupted read of the ticket itself is never retried and propagates as a run interruption (AC8b)", async () => {
   const { fetchTrackerTicket } = await import(trackerModulePath);
   const fixture = githubFixtureWith({});
   fixture.failures = [{ cli: "gh", target: "^issue:owner/repo#27$", times: -1, kind: "interrupt" }];
@@ -368,7 +368,7 @@ test("github: an interrupted read of the ticket itself is never retried and prop
   }
 });
 
-test("github: a gh release that rejects parent, subIssues, blockedBy and blocking still records comments, closing PRs and mentions; only the rejected parts print a failure line (AC8e)", { todo: true }, async () => {
+test("github: a gh release that rejects parent, subIssues, blockedBy and blocking still records comments, closing PRs and mentions; only the rejected parts print a failure line (AC8e)", async () => {
   const fixture = richGithubFixture();
   fixture.github.unsupportedJsonFields = ["parent", "subIssues", "subIssuesSummary", "blockedBy", "blocking", "issueType"];
   const { issueText, capturedLines } = await fetchGithubTicket(fixture);
@@ -384,7 +384,7 @@ test("github: a gh release that rejects parent, subIssues, blockedBy and blockin
   }
 });
 
-test("github: a ticket with no extra context but a body over 10000 chars is still cut at 10000 with the marker (R5a over R6)", { todo: true }, async () => {
+test("github: a ticket with no extra context but a body over 10000 chars is still cut at 10000 with the marker (R5a over R6)", async () => {
   const fetched = await fetchGithubTicket(githubFixtureWith({ body: "A".repeat(10000) + "B".repeat(5000) }));
   assert.ok(fetched.issueText.startsWith("# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\n\n"));
   assert.ok(fetched.issueText.includes("A".repeat(10000)) && !fetched.issueText.includes("BBBBB"), "cut at 10000");

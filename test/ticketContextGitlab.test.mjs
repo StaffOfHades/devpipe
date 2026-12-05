@@ -107,7 +107,7 @@ function linkedLineFor(linkedSection, url) {
   return matchingLines[0];
 }
 
-test("gitlab: notes are recorded oldest first with author and timestamp, and system notes never appear (AC1, AC11)", { todo: true }, async () => {
+test("gitlab: notes are recorded oldest first with author and timestamp, and system notes never appear (AC1, AC11)", async () => {
   const { issueText } = await fetchGitlabTicket(richGitlabFixture());
   const commentsSection = markdownSection(issueText, "Comments");
   assert.ok(commentsSection, `no ## Comments section:\n${issueText}`);
@@ -120,7 +120,7 @@ test("gitlab: notes are recorded oldest first with author and timestamp, and sys
   assert.ok(!issueText.includes("changed the description"), "a system note is not a comment");
 });
 
-test("gitlab: the work-item parent is recorded with reference, URL, title and body (AC3, AC11)", { todo: true }, async () => {
+test("gitlab: the work-item parent is recorded with reference, URL, title and body (AC3, AC11)", async () => {
   const { issueText } = await fetchGitlabTicket(richGitlabFixture());
   const parentSection = markdownSection(issueText, "Parent");
   assert.ok(parentSection, `no ## Parent section:\n${issueText}`);
@@ -129,7 +129,7 @@ test("gitlab: the work-item parent is recorded with reference, URL, title and bo
   }
 });
 
-test("gitlab: issue links keep their link type, closing MRs read `closed by`, children `child`, mentions `mentioned` — one line each, bodies in issue-extras.md (AC5, AC11)", { todo: true }, async () => {
+test("gitlab: issue links keep their link type, closing MRs read `closed by`, children `child`, mentions `mentioned` — one line each, bodies in issue-extras.md (AC5, AC11)", async () => {
   const fetched = await fetchGitlabTicket(richGitlabFixture());
   const linkedSection = markdownSection(fetched.issueText, "Linked tickets");
   assert.ok(linkedSection, `no ## Linked tickets section:\n${fetched.issueText}`);
@@ -152,7 +152,7 @@ test("gitlab: issue links keep their link type, closing MRs read `closed by`, ch
   }
 });
 
-test("gitlab: a URL in the description and a note is recorded once and never requested (AC7)", { todo: true }, async () => {
+test("gitlab: a URL in the description and a note is recorded once and never requested (AC7)", async () => {
   const { issueText, calls } = await fetchGitlabTicket(richGitlabFixture());
   const remoteLinksSection = markdownSection(issueText, "Remote links");
   assert.ok(remoteLinksSection, issueText);
@@ -160,7 +160,7 @@ test("gitlab: a URL in the description and a note is recorded once and never req
   assert.deepEqual(calls.filter(({ args }) => args.some((argument) => argument.includes("gitlab.example.com"))), []);
 });
 
-test("gitlab: an instance without a hierarchy parent or children records none, silently (AC4, R7)", { todo: true }, async () => {
+test("gitlab: an instance without a hierarchy parent or children records none, silently (AC4, R7)", async () => {
   const fixture = {
     gitlab: {
       projectPath: "group/project",
@@ -176,7 +176,7 @@ test("gitlab: an instance without a hierarchy parent or children records none, s
   assert.deepEqual(failureLines(capturedLines), []);
 });
 
-test("gitlab: notes that keep failing print one failure line naming comments, after a retry, and links are still recorded (AC8)", { todo: true }, async () => {
+test("gitlab: notes that keep failing print one failure line naming comments, after a retry, and links are still recorded (AC8)", async () => {
   const fixture = richGitlabFixture();
   fixture.failures = [{ cli: "glab", target: "^api:projects/[^/]+/issues/27/notes$", times: -1, kind: "error" }];
   const { issueText, capturedLines, calls } = await fetchGitlabTicket(fixture);

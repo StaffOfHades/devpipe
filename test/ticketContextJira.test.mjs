@@ -94,7 +94,7 @@ function linkedLineFor(linkedSection, url) {
   return matchingLines[0];
 }
 
-test("jira: comments are recorded oldest first with author, timestamp and body (AC1, AC11)", { todo: true }, async () => {
+test("jira: comments are recorded oldest first with author, timestamp and body (AC1, AC11)", async () => {
   const { issueText } = await fetchJiraTicket(richJiraFixture());
   const commentsSection = markdownSection(issueText, "Comments");
   assert.ok(commentsSection, `no ## Comments section:\n${issueText}`);
@@ -106,7 +106,7 @@ test("jira: comments are recorded oldest first with author, timestamp and body (
   assert.ok(commentsSection.slice(firstIndex, secondIndex).includes("Ben Ode"));
 });
 
-test("jira: the unified parent field yields one parent entry with key, browse URL, summary and description (AC3, AC11)", { todo: true }, async () => {
+test("jira: the unified parent field yields one parent entry with key, browse URL, summary and description (AC3, AC11)", async () => {
   const { issueText } = await fetchJiraTicket(richJiraFixture());
   const parentSection = markdownSection(issueText, "Parent");
   assert.ok(parentSection, `no ## Parent section:\n${issueText}`);
@@ -115,7 +115,7 @@ test("jira: the unified parent field yields one parent entry with key, browse UR
   }
 });
 
-test("jira: issue links take the inward or outward name by direction, subtasks and parent-of children read `child` once each, and mentions from any project read `mentioned` (AC5, R3, AC11)", { todo: true }, async () => {
+test("jira: issue links take the inward or outward name by direction, subtasks and parent-of children read `child` once each, and mentions from any project read `mentioned` (AC5, R3, AC11)", async () => {
   const fetched = await fetchJiraTicket(richJiraFixture());
   const linkedSection = markdownSection(fetched.issueText, "Linked tickets");
   assert.ok(linkedSection, `no ## Linked tickets section:\n${fetched.issueText}`);
@@ -139,7 +139,7 @@ test("jira: issue links take the inward or outward name by direction, subtasks a
   for (const { key } of expectedLinkedTickets) assert.equal(countOccurrences(extrasText, `Body of ${key}.`), 1, `full entry once: ${key}`);
 });
 
-test("jira: a key-shaped mention that names no ticket (404) is probed once, silently — no entry, no failure line", { todo: true }, async () => {
+test("jira: a key-shaped mention that names no ticket (404) is probed once, silently — no entry, no failure line", async () => {
   const { issueText, capturedLines, calls } = await fetchJiraTicket(richJiraFixture());
   assert.equal(curlCallsTo(calls, /\/rest\/api\/2\/issue\/UTF-8$/).length, 1, "probed once, never retried");
   assert.ok(markdownSection(issueText, "Linked tickets")?.includes(browseUrl("OTHER-9")), "a real cross-project mention is recorded");
@@ -147,7 +147,7 @@ test("jira: a key-shaped mention that names no ticket (404) is probed once, sile
   assert.deepEqual(failureLines(capturedLines), []);
 });
 
-test("jira: remote links are recorded as URL with their title, deduplicated against URLs in the text, and never requested (AC7, AC11)", { todo: true }, async () => {
+test("jira: remote links are recorded as URL with their title, deduplicated against URLs in the text, and never requested (AC7, AC11)", async () => {
   const { issueText, calls } = await fetchJiraTicket(richJiraFixture());
   const remoteLinksSection = markdownSection(issueText, "Remote links");
   assert.ok(remoteLinksSection, `no ## Remote links section:\n${issueText}`);
@@ -158,7 +158,7 @@ test("jira: remote links are recorded as URL with their title, deduplicated agai
   assert.deepEqual(calls.filter(({ args }) => args.some((argument) => /confluence\.example|wiki\.example/.test(argument))), []);
 });
 
-test("jira: 60 comments behind a 50-per-page endpoint and a 20-comment embedded page yield the newest 50, oldest first, with 10 omitted (AC8d, R5a)", { todo: true }, async () => {
+test("jira: 60 comments behind a 50-per-page endpoint and a 20-comment embedded page yield the newest 50, oldest first, with 10 omitted (AC8d, R5a)", async () => {
   const fixture = richJiraFixture();
   fixture.jira.commentPageLimit = 50;
   fixture.jira.embeddedCommentLimit = 20;
@@ -180,7 +180,7 @@ test("jira: 60 comments behind a 50-per-page endpoint and a 20-comment embedded 
   assert.match(commentsSection, /10 earlier comments omitted/);
 });
 
-test("jira: a linked issue answering 500 every time is retried, then named in one failure line; the rest is recorded (AC8, R5)", { todo: true }, async () => {
+test("jira: a linked issue answering 500 every time is retried, then named in one failure line; the rest is recorded (AC8, R5)", async () => {
   const fixture = richJiraFixture();
   fixture.failures = [{ cli: "curl", target: "^GET /rest/api/2/issue/PROJ-31$", times: -1, kind: "status", status: 500 }];
   const fetched = await fetchJiraTicket(fixture);
@@ -192,7 +192,7 @@ test("jira: a linked issue answering 500 every time is retried, then named in on
   assert.ok(fetched.extrasText?.includes("Body of PROJ-32."));
 });
 
-test("jira: a linked issue answering 500 once then 200 is recorded with no failure line (AC8a)", { todo: true }, async () => {
+test("jira: a linked issue answering 500 once then 200 is recorded with no failure line (AC8a)", async () => {
   const fixture = richJiraFixture();
   fixture.failures = [{ cli: "curl", target: "^GET /rest/api/2/issue/PROJ-31$", times: 1, kind: "status", status: 500 }];
   const fetched = await fetchJiraTicket(fixture);
@@ -201,7 +201,7 @@ test("jira: a linked issue answering 500 once then 200 is recorded with no failu
   assert.ok(fetched.extrasText?.includes("Body of PROJ-31."));
 });
 
-test("jira: a remote-link endpoint answering 404 means absent — no retry, no failure line, other parts recorded (R7)", { todo: true }, async () => {
+test("jira: a remote-link endpoint answering 404 means absent — no retry, no failure line, other parts recorded (R7)", async () => {
   const fixture = richJiraFixture();
   fixture.jira.issues["PROJ-27"].remoteLinksStatus = 404;
   const { issueText, capturedLines, calls } = await fetchJiraTicket(fixture);

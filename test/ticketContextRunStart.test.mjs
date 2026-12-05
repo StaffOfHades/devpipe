@@ -66,7 +66,7 @@ async function runUntilSummaryStep(runOptions) {
   return summaryStepCalls;
 }
 
-test("an --issue run writes issue-extras.md beside issue.md, committed in the spec repository, then invokes the summary step (AC5, R9, AC13)", { todo: true }, async () => {
+test("an --issue run writes issue-extras.md beside issue.md, committed in the spec repository, then invokes the summary step (AC5, R9, AC13)", async () => {
   const summaryStepCalls = await runUntilSummaryStep({ issueMarkdown: issueMarkdownText, issueExtrasMarkdown: issueExtrasText });
   assert.equal(summaryStepCalls.length, 1);
   const [{ specDirectory, issueWritten, extrasWritten }] = summaryStepCalls;
@@ -78,7 +78,7 @@ test("an --issue run writes issue-extras.md beside issue.md, committed in the sp
   assert.ok(!existsSync(join(specDirectory, "issue-summary.md")));
 });
 
-test("an --issue run with no linked or child ticket writes no issue-extras.md and still invokes the summary step (R6, R9)", { todo: true }, async () => {
+test("an --issue run with no linked or child ticket writes no issue-extras.md and still invokes the summary step (R6, R9)", async () => {
   const summaryStepCalls = await runUntilSummaryStep({
     issueMarkdown: "# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\n\nBody.\n",
   });
@@ -87,7 +87,7 @@ test("an --issue run with no linked or child ticket writes no issue-extras.md an
   assert.ok(!existsSync(join(summaryStepCalls[0].specDirectory, "issue-extras.md")));
 });
 
-test("the default summary step makes no model call and writes no file (AC13)", { todo: true }, async () => {
+test("the default summary step makes no model call and writes no file (AC13)", async () => {
   const { summarizeTicketContext } = await import(trackerModulePath);
   const summaryClaudeDirectory = mkdtempSync(join(tmpdir(), "devpipe-summary-claude-"));
   const summaryClaudeMarkerPath = join(summaryClaudeDirectory, "claude-called");
@@ -106,7 +106,7 @@ test("the default summary step makes no model call and writes no file (AC13)", {
   assert.ok(!existsSync(summaryClaudeMarkerPath), "no model call");
 });
 
-test("`devpipe --issue` fetches the ticket context, writes issue.md and issue-extras.md into the spec folder, and prints a failed part's line (AC5, AC6b, AC8)", { todo: true }, async () => {
+test("`devpipe --issue` fetches the ticket context, writes issue.md and issue-extras.md into the spec folder, and prints a failed part's line (AC5, AC6b, AC8)", async () => {
   const fakeClis = installFakeTrackerClis({
     github: {
       repository: "owner/repo",
