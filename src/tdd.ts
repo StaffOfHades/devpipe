@@ -478,7 +478,11 @@ function nodeResultProblems(resultsPath: string, repositoryDirectory: string, ro
     const relativePath = result.file ? relative(repositoryRoot, canonicalPath(result.file.replace(/^file:\/\//, ""))) : "";
     const place = `"${result.name}" (${relativePath}:${result.line})`;
     const roundFile = roundFileByPath.get(relativePath);
-    if (result.line !== undefined && roundFile?.addedLineNumbers.has(result.line) === true) {
+    // A collected file that declares no test (a shared helper under test/) is reported as one
+    // result named by its path at line 1 (Node 24.19). It is no tdd test even when tdd added the
+    // file; it still fails the check when the file throws on load.
+    const isFileStandInResult = result.nesting === 0 && result.name === relativePath;
+    if (!isFileStandInResult && result.line !== undefined && roundFile?.addedLineNumbers.has(result.line) === true) {
       // The runner is the authority on what is todo. A todo the unmark does not take away — the
       // suite around the test carries it, or the test has it in a form the strip cannot see
       // (`test.todo(`, options held in a variable, inherited from an older todo test) — would
