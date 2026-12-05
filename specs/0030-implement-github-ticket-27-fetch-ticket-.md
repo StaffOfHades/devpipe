@@ -3,6 +3,11 @@ type: feature-summary
 title: Ticket context fetch for --issue runs
 description: --issue runs record ticket comments, parent, linked and child tickets, and remote link URLs in issue.md at zero model cost, so plan sees the whole ticket.
 tags: [tickets, issue-context, tracker-fetch, github, gitlab, jira]
+generated:
+  by: devpipe/merge-request
+  at: "2026-12-05T21:08:43.257Z"
+sources:
+  - "#27"
 ---
 
 # Ticket context fetch for --issue runs
