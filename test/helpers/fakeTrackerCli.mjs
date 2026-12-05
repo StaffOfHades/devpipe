@@ -487,7 +487,7 @@ function fakeGlabApi(fixture, apiArguments) {
   const endpoint = argumentList.find((argument) => !argument.startsWith("-"));
   if (endpoint === "graphql") {
     applyInjectedFailure(injectedFailure(fixture, "glab", "graphql"));
-    return { stdout: JSON.stringify(fixture.gitlab.graphql ?? { data: { project: null } }) };
+    return { stdout: JSON.stringify(graphqlResponseHonoringChildPage(fixture.gitlab.graphql ?? { data: { project: null } }, fieldValues)) };
   }
   const { path, parameters: queryParameters } = splitPathAndQuery(endpoint);
   const parameters = { ...queryParameters, ...fieldParameters(fieldValues) };
