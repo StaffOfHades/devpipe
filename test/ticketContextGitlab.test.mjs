@@ -13,7 +13,7 @@ const trackerModulePath = "../dist/tracker.js";
 const projectUrl = "https://gitlab.com/group/project";
 
 // Work-item hierarchy stub (UNCONFIRMED shape, web-research.md §2): the fake answers every
-// `glab api graphql` call with this body, whatever the query text.
+// `glab api graphql` call with this body, children cut to the query's `children(first: N)`.
 function hierarchyResponse(parentWorkItem, childWorkItems) {
   return {
     data: {
