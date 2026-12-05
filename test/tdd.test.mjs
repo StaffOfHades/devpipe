@@ -200,6 +200,22 @@ test("AC2a: a marked test that passes before implement halts at tdd and nothing 
   assert.match(readFileSync(join(repositoryDirectory, "test", "early.test.js"), "utf8"), /todo: true/);
 });
 
+test("AC2a: a test-free helper tdd adds under test/ is not judged a tdd test; one that throws on load still halts", () => {
+  const { repositoryDirectory, specDirectory } = nodeTestRepository();
+  mkdirSync(join(repositoryDirectory, "test", "helpers"));
+  tddCheckpoint(repositoryDirectory, "test/helpers/fixture.mjs", "export const fixtureNumbers = [2, 4, 6];\n");
+  tddCheckpoint(repositoryDirectory, "test/average.test.js", averageTests);
+  assert.equal(implementEntryHaltDecision(repositoryDirectory, specDirectory), undefined);
+  assert.equal(gitIn(repositoryDirectory, "log", "-1", "--format=%s"), tddUnmarkCommitSubject);
+
+  const throwingHelper = nodeTestRepository();
+  mkdirSync(join(throwingHelper.repositoryDirectory, "test", "helpers"));
+  tddCheckpoint(throwingHelper.repositoryDirectory, "test/helpers/fixture.mjs", 'throw new Error("broken helper");\n');
+  tddCheckpoint(throwingHelper.repositoryDirectory, "test/average.test.js", averageTests);
+  const haltDecision = implementEntryHaltDecision(throwingHelper.repositoryDirectory, throwingHelper.specDirectory);
+  assert.match(haltDecision.detailLines.join("\n"), /"test\/helpers\/fixture\.mjs" \(test\/helpers\/fixture\.mjs:1\) fails and is not a tdd test/);
+});
+
 test("AC2a: an unmarked test, a placeholder import, or another failing test halts", () => {
   const unmarked = nodeTestRepository();
   tddCheckpoint(unmarked.repositoryDirectory, "test/unmarked.test.js", 'import { test } from "node:test";\n\ntest("no marker", async () => {});\n');
