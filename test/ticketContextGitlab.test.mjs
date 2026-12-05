@@ -176,6 +176,27 @@ test("gitlab: an instance without a hierarchy parent or children records none, s
   assert.deepEqual(failureLines(capturedLines), []);
 });
 
+test("gitlab: 12 child work items record 9 in full and all 12 by reference, stating 3 omitted (AC8c, R5a)", async () => {
+  const childIids = Array.from({ length: 12 }, (_, index) => String(201 + index));
+  const fixture = richGitlabFixture();
+  fixture.gitlab.graphql = hierarchyResponse(
+    null,
+    childIids.map((iid) => ({
+      iid,
+      title: `Child ${iid}`,
+      webUrl: `${projectUrl}/-/issues/${iid}`,
+      reference: `group/project#${iid}`,
+      widgets: [{ type: "DESCRIPTION", description: `Body of child ${iid}.` }],
+    })),
+  );
+  const fetched = await fetchGitlabTicket(fixture);
+  const linkedSection = markdownSection(fetched.issueText, "Linked tickets");
+  assert.ok(linkedSection, fetched.issueText);
+  for (const iid of childIids) linkedLineFor(linkedSection, `${projectUrl}/-/issues/${iid}`);
+  assert.match(linkedSection, /\b3\b[^\n]*child[^\n]*omitted|omitted[^\n]*\b3\b/);
+  assert.equal(childIids.filter((iid) => fetched.extrasText?.includes(`Body of child ${iid}.`)).length, 9);
+});
+
 test("gitlab: notes that keep failing print one failure line naming comments, after a retry, and links are still recorded (AC8)", async () => {
   const fixture = richGitlabFixture();
   fixture.failures = [{ cli: "glab", target: "^api:projects/[^/]+/issues/27/notes$", times: -1, kind: "error" }];
