@@ -27,6 +27,7 @@ import { interruptExitCode, RunInterruptedError } from "./runInterruption.js";
 import { publishTicketBreakdown, runTicketBreakdown } from "./tickets.js";
 import {
   fetchTrackerTicket,
+  issueExtrasMarkdown,
   issueTaskDescription,
   publishMergeRequestTicketNote,
   trackerTicketMarkdown,
@@ -148,10 +149,12 @@ async function main(): Promise<void> {
 
   let taskDescription = commandLineArguments.join(" ").trim();
   let issueMarkdown: string | undefined;
+  let ticketExtrasMarkdown: string | undefined;
   let issueReference: string | undefined;
   if (issueFlagValue && !specFlagValue) {
     const trackerTicket = fetchTrackerTicket(process.cwd(), issueFlagValue);
     issueMarkdown = trackerTicketMarkdown(trackerTicket);
+    ticketExtrasMarkdown = issueExtrasMarkdown(trackerTicket);
     issueReference = trackerTicket.ticketReference;
     console.log(`issue: ${trackerTicket.trackerType} ${trackerTicket.ticketReference} — ${trackerTicket.title}`);
     taskDescription = issueTaskDescription(trackerTicket, taskDescription);
@@ -171,6 +174,7 @@ async function main(): Promise<void> {
     interactiveEnabled: !noInteractiveFlag,
     worktreeEnabled: !noWorktreeFlag,
     issueMarkdown,
+    issueExtrasMarkdown: ticketExtrasMarkdown,
     issueReference,
     publishTicketOverride: publishTicketFlag ? true : noPublishTicketFlag ? false : undefined,
     implementModelOverride: implementModelFlagValue,
