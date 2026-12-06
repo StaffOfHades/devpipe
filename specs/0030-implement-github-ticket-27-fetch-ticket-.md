@@ -45,11 +45,17 @@ The status-quo archetype with one change: Jira context reads use a status-aware 
 
 ## Verification
 
-Unit, 2026-12-05: npm test passes, 345 tests with 0 failing, including the stubbed GitHub and GitLab CLI suites and a GitLab overflow test. Live: none recorded for this change.
+Unit, 2026-12-05: npm test passes, 345 tests with 0 failing, including the stubbed GitHub and GitLab CLI suites and a GitLab overflow test.
+
+Live, 2026-12-05, gh 2.106.0, read-only, the branch's own `fetchTrackerTicket` against real issues:
+
+- Node keys: blockedBy, blocking, parent and subIssues nodes carry number, title and url; closedByPullRequestsReferences entries carry number, url and repository but no title. Absent parent is null, empty subIssues `{nodes: [], totalCount: 0}`.
+- End to end on devpipe #53 and cli/cli #14510 and #10093: parent, children, blocked-by, closing PR, mentions, comments and issue-extras.md render with no failure line.
+- Comment paging on cli/cli #13840 (151 comments): 101 omitted, and the 50 kept match the newest 50 from full REST pagination, oldest first.
+- gh's unknown-field rejection reads `Unknown JSON field: "…"`, the text the per-field fallback matches.
 
 ## Untested
 
-- GitHub: parent, sub-issue, blocked-by and blocking node shapes are assumed from stubs, not checked against the installed gh.
 - GitLab and Jira: never run live; request and response shapes are stub assumptions.
 - Jira: search/jql with fallback to search on Server and Data Center is unverified.
 - Every UNCONFIRMED endpoint shape from web research is a stub assumption, listed in docs/open-items.md.
