@@ -34,7 +34,7 @@ test("plan's prompt skips issue-summary.md and reads issue.md and issue-extras.m
   }
 });
 
-test("the router's prompt tells it a `Ticket summary:` input is a condensed ticket to rate, and that linked and child tickets are context (solution hybrid; owner, 2026-12-07)", () => {
+test("the router's prompt tells it a `Ticket summary:` input is a condensed ticket to rate, and that child and linked tickets are context (solution hybrid; owner, 2026-12-07)", () => {
   assert.ok(promptText("router.md").includes("Ticket summary"), "prompts/router.md names the Ticket summary input");
-  assert.ok(promptText("router.md").includes("Linked and child tickets"), "prompts/router.md names the extras that may follow the ticket");
+  assert.ok(promptText("router.md").includes("Child tickets may follow"), "prompts/router.md names the child tickets that may follow the ticket");
 });

@@ -78,6 +78,7 @@ export interface TicketContextRecord {
 }
 
 export const issueExtrasFileName = "issue-extras.md";
+export const childTicketRelation = "child";
 
 const maximumFullChildTickets = 9;
 const maximumFullLinkedTickets = 9;
@@ -229,6 +230,27 @@ export function issueExtrasMarkdown(trackerTicket: TrackerTicket): string | unde
       (fullTicket.body ? `\n${fullTicket.body}\n` : ""),
   );
   return `# Linked and child tickets of ${trackerTicket.ticketReference}\n${ticketEntries.join("")}`;
+}
+
+// The router's slice of issue-extras.md: the title line and the child sections only, empty when
+// there are none. A linked ticket's body is context the router reported as too much, and its
+// relation line already sits in issue.md; a child can hold the ticket's work (owner, 2026-12-07).
+// A section starts at a "## <relation> <reference> — <title>" line followed by a blank line and
+// "URL: ", the shape issueExtrasMarkdown writes. A ticket body can forge that shape, but the
+// cost is only what the router reads: the slice decides no gate.
+export function childTicketSections(extrasMarkdown: string): string {
+  const extrasLines = extrasMarkdown.split("\n");
+  const isSectionStart = (lineIndex: number) =>
+    extrasLines[lineIndex].startsWith("## ") &&
+    extrasLines[lineIndex + 1] === "" &&
+    (extrasLines[lineIndex + 2] ?? "").startsWith("URL: ");
+  const sectionStartIndexes = extrasLines.flatMap((_, lineIndex) => (isSectionStart(lineIndex) ? [lineIndex] : []));
+  const childSections = sectionStartIndexes
+    .map((startIndex, sectionNumber) => extrasLines.slice(startIndex, sectionStartIndexes[sectionNumber + 1] ?? extrasLines.length))
+    .filter((sectionLines) => sectionLines[0].startsWith(`## ${childTicketRelation} `));
+  if (childSections.length === 0) return "";
+  const titleLines = extrasLines.slice(0, sectionStartIndexes[0]);
+  return [...titleLines, ...childSections.flat()].join("\n");
 }
 
 // Size alone earns a summary: issue.md and issue-extras.md together over 10000 characters, the
@@ -659,7 +681,7 @@ function fetchGithubTicket(repositoryDirectory: string, ticketReference: string)
     };
   });
 
-  const children = candidatesOf("child", connectionNodes(relationFields.subIssues), "issues");
+  const children = candidatesOf(childTicketRelation, connectionNodes(relationFields.subIssues), "issues");
   return ticketWithContext(baseTicket, {
     ticketKey,
     fetchedComments,
@@ -792,7 +814,7 @@ function fetchGitlabTicket(repositoryDirectory: string, ticketReference: string)
   });
 
   const children = (hierarchyWidget?.children?.nodes ?? []).flatMap(
-    (workItem: any) => gitlabWorkItemCandidate("child", workItem, ticketProjectPath) ?? [],
+    (workItem: any) => gitlabWorkItemCandidate(childTicketRelation, workItem, ticketProjectPath) ?? [],
   );
   return ticketWithContext(baseTicket, {
     ticketKey,
@@ -914,8 +936,8 @@ function fetchJiraTicket(ticketReference: string): TrackerTicket {
   const childOf = (childKey: string, fallbackTitle?: string): RelatedTicketCandidate => {
     const searchedChild = searchedChildren.get(childKey);
     return searchedChild
-      ? candidateOf("child", childKey, searchedChild.fields?.summary ?? "", searchedChild.fields?.description ?? "")
-      : candidateOf("child", childKey, fallbackTitle);
+      ? candidateOf(childTicketRelation, childKey, searchedChild.fields?.summary ?? "", searchedChild.fields?.description ?? "")
+      : candidateOf(childTicketRelation, childKey, fallbackTitle);
   };
   const children = [
     ...(issueFields.subtasks ?? []).map((subtask: any) => childOf(subtask.key, subtask.fields?.summary)),
