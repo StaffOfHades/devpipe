@@ -248,6 +248,7 @@ test("an interrupt during the summary call is rethrown, never continued, and log
   });
   assert.ok(run.settled.error instanceof RunInterruptedError, `rejected with ${run.settled.error}`);
   assert.equal(run.runLogLine.outcome, "error: interrupted by SIGINT during issue-summary");
+  assert.equal(run.runLogLine.ticketContext.summaryOutcome, "interrupted");
   assert.deepEqual(summaryStatusLines(run.consoleLines).filter((line) => /continuing/.test(line)), []);
   assert.equal(run.claudeCalls, 0, "the router never ran");
 });
