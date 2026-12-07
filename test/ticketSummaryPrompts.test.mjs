@@ -17,9 +17,10 @@ test("the summary's system prompt lives in prompts/issue-summary.md and defines 
   assert.ok(summaryPrompt.includes("66%"), "the prompt states the length limit");
 });
 
-test("plan's prompt reads issue-summary.md first when present and names issue.md and issue-extras.md as the record that wins (AC5)", () => {
+test("plan's prompt skips issue-summary.md and reads issue.md and issue-extras.md (summary is the router's input only)", () => {
   const planPrompt = promptText("plan.md");
-  for (const fileName of ["issue-summary.md", "issue.md", "issue-extras.md"]) {
+  assert.ok(planPrompt.includes("Skip issue-summary.md"), "prompts/plan.md tells plan to skip the summary");
+  for (const fileName of ["issue.md", "issue-extras.md"]) {
     assert.ok(planPrompt.includes(fileName), `prompts/plan.md names ${fileName}`);
   }
 });
