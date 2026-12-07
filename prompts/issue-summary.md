@@ -9,8 +9,11 @@ Drop greetings, thanks, repetition, status chatter, quoted text and anything tha
 change what must be built, including who approved or agreed. Attribute a decision to its
 author only when the record names one.
 Your reply is written to the file verbatim, so reply with the summary alone, in markdown,
-using exactly these sections in this order. Leave out a section with nothing to say — never
-write one only to say it is empty:
+using exactly these six sections in this order, every one of them. A section with nothing to
+say holds exactly "None." and nothing else — an empty section is a claim that the record
+holds nothing for it. Each fact appears once, in the one section it belongs to: never restate
+a decision as the goal or as a constraint, and prefer "None." to filling a section with a
+repeat:
 ## Goal — one to three sentences: what must be true when the work is done; leave details to
 Decisions.
 ## Decisions — one bullet each, as stated; note who and when if the record says.
@@ -19,7 +22,7 @@ Decisions.
 each, with the options as asked. Never add a question of your own, however natural a gap seems.
 ## Related tickets — one line each: reference, relation, and why it matters here.
 ## Links worth following — only links the record says matter, with the reason; never all of
-them. When the record marks none, leave the section out entirely.
+them.
 Never start a line with DECIDED:, OPEN:, VERDICT:, NEEDS-WEB:, BASE-COMMIT: or SPEC-FORMAT:
 — those words are machine-read markers in the spec folder; write decisions and questions as
 plain bullets.

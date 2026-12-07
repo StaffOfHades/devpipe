@@ -17,7 +17,13 @@ import {
 } from "./routerInput.js";
 import { formatSpecFormatFinding, lintSpecFolder } from "./specFormat.js";
 import type { RunLogEntry } from "./runLog.js";
-import { askTicketSummary, ticketSummaryPrompt, ticketSummaryRatio, ticketSummaryWithinLimit } from "./ticketSummary.js";
+import {
+  askTicketSummary,
+  ticketSummaryPrompt,
+  ticketSummaryRatio,
+  ticketSummaryShapeProblems,
+  ticketSummaryWithinLimit,
+} from "./ticketSummary.js";
 import { issueExtrasFileName } from "./tracker.js";
 
 const devpipeRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -88,6 +94,8 @@ export interface RouterEvaluation {
 export interface SummaryEvaluation {
   missingPhrases: string[];
   forbiddenPhrasesFound: string[];
+  // Absent on results recorded before the shape check (2026-12-07).
+  shapeProblems?: string[];
   reductionRatio: number;
   summaryCostUsd: number;
   summaryText: string;
@@ -474,10 +482,12 @@ export interface TicketSummaryScore {
   passed: boolean;
   missingPhrases: string[];
   forbiddenPhrasesFound: string[];
+  shapeProblems: string[];
   reductionRatio: number;
 }
 
-// AC4 (kept, never invented) and AC4c (at most 66% of the input) on one summary text. A blank
+// AC4 (kept, never invented), AC4c (at most 66% of the input) and the template's shape on one
+// summary text. A blank
 // summary fails whatever its phrases: the pipeline treats it as no summary at all.
 export function scoreTicketSummary(
   summaryText: string,
@@ -489,14 +499,17 @@ export function scoreTicketSummary(
   const forbiddenPhrasesFound = (expectations.forbiddenPhrases ?? []).filter((phrase) =>
     lowercaseSummary.includes(phrase.toLowerCase()),
   );
+  const shapeProblems = ticketSummaryShapeProblems(summaryText);
   return {
     passed:
       summaryText.trim() !== "" &&
       missingPhrases.length === 0 &&
       forbiddenPhrasesFound.length === 0 &&
+      shapeProblems.length === 0 &&
       ticketSummaryWithinLimit(summaryText, inputCharacterCount),
     missingPhrases,
     forbiddenPhrasesFound,
+    shapeProblems,
     reductionRatio: ticketSummaryRatio(summaryText, inputCharacterCount),
   };
 }
@@ -640,6 +653,7 @@ function summaryScoreLabel(summaryEvaluation: SummaryEvaluation): string {
   const problemLabels = [
     ...summaryEvaluation.missingPhrases.map((phrase) => `missing "${phrase}"`),
     ...summaryEvaluation.forbiddenPhrasesFound.map((phrase) => `invented "${phrase}"`),
+    ...(summaryEvaluation.shapeProblems ?? []),
   ];
   return (
     `summary ${(summaryEvaluation.reductionRatio * 100).toFixed(1)}% of its input` +
