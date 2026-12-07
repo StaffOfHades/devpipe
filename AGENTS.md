@@ -82,6 +82,7 @@ Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: t
 | merge-request | haiku-5-5 | haiku-5-5 | haiku-5-5 | Read, Write, Edit (spec folder + summary) | — |
 | web-research (bench) | sonnet-5-5 | sonnet-5-5 | sonnet-5-5 | WebSearch, WebFetch, Read, Write, Edit (spec folder) | — |
 | tickets (entry) | sonnet-5-5 | sonnet-5-5 | opus-5-5 | Read, Glob, Grep, Write, Edit (document folder) | — |
+| issue-summary (code step, `--issue`) | sonnet-5-5 | sonnet-5-5 | sonnet-5-5 | none — code writes its text | — |
 
 - **Escalation.** Failed gates escalate the implement model one rung (haiku → sonnet → opus → fable), monotonic within a run. Auto-escalation is capped at one rung above the run's starting model and never enters fable on its own (fable-5-2 is escalation-only, never in the table). Crossing either limit first spends the run's one same-model retry; the next failure halts, and the printed resume command's `--implement-model <model>` is the approval (also a manual override). `--retry-context <spec-file>` feeds the failure report to a resumed implement. Validation retries and review iterations are each capped at 2.
 - **web-research** runs only when plan or research emits `NEEDS-WEB: <question>` (one re-entry per emitting stage per run) or via `--stages web-research`.
