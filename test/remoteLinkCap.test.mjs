@@ -129,7 +129,7 @@ test("jira: stored links, body URLs, recorded comments newest first, then commen
         issues: {
           "PROJ-27": {
             summary: "Fetch ticket context",
-            description: "Start at https://body.example.com/a then https://body.example.com/b.",
+            description: bodyWithUrls(16),
             comments,
             remoteLinks: [{ url: "https://confluence.example.com/design", title: "Design doc" }],
           },
