@@ -69,7 +69,7 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 
 ## Stage/model/tool matrix
 
-Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: trivial | standard | deep`, upward-biased), recorded as `complexity.md` in the spec folder — edit that file to override before resume. Table and ladder live in `src/router.ts`. Every stage runs at `effort: "high"`; the router keeps the model default.
+Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: trivial | standard | deep`, upward-biased), recorded as `complexity.md` in the spec folder — edit that file to override before resume. Table and ladder live in `src/router.ts`. Every stage runs at `effort: "high"`; the router and the issue summary keep the model default. The summary runs before the router reads it, so its model is fixed, never routed.
 
 | Stage | trivial | standard | deep | Tools | MCP |
 |---|---|---|---|---|---|
