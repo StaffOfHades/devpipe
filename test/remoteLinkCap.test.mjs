@@ -113,7 +113,7 @@ test("jira: stored links, body URLs, recorded comments newest first, then commen
     [3, "Dropped, repeats a recorded URL: https://kept.example.com/old"],
     [4, "Newest dropped: https://dropped.example.com/newest"],
     [10, "Recorded, older: https://kept.example.com/old"],
-    [54, "Recorded, newest: https://kept.example.com/new and the body's https://body.example.com/a again"],
+    [54, `Recorded, newest: https://kept.example.com/new and the body's ${bodyUrl(1)} again`],
   ]);
   const comments = Array.from({ length: 55 }, (_, index) => ({
     id: 1000 + index,
