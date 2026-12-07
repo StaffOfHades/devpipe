@@ -148,7 +148,7 @@ test("jira: stored links, body URLs, recorded comments newest first, then commen
     "- https://kept.example.com/old",
     "- https://dropped.example.com/newest",
     "- https://kept.example.com/new",
-    "- 1 remote links omitted",
+    "- 1 remote link omitted",
   ]);
 });
 
