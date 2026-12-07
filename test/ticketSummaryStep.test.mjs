@@ -181,9 +181,7 @@ test("an untriggered ticket makes no summary call and writes no issue-summary.md
 
 test("a run without --issue has no summary step and logs ticketContext as null (AC1c)", async () => {
   const run = await runIssuePipeline({
-    issueMarkdown: undefined,
-    ticketContextRecord: undefined,
-    extraOptions: { issueReference: undefined },
+    extraOptions: { issueReference: undefined, issueMarkdown: undefined, ticketContextRecord: undefined },
   });
   assert.deepEqual(run.summaryCalls, []);
   assert.deepEqual(summaryStatusLines(run.consoleLines), []);

@@ -9,8 +9,7 @@ import { StageProgress } from "./terminal.js";
 export const ticketSummaryModelIdentifier = "claude-sonnet-5-5";
 export const ticketSummaryStepName = "issue-summary";
 export const ticketSummaryFileName = "issue-summary.md";
-// Inclusive: a summary of exactly 66% of its input passes (AC4c, AC4d).
-export const ticketSummaryRatioLimit = 0.66;
+export const ticketSummaryPercentLimit = 66;
 
 const ticketSummarySystemPrompt = loadPromptFile("issue-summary.md");
 
@@ -30,6 +29,11 @@ export function ticketSummaryPrompt(issueMarkdown: string, issueExtrasMarkdown: 
 
 export function ticketSummaryRatio(summaryText: string, inputCharacterCount: number): number {
   return summaryText.length / inputCharacterCount;
+}
+
+// Inclusive (AC4c, AC4d), and compared in integers so 660 of 1000 never rounds above 66%.
+export function ticketSummaryWithinLimit(summaryText: string, inputCharacterCount: number): boolean {
+  return summaryText.length * 100 <= inputCharacterCount * ticketSummaryPercentLimit;
 }
 
 // Shaped like askRouter: one tool-less query() and no MCP server. Unlike the router it reads
