@@ -1,7 +1,7 @@
 ---
 type: feature-summary
 title: Ticket context summary and remote-link cap for --issue runs
-description: Large or linked --issue tickets get a condensed issue-summary.md from one tool-less model call, and recorded remote links are capped at 20.
+description: Large --issue tickets get a condensed issue-summary.md from one tool-less model call, and recorded remote links are capped at 20.
 tags: [issue-intake, ticket-context, router, remote-links, summary]
 generated:
   by: devpipe/merge-request
@@ -16,7 +16,7 @@ Builds on [Ticket context fetch for --issue runs](./0030-implement-github-ticket
 
 ## Goal
 
-A large or linked `--issue` ticket gets a condensed `issue-summary.md` that the router rates; plan skips it and reads the record. The full record, `issue.md`, stays the authority. Remote links recorded in `issue.md` are capped at 20: one bot-heavy GitHub ticket recorded 53 URLs and a 90 KB record.
+A large `--issue` ticket (with its linked and child tickets) gets a condensed `issue-summary.md` that the router rates; plan skips it and reads the record. The full record, `issue.md`, stays the authority. Remote links recorded in `issue.md` are capped at 20: one bot-heavy GitHub ticket recorded 53 URLs and a 90 KB record.
 
 ## Decisions
 
@@ -26,7 +26,7 @@ DECIDED: the summary writes all six sections in order, an empty one as exactly "
 DECIDED: URLs stay recorded, never followed — following one still needs per-URL owner approval.
 DECIDED: the summary runs once, after the run starts and before routing, on fresh runs only — the router reads its output, so the summary's model cannot be routed.
 DECIDED: sonnet at every tier, default effort, no tools — better synthesis than Haiku at well under Opus cost.
-DECIDED: the trigger is issue.md over 10000 characters, or any parent, linked or child ticket, or any recorded remote link; comments alone trigger only through size.
+DECIDED: the trigger is size alone — issue.md and issue-extras.md together over 10000 characters; a link on a small ticket no longer triggers, since small inputs gain least and struggle most with the 66% limit (owner, 2026-12-07).
 DECIDED: the summary may be at most 66% of issue.md plus issue-extras.md by characters — over that, the file is written and committed, and the run halts so the owner can trim it before resuming.
 DECIDED: a failed or empty summary call prints one line and routes on issue.md alone; a usage limit halts and an interrupt exits, as in routing.
 DECIDED: remote links keep 20 in full; ranking picks the survivors (tracker-stored, body, comments newest first) but they render in fetch order, so links at or under 20 keep today's bytes.

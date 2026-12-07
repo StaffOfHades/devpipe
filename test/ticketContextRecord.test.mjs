@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { captureConsoleLines, installFakeTrackerClis, trackerRepository } from "./helpers/fakeTrackerCli.mjs";
 
 // specs/0031: ticketContextRecord(trackerTicket) is the typed carrier index.ts threads into the
-// pipeline — whether the summary runs (AC1, AC1b) and every cap's omitted count (AC6c). Built from
+// pipeline — whether the summary runs (AC1, AC1b; size-only since 2026-12-07) and every cap's omitted count (AC6c). Built from
 // the fetched ticket's fields, never from issue.md text, so a ticket body cannot spoof it.
 const trackerModulePath = "../dist/tracker.js";
 
@@ -39,19 +39,37 @@ test("a ticket with no context and a short issue.md is not summarized, and recor
   assert.deepEqual(ticketContextRecord(trackerTicket), { summaryTriggered: false, ...noCapHit });
 });
 
-test("a parent, a child, a linked ticket or a single body URL each trigger the summary (AC1)", async () => {
+test("a parent, a child, a linked ticket or a body URL on a small ticket does not trigger the summary (owner, 2026-12-07)", async () => {
   const { ticketContextRecord } = await import(trackerModulePath);
   const relatedIssue = { "owner/repo#10": { title: "Related", body: "Related body." } };
-  const triggeringFields = {
+  const contextFields = {
     parent: { parent: "owner/repo#10" },
     child: { subIssues: ["owner/repo#10"] },
     linked: { blockedBy: ["owner/repo#10"] },
     "remote link": { body: "Design at https://example.com/design only." },
   };
-  for (const [contextKind, ticketFields] of Object.entries(triggeringFields)) {
+  for (const [contextKind, ticketFields] of Object.entries(contextFields)) {
     const { trackerTicket } = await fetchGithubTicket(ticketFields, relatedIssue);
-    assert.equal(ticketContextRecord(trackerTicket).summaryTriggered, true, `a ${contextKind} triggers the summary`);
+    assert.equal(ticketContextRecord(trackerTicket).summaryTriggered, false, `a ${contextKind} alone does not trigger the summary`);
   }
+});
+
+test("issue.md and issue-extras.md together over 10000 characters trigger the summary; exactly 10000 does not (owner, 2026-12-07)", async () => {
+  const { ticketContextRecord, issueExtrasMarkdown } = await import(trackerModulePath);
+  const childWithBody = async (childBody) => {
+    const fetched = await fetchGithubTicket({ subIssues: ["owner/repo#10"] }, { "owner/repo#10": { title: "Child", body: childBody } });
+    const extrasText = issueExtrasMarkdown(fetched.trackerTicket) ?? "";
+    return { ...fetched, combinedLength: fetched.issueText.length + extrasText.length, extrasText };
+  };
+  const probe = await childWithBody("x");
+  const recordOverhead = probe.combinedLength - 1;
+  const atLimit = await childWithBody("x".repeat(10000 - recordOverhead));
+  assert.equal(atLimit.combinedLength, 10000, "precondition: the two files are exactly 10000 chars");
+  assert.ok(atLimit.issueText.length < 10000 && atLimit.extrasText.length < 10000, "precondition: neither file alone reaches 10000");
+  assert.equal(ticketContextRecord(atLimit.trackerTicket).summaryTriggered, false);
+  const overLimit = await childWithBody("x".repeat(10001 - recordOverhead));
+  assert.equal(overLimit.combinedLength, 10001, "precondition: the two files are 10001 chars");
+  assert.equal(ticketContextRecord(overLimit.trackerTicket).summaryTriggered, true);
 });
 
 test("comments alone trigger only through size: 60 short comments are not summarized but count 10 omitted (AC1, AC6c)", async () => {
