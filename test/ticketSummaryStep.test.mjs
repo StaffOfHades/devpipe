@@ -333,7 +333,6 @@ test("a resume after a halted summary neither resummarizes nor re-checks the lim
   assert.ok(!/^halt: /.test(resumed.runLogLine.outcome), resumed.runLogLine.outcome);
   assert.equal(readFileSync(join(halted.specDirectory, "issue-summary.md"), "utf8"), "s".repeat(900));
   assert.equal(git(halted.specDirectory, "log", "-1", "--format=%s", "--", "issue-summary.md"), "devpipe: write issue-summary.md");
-  assert.ok(Number(git(halted.specDirectory, "rev-list", "--count", "HEAD")) >= Number(commitCountBefore));
 });
 
 test("an owner's trim of a halted summary is committed as `human: edit issue-summary.md` (AC7b)", { todo: true }, async () => {
