@@ -236,6 +236,7 @@ test("a usage limit during the summary call halts with a --from plan resume, bef
   assert.ok(!existsSync(join(run.specDirectory, "issue-summary.md")));
   assert.deepEqual(summaryStatusLines(run.consoleLines).filter((line) => /continuing/.test(line)), []);
   assert.equal(summaryStageEntry(run.runLogLine).costUsd, 0.0042);
+  assert.equal(run.runLogLine.ticketContext.summaryOutcome, "usage-limit");
 });
 
 test("an interrupt during the summary call is rethrown, never continued, and logged against the issue-summary step (AC3b)", async () => {
