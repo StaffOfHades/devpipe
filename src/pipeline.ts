@@ -95,9 +95,10 @@ import {
   ticketSummaryFileName,
   ticketSummaryModelIdentifier,
   ticketSummaryPrompt,
+  ticketSummaryPercentLimit,
   ticketSummaryRatio,
-  ticketSummaryRatioLimit,
   ticketSummaryStepName,
+  ticketSummaryWithinLimit,
 } from "./ticketSummary.js";
 import {
   ensureRunWorktree,
@@ -1646,14 +1647,12 @@ async function runTicketSummaryStep(
   writeSpecFile(specDirectory, ticketSummaryFileName, summaryAnswer.summaryText);
   const summaryRatio = ticketSummaryRatio(summaryAnswer.summaryText, inputCharacterCount);
   ticketContextLog.summaryRatio = summaryRatio;
-  // Compared in integers: the limit is inclusive, and 660/1000 must never round above 0.66.
-  const overLimit = summaryAnswer.summaryText.length * 100 > inputCharacterCount * ticketSummaryRatioLimit * 100;
-  if (overLimit) {
+  if (!ticketSummaryWithinLimit(summaryAnswer.summaryText, inputCharacterCount)) {
     ticketContextLog.summaryOutcome = "over-limit";
     return {
       haltReason:
         `${ticketSummaryFileName} is ${percentText(summaryRatio)} of issue.md and issue-extras.md — ` +
-        `over the ${percentText(ticketSummaryRatioLimit)} limit`,
+        `over the ${ticketSummaryPercentLimit}% limit`,
       detailLines: [
         `Please trim ${ticketSummaryFileName} to what is important, then resume. The trim is committed as a ` +
           "human edit, and the resume neither resummarizes nor re-checks the limit.",
