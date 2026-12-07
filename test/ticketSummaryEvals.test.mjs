@@ -131,6 +131,22 @@ test("summary scoring fails a summary that leaves out a section, adds one, reord
   );
 });
 
+test("a router task with ticketExtras rates the ticket followed by the extras; extras need a ticket and exclude a summary (owner, 2026-12-07)", async () => {
+  const { loadEvalDefinitions, evalRouterInput } = await import(evalsModulePath);
+  const ticket = { title: "Umbrella", body: "Work is in the children." };
+  const ticketExtras = "# Linked and child tickets of #1\n\n## child #2 — Fix a typo\n\nURL: https://github.com/example/calculator/issues/2\n\nFix it.\n";
+  const [extrasDefinition] = loadEvalDefinitions(tasksDirectory({ "router-extras": { ...routerTask, taskDescription: "", ticket, ticketExtras } }));
+  const [ticketDefinition] = loadEvalDefinitions(tasksDirectory({ "router-ticket": { ...routerTask, taskDescription: "", ticket } }));
+  const extrasInput = evalRouterInput(extrasDefinition);
+  assert.equal(extrasInput.ratedFileName, "issue.md + issue-extras.md");
+  assert.equal(extrasInput.ticketMarkdown, `${evalRouterInput(ticketDefinition).ticketMarkdown.trimEnd()}\n\n${ticketExtras}`);
+  assert.throws(() => loadEvalDefinitions(tasksDirectory({ "router-extras-alone": { ...routerTask, ticketExtras } })), /router-extras-alone\.json.*ticket/);
+  assert.throws(
+    () => loadEvalDefinitions(tasksDirectory({ "router-extras-summary": { ...routerTask, ticket, ticketExtras, ticketSummary: "## Goal\n\nx\n" } })),
+    /router-extras-summary\.json.*exclusive/,
+  );
+});
+
 test("a router task with ticketSummary rates the summary under `Ticket summary:` with the ticket's own pointer; it requires a ticket (AC8, AC5b)", async () => {
   const { loadEvalDefinitions, evalRouterInput } = await import(evalsModulePath);
   const { renderRouterPrompt } = await import(routerInputModulePath);

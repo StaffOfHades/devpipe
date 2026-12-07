@@ -1,0 +1,11 @@
+{
+  "kind": "router",
+  "fixture": "calculator",
+  "ticket": {
+    "title": "Calculator error handling follow-ups",
+    "body": "Umbrella ticket. The work is split into the child tickets below; this ticket is done when they are."
+  },
+  "ticketExtras": "# Linked and child tickets of #1\n\n## child #2 — Fix the divide-by-zero message typo\n\nURL: https://github.com/example/calculator/issues/2\n\ndivide's error message reads \"Divison by zero\"; it should read \"Division by zero\".\n\n## child #3 — Test the divide-by-zero message\n\nURL: https://github.com/example/calculator/issues/3\n\nAdd one test asserting divide(1, 0) throws with the message \"Division by zero\".\n",
+  "expectedTier": "trivial",
+  "notes": "Router regression (specs/0031, owner 2026-12-07): without a summary the router reads issue.md and issue-extras.md. The ticket hands its work to two trivial children. Fails before the change: seeing only the umbrella body, the router rated it deep 3 of 3 times (2026-12-07)."
+}
