@@ -1,0 +1,45 @@
+---
+type: feature-summary
+title: Ticket context summary and remote-link cap for --issue runs
+description: Large or linked --issue tickets get a condensed issue-summary.md from one tool-less model call, and recorded remote links are capped at 20.
+tags: [issue-intake, ticket-context, router, remote-links, summary]
+---
+
+# Ticket context summary and remote-link cap for --issue runs
+
+Builds on [Ticket context fetch for --issue runs](./0030-implement-github-ticket-27-fetch-ticket-.md) and [Router rates the ticket text on --issue runs](./0022-implement-github-ticket-25-router-rates-.md).
+
+## Goal
+
+A large or linked `--issue` ticket gets a condensed `issue-summary.md` that plan reads first and the router rates. The full record, `issue.md`, stays the authority. Remote links recorded in `issue.md` are capped at 20: one bot-heavy GitHub ticket recorded 53 URLs and a 90 KB record.
+
+## Decisions
+
+DECIDED: the summary is input, never authority — issue.md stays the record plan trusts; the router's 20000-char head is unchanged.
+DECIDED: URLs stay recorded, never followed — following one still needs per-URL owner approval.
+DECIDED: the summary runs once, after the run starts and before routing, on fresh runs only — the router reads its output, so the summary's model cannot be routed.
+DECIDED: sonnet at every tier, default effort, no tools — better synthesis than Haiku at well under Opus cost.
+DECIDED: the trigger is issue.md over 10000 characters, or any parent, linked or child ticket, or any recorded remote link; comments alone trigger only through size.
+DECIDED: the summary may be at most 66% of issue.md plus issue-extras.md by characters — over that, the file is written and committed, and the run halts so the owner can trim it before resuming.
+DECIDED: a failed or empty summary call prints one line and routes on issue.md alone; a usage limit halts and an interrupt exits, as in routing.
+DECIDED: remote links keep 20 in full; ranking picks the survivors (tracker-stored, body, comments newest first) but they render in fetch order, so links at or under 20 keep today's bytes.
+DECIDED: the 50-comment cap stays; every cap hit is logged with its omitted count so a later change can be driven by data.
+DECIDED: the router reads the summary under a `Ticket summary:` label plus one prompt sentence — a summary has no body for "rate the ticket's body" to point at.
+
+## Chosen solution
+
+A new `src/ticketSummary.ts` shaped like the router: one `query()` with no tools and no MCP server, a fixed model constant, and code writing the text. A typed ticket-context record carries the trigger and cap counts from fetch to the run log. Plan gets one static line in its prompt, and the summary eval plus a router eval cover the prompts. Rejected: a shared query-loop helper (a router refactor for about 30 duplicated lines), regex-parsing issue.md for triggers (a ticket body can spoof it), and routing the summary's model (the router reads the summary).
+
+## Deferred and follow-ups
+
+- Telling stages after plan about the summary.
+- Following remote links; a second routing on requirements.md after the plan gate.
+- Raising the spec-authoring 120-line cap — its own change (skill, lint, format version).
+- Whether the 50-comment cap should drop once a summary exists — decide from logged cap hits.
+- Known limit: a write or commit error after the summary call is logged as "interrupted" in the run log.
+- GitLab and Jira ticket paths: live verification stays open in docs/open-items.md.
+
+## Verification
+
+- 2026-12-07, unit: `npm test` green, 389 pass, 0 fail. Covers the trigger and skip paths, the cap under, at and over 20 with ranking and the omitted line, summary failure and halt paths, the integer 66% check, router input, cap logging and resume.
+- Not verified live: the summary call against the real Claude CLI (only a fake binary ran), the summary and router evals (paid), plan reading the summary first, and the 66% limit on real tickets.
