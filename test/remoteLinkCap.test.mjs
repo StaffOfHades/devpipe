@@ -1,0 +1,148 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { captureConsoleLines, installFakeTrackerClis, markdownSection, trackerRepository } from "./helpers/fakeTrackerCli.mjs";
+
+// specs/0031 AC6, AC6b: issue.md records at most 20 remote links after deduplication, ranked
+// tracker-stored, body, recorded comments newest first, comments the 50-cap dropped.
+const trackerModulePath = "../dist/tracker.js";
+const jiraBaseUrl = "https://jira.example.com";
+
+async function fetchTicket(trackerSetting, fixture, ticketReference, environment = {}) {
+  const { fetchTrackerTicket, trackerTicketMarkdown } = await import(trackerModulePath);
+  const savedEnvironment = Object.fromEntries(Object.keys(environment).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, environment);
+  const fakeClis = installFakeTrackerClis(fixture);
+  try {
+    const repositoryDirectory = trackerRepository(trackerSetting);
+    const { result: trackerTicket } = await captureConsoleLines(() => fetchTrackerTicket(repositoryDirectory, ticketReference));
+    return { trackerTicket, issueText: trackerTicketMarkdown(trackerTicket) };
+  } finally {
+    fakeClis.restore();
+    for (const [name, value] of Object.entries(savedEnvironment)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+}
+
+const githubTicket = (ticketFields) =>
+  fetchTicket(
+    "github",
+    {
+      github: {
+        repository: "owner/repo",
+        issues: { "owner/repo#27": { title: "Fetch ticket context", body: "Plain body.", ...ticketFields } },
+        pullRequests: {},
+      },
+    },
+    "27",
+  );
+
+const bodyUrl = (linkNumber) => `https://body.example.com/doc${linkNumber}`;
+
+// One URL per line, plus a repeat of the first: deduplication happens before the cap counts.
+function bodyWithUrls(urlCount) {
+  const lines = Array.from({ length: urlCount }, (_, index) => `Link ${index + 1}: ${bodyUrl(index + 1)}`);
+  return `Links below.\n${lines.join("\n")}\nAgain: ${bodyUrl(1)}`;
+}
+
+function remoteLinkLines(issueText) {
+  const section = markdownSection(issueText, "Remote links");
+  assert.ok(section, `no ## Remote links section:\n${issueText}`);
+  return section.split("\n").filter((line) => line.trim() !== "");
+}
+
+test("remote links: exactly 20 after deduplication render as today, with no omitted line and an omitted count of 0 (AC6b)", { todo: true }, async () => {
+  const { ticketContextRecord } = await import(trackerModulePath);
+  const { trackerTicket, issueText } = await githubTicket({ body: bodyWithUrls(20) });
+  assert.deepEqual(
+    remoteLinkLines(issueText),
+    Array.from({ length: 20 }, (_, index) => `- ${bodyUrl(index + 1)}`),
+  );
+  assert.equal(ticketContextRecord(trackerTicket).omittedRemoteLinkCount, 0);
+});
+
+test("remote links: 23 after deduplication keep the first 20 and close the section with `- 3 remote links omitted` (AC6)", { todo: true }, async () => {
+  const { ticketContextRecord } = await import(trackerModulePath);
+  const { trackerTicket, issueText } = await githubTicket({ body: bodyWithUrls(23) });
+  assert.deepEqual(remoteLinkLines(issueText), [
+    ...Array.from({ length: 20 }, (_, index) => `- ${bodyUrl(index + 1)}`),
+    "- 3 remote links omitted",
+  ]);
+  assert.equal(ticketContextRecord(trackerTicket).omittedRemoteLinkCount, 3);
+});
+
+test("remote links rank body URLs, then recorded comments newest first, then comments the 50-comment cap dropped, newest first (AC6)", { todo: true }, async () => {
+  const commentBodies = new Map([
+    [0, "Oldest, dropped: https://dropped.example.com/oldest"],
+    [3, "Dropped, repeats a kept URL: https://kept.example.com/old"],
+    [4, "Newest dropped: https://dropped.example.com/newest"],
+    [10, "Kept, older: https://kept.example.com/old"],
+    [54, "Kept, newest: https://kept.example.com/new and the body's https://body.example.com/a again"],
+  ]);
+  const comments = Array.from({ length: 55 }, (_, index) => ({
+    id: index + 1,
+    author: "ana",
+    createdAt: new Date(Date.UTC(2026, 9, 1) + index * 3600_000).toISOString(),
+    body: commentBodies.get(index) ?? `plain comment ${index + 1}`,
+  }));
+  const { issueText } = await githubTicket({
+    body: "Start at https://body.example.com/a then https://body.example.com/b.",
+    comments,
+  });
+  assert.deepEqual(remoteLinkLines(issueText), [
+    "- https://body.example.com/a",
+    "- https://body.example.com/b",
+    "- https://kept.example.com/new",
+    "- https://kept.example.com/old",
+    "- https://dropped.example.com/newest",
+    "- https://dropped.example.com/oldest",
+  ]);
+});
+
+test("jira: tracker-stored remote links rank first and survive the cap; text URLs fill the rest (AC6)", { todo: true }, async () => {
+  const { issueText } = await fetchTicket(
+    { type: "jira", projectKey: "PROJ" },
+    {
+      jira: {
+        linkTypes: {},
+        issues: {
+          "PROJ-27": {
+            summary: "Fetch ticket context",
+            description: bodyWithUrls(21),
+            remoteLinks: [
+              { url: "https://confluence.example.com/design", title: "Design doc" },
+              { url: "https://confluence.example.com/runbook", title: "Runbook" },
+            ],
+          },
+        },
+      },
+    },
+    "PROJ-27",
+    { JIRA_BASE_URL: jiraBaseUrl, JIRA_EMAIL: "bot@example.com", JIRA_API_TOKEN: "token" },
+  );
+  assert.deepEqual(remoteLinkLines(issueText), [
+    "- Design doc — https://confluence.example.com/design",
+    "- Runbook — https://confluence.example.com/runbook",
+    ...Array.from({ length: 18 }, (_, index) => `- ${bodyUrl(index + 1)}`),
+    "- 3 remote links omitted",
+  ]);
+});
+
+test("gitlab: the same cap applies — 22 description URLs keep 20 plus `- 2 remote links omitted` (AC6b)", { todo: true }, async () => {
+  const { issueText } = await fetchTicket(
+    "gitlab",
+    {
+      gitlab: {
+        projectPath: "group/project",
+        issues: { 27: { title: "Fetch ticket context", description: bodyWithUrls(22), notes: [] } },
+        mergeRequests: {},
+      },
+    },
+    "27",
+  );
+  assert.deepEqual(remoteLinkLines(issueText), [
+    ...Array.from({ length: 20 }, (_, index) => `- ${bodyUrl(index + 1)}`),
+    "- 2 remote links omitted",
+  ]);
+});
