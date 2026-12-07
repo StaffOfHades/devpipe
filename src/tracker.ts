@@ -484,24 +484,38 @@ function selectRelatedTickets(
   };
 }
 
-// Deduplication runs over the whole ranked list before the cap, so a URL keeps its best rank:
-// tracker-stored links, the body, recorded comments newest first, then comments the 50-comment
-// cap dropped, newest first (specs/0031 AC6). Text URLs come from untruncated texts.
-function rankedRemoteLinks(
+function dedupedRemoteLinks(trackerRemoteLinks: RemoteLink[], texts: string[]): RemoteLink[] {
+  const dedupedLinks: RemoteLink[] = [];
+  for (const remoteLink of [...trackerRemoteLinks, ...extractedUrls(texts).map((url) => ({ url }))]) {
+    if (!dedupedLinks.some((recordedLink) => recordedLink.url === remoteLink.url)) dedupedLinks.push(remoteLink);
+  }
+  return dedupedLinks;
+}
+
+// The rank only picks which links survive the cap: tracker-stored links, the body, recorded
+// comments newest first, then comments the 50-comment cap dropped, newest first (specs/0031 AC6).
+// Survivors render in the pre-cap order — stored links, body, comments as fetched — so a ticket
+// at or under the cap records the same section bytes as before (AC6b). Both lists dedupe the same
+// URL set with stored links first, so a survivor's entry is identical in either. Text URLs come
+// from untruncated texts.
+function cappedRemoteLinks(
   trackerRemoteLinks: RemoteLink[],
   body: string,
+  commentsInFetchOrder: FetchedComment[],
   recordedComments: FetchedComment[],
   droppedComments: FetchedComment[],
 ): { remoteLinks: RemoteLink[]; omittedRemoteLinkCount: number } {
   const newestFirstBodies = (comments: FetchedComment[]) => [...comments].reverse().map((comment) => comment.body);
-  const textUrls = extractedUrls([body, ...newestFirstBodies(recordedComments), ...newestFirstBodies(droppedComments)]);
-  const dedupedLinks: RemoteLink[] = [];
-  for (const remoteLink of [...trackerRemoteLinks, ...textUrls.map((url) => ({ url }))]) {
-    if (!dedupedLinks.some((recordedLink) => recordedLink.url === remoteLink.url)) dedupedLinks.push(remoteLink);
-  }
+  const rankedLinks = dedupedRemoteLinks(trackerRemoteLinks, [
+    body,
+    ...newestFirstBodies(recordedComments),
+    ...newestFirstBodies(droppedComments),
+  ]);
+  const survivingUrls = new Set(rankedLinks.slice(0, maximumRecordedRemoteLinks).map((remoteLink) => remoteLink.url));
+  const linksInRecordedOrder = dedupedRemoteLinks(trackerRemoteLinks, [body, ...commentsInFetchOrder.map((comment) => comment.body)]);
   return {
-    remoteLinks: dedupedLinks.slice(0, maximumRecordedRemoteLinks),
-    omittedRemoteLinkCount: Math.max(0, dedupedLinks.length - maximumRecordedRemoteLinks),
+    remoteLinks: linksInRecordedOrder.filter((remoteLink) => survivingUrls.has(remoteLink.url)),
+    omittedRemoteLinkCount: Math.max(0, rankedLinks.length - maximumRecordedRemoteLinks),
   };
 }
 
