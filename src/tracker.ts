@@ -231,10 +231,36 @@ export function issueExtrasMarkdown(trackerTicket: TrackerTicket): string | unde
   return `# Linked and child tickets of ${trackerTicket.ticketReference}\n${ticketEntries.join("")}`;
 }
 
-// The future producer of issue-summary.md, a model-written synthesis of issue.md and
-// issue-extras.md (follow-up issue to #27). Until then the step is deliberately empty: no model
-// call, no file (R9).
-export function summarizeTicketContext(_specDirectory: string): void {}
+// A large issue.md, or anything one hop out but comments, earns a summary (specs/0031 AC1);
+// comments alone count only through size. Bitbucket records no context and is never summarized.
+export function ticketContextRecord(trackerTicket: TrackerTicket): TicketContextRecord {
+  const ticketContext = trackerTicket.ticketContext;
+  if (!ticketContext) {
+    return {
+      summaryTriggered: false,
+      omittedCommentCount: 0,
+      omittedChildCount: 0,
+      omittedLinkedCount: 0,
+      omittedRemoteLinkCount: 0,
+      truncatedTextCount: 0,
+    };
+  }
+  const hasRelatedContext =
+    ticketContext.parent !== undefined ||
+    ticketContext.fullTickets.length > 0 ||
+    ticketContext.referencedTickets.length > 0 ||
+    ticketContext.omittedChildCount > 0 ||
+    ticketContext.omittedLinkedCount > 0 ||
+    ticketContext.remoteLinks.length > 0;
+  return {
+    summaryTriggered: hasRelatedContext || trackerTicketMarkdown(trackerTicket).length > summaryTriggerCharacterCount,
+    omittedCommentCount: ticketContext.omittedCommentCount,
+    omittedChildCount: ticketContext.omittedChildCount,
+    omittedLinkedCount: ticketContext.omittedLinkedCount,
+    omittedRemoteLinkCount: ticketContext.omittedRemoteLinkCount,
+    truncatedTextCount: ticketContext.truncatedTextCount,
+  };
+}
 
 // ---------------------------------------------------------------- tracker reads
 
