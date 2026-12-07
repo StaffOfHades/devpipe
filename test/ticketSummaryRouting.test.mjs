@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // specs/0031 AC5b: the router rates issue-summary.md when present, under a `Ticket summary:`
-// label, else issue.md's 20000-char head as today. Only a summary rating is recorded by name
-// (`ratedFileName`, a `Rated file:` line); its absence keeps meaning issue.md, as on 0022 lines.
+// label, else issue.md's 20000-char head as today. Every rating names its file (`ratedFileName`,
+// a `Rated file:` line after the given level); null and no line when no file was rated (owner, 2026-12-07).
 const pipelineModulePath = "../dist/pipeline.js";
 const routerInputModulePath = "../dist/routerInput.js";
 const runLogModulePath = "../dist/runLog.js";
