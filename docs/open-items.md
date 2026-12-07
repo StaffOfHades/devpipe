@@ -38,6 +38,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 - Router level 2 input (ticket text on `--issue` runs, forced re-rating from issue.md) and the router self-report (CONTEXT-LEVEL / CONTEXT-SUFFICIENCY, complexity.md and run-log `routing`): unit-tested only beyond the router evals (`router-ticket-title-understates` passes live, over by one).
 - `runPipeline`'s eval tier-pin forwarding has no unit test (seen working live).
+- Ticket summary (0031): the real summary call, the `Ticket summary:` router input and the 66% halt never ran live — unit-tested with a stubbed call and a fake claude binary (Ctrl+C included). `summary-keeps-comment-decisions` and `router-ticket-summary-understates` never run (paid: the owner's call), nor shown failing on the old prompts. plan's issue-summary.md line has no eval of its own (owner waived it).
 
 ### Review
 
