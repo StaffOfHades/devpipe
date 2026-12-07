@@ -17,7 +17,6 @@ writeFileSync(fakeClaudeBinaryPath, `#!/bin/sh\necho called >> "${claudeCallMark
 process.env.DEVPIPE_CLAUDE_BINARY = fakeClaudeBinaryPath;
 
 const pipelineModulePath = "../dist/pipeline.js";
-const trackerModulePath = "../dist/tracker.js";
 const devpipeEntryPath = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 
 const issueMarkdownText = "# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\nExtras: issue-extras.md\n\nBody.\n";
@@ -39,9 +38,18 @@ function committedCheckout(files = {}) {
   return checkoutDirectory;
 }
 
-const stopAfterSummaryStep = new Error("test: stop the run right after the summary step");
+// specs/0031 replaced 0030's empty summarizeTicketContext seam with the summary call itself:
+// these tests stub that call (`askTicketSummary`) and let the fake router end the run.
+const summaryTriggeredRecord = {
+  summaryTriggered: true,
+  omittedCommentCount: 0,
+  omittedChildCount: 0,
+  omittedLinkedCount: 0,
+  omittedRemoteLinkCount: 0,
+  truncatedTextCount: 0,
+};
 
-async function runUntilSummaryStep(runOptions) {
+async function runThroughSummaryStep(runOptions) {
   const { runPipeline } = await import(pipelineModulePath);
   const checkoutDirectory = committedCheckout();
   const summaryStepCalls = [];
@@ -50,24 +58,25 @@ async function runUntilSummaryStep(runOptions) {
       worktreeEnabled: false,
       interactiveEnabled: false,
       issueReference: "#27",
+      ticketContextRecord: summaryTriggeredRecord,
       ...runOptions,
-      summarizeTicketContext: (specDirectory) => {
+      askTicketSummary: async (summaryPrompt, workingDirectory) => {
+        const specDirectory = join(workingDirectory, "specs", readdirSync(join(workingDirectory, "specs")).find((entry) => /^\d{4}-/.test(entry)));
         summaryStepCalls.push({
           specDirectory,
           issueWritten: existsSync(join(specDirectory, "issue.md")),
           extrasWritten: existsSync(join(specDirectory, "issue-extras.md")),
         });
-        throw stopAfterSummaryStep;
+        return { summaryText: "", costUsd: 0, durationMs: 1 };
       },
     }),
-    (error) => error === stopAfterSummaryStep,
-    "the run reached the summary step",
+    "the fake router ends the run after the summary step",
   );
-  return summaryStepCalls;
+  return { checkoutDirectory, summaryStepCalls };
 }
 
 test("an --issue run writes issue-extras.md beside issue.md, committed in the spec repository, then invokes the summary step (AC5, R9, AC13)", async () => {
-  const summaryStepCalls = await runUntilSummaryStep({ issueMarkdown: issueMarkdownText, issueExtrasMarkdown: issueExtrasText });
+  const { summaryStepCalls } = await runThroughSummaryStep({ issueMarkdown: issueMarkdownText, issueExtrasMarkdown: issueExtrasText });
   assert.equal(summaryStepCalls.length, 1);
   const [{ specDirectory, issueWritten, extrasWritten }] = summaryStepCalls;
   assert.ok(issueWritten && extrasWritten, "the summary step runs after both files are written");
@@ -75,11 +84,11 @@ test("an --issue run writes issue-extras.md beside issue.md, committed in the sp
   assert.equal(readFileSync(join(specDirectory, "issue.md"), "utf8"), issueMarkdownText);
   assert.match(git(specDirectory, "log", "--format=%s"), /devpipe: write issue-extras\.md/);
   assert.equal(git(specDirectory, "status", "--porcelain", "--", "issue-extras.md"), "", "committed, so never mistaken for a human edit");
-  assert.ok(!existsSync(join(specDirectory, "issue-summary.md")));
+  assert.ok(!existsSync(join(specDirectory, "issue-summary.md")), "an empty summary writes no file");
 });
 
-test("an --issue run with no linked or child ticket writes no issue-extras.md and still invokes the summary step (R6, R9)", async () => {
-  const summaryStepCalls = await runUntilSummaryStep({
+test("an --issue run with no linked or child ticket writes no issue-extras.md and still invokes a triggered summary step (R6, R9)", async () => {
+  const { summaryStepCalls } = await runThroughSummaryStep({
     issueMarkdown: "# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\n\nBody.\n",
   });
   assert.equal(summaryStepCalls.length, 1);
@@ -87,23 +96,17 @@ test("an --issue run with no linked or child ticket writes no issue-extras.md an
   assert.ok(!existsSync(join(summaryStepCalls[0].specDirectory, "issue-extras.md")));
 });
 
-test("the default summary step makes no model call and writes no file (AC13)", async () => {
-  const { summarizeTicketContext } = await import(trackerModulePath);
-  const summaryClaudeDirectory = mkdtempSync(join(tmpdir(), "devpipe-summary-claude-"));
-  const summaryClaudeMarkerPath = join(summaryClaudeDirectory, "claude-called");
-  const summaryClaudeBinaryPath = join(summaryClaudeDirectory, "claude");
-  writeFileSync(summaryClaudeBinaryPath, `#!/bin/sh\necho called >> "${summaryClaudeMarkerPath}"\nexit 1\n`, { mode: 0o755 });
-  const specDirectory = mkdtempSync(join(tmpdir(), "devpipe-summary-step-"));
-  writeFileSync(join(specDirectory, "issue.md"), issueMarkdownText);
-  writeFileSync(join(specDirectory, "issue-extras.md"), issueExtrasText);
-  process.env.DEVPIPE_CLAUDE_BINARY = summaryClaudeBinaryPath;
-  try {
-    await summarizeTicketContext(specDirectory);
-  } finally {
-    process.env.DEVPIPE_CLAUDE_BINARY = fakeClaudeBinaryPath;
-  }
-  assert.deepEqual(readdirSync(specDirectory).sort(), ["issue-extras.md", "issue.md"]);
-  assert.ok(!existsSync(summaryClaudeMarkerPath), "no model call");
+test("an untriggered ticket context makes no summary call and writes no issue-summary.md (AC13, specs/0031 AC1b)", async () => {
+  const { checkoutDirectory, summaryStepCalls } = await runThroughSummaryStep({
+    issueMarkdown: issueMarkdownText,
+    issueExtrasMarkdown: issueExtrasText,
+    ticketContextRecord: { ...summaryTriggeredRecord, summaryTriggered: false },
+  });
+  assert.deepEqual(summaryStepCalls, []);
+  const specsDirectory = join(checkoutDirectory, "specs");
+  const specDirectory = join(specsDirectory, readdirSync(specsDirectory).find((entry) => /^\d{4}-/.test(entry)));
+  assert.ok(existsSync(join(specDirectory, "issue.md")));
+  assert.ok(!existsSync(join(specDirectory, "issue-summary.md")));
 });
 
 test("`devpipe --issue` fetches the ticket context, writes issue.md and issue-extras.md into the spec folder, and prints a failed part's line (AC5, AC6b, AC8)", async () => {
