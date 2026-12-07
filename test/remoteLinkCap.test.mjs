@@ -72,22 +72,39 @@ test("remote links: 23 after deduplication keep the first 20 and close the secti
   assert.equal(ticketContextRecord(trackerTicket).omittedRemoteLinkCount, 3);
 });
 
-test("github: remote links rank body URLs, then recorded comments newest first; a repeated URL keeps its first rank (AC6)", async () => {
-  const comments = [
-    { id: 1, author: "ana", createdAt: "2026-11-01T10:00:00Z", body: "Older: https://comments.example.com/older" },
-    { id: 2, author: "ben", createdAt: "2026-11-02T10:00:00Z", body: "Middle, repeats the body: https://body.example.com/a" },
-    { id: 3, author: "cleo", createdAt: "2026-11-03T10:00:00Z", body: "Newest: https://comments.example.com/newest and https://comments.example.com/older" },
-  ];
+// The rank decides which links survive the cap; survivors render in the pre-cap order (body, then
+// comments as fetched), so a section at or under 20 keeps its bytes (AC6b).
+const githubCommentsWithUrls = (repeatedBodyUrl) => [
+  { id: 1, author: "ana", createdAt: "2026-11-01T10:00:00Z", body: "Older: https://comments.example.com/older" },
+  { id: 2, author: "ben", createdAt: "2026-11-02T10:00:00Z", body: `Middle, repeats the body: ${repeatedBodyUrl}` },
+  { id: 3, author: "cleo", createdAt: "2026-11-03T10:00:00Z", body: "Newest: https://comments.example.com/newest and https://comments.example.com/older" },
+];
+
+test("github: under the cap, body and comment URLs render in today's order, comments as fetched (AC6b)", async () => {
   const { issueText } = await githubTicket({
     body: "Start at https://body.example.com/a then https://body.example.com/b.",
-    comments,
+    comments: githubCommentsWithUrls("https://body.example.com/a"),
   });
   assert.deepEqual(remoteLinkLines(issueText), [
     "- https://body.example.com/a",
     "- https://body.example.com/b",
-    "- https://comments.example.com/newest",
     "- https://comments.example.com/older",
+    "- https://comments.example.com/newest",
   ]);
+});
+
+test("github: remote links rank body URLs, then recorded comments newest first; a repeated URL keeps its first rank (AC6)", async () => {
+  const { trackerTicket, issueText } = await githubTicket({
+    body: bodyWithUrls(19),
+    comments: githubCommentsWithUrls(bodyUrl(1)),
+  });
+  const { ticketContextRecord } = await import(trackerModulePath);
+  assert.deepEqual(remoteLinkLines(issueText), [
+    ...Array.from({ length: 19 }, (_, index) => `- ${bodyUrl(index + 1)}`),
+    "- https://comments.example.com/newest",
+    "- 1 remote links omitted",
+  ]);
+  assert.equal(ticketContextRecord(trackerTicket).omittedRemoteLinkCount, 1);
 });
 
 test("jira: stored links, body URLs, recorded comments newest first, then comments the 50-comment cap dropped, newest first (AC6)", async () => {
