@@ -322,7 +322,6 @@ test("a resume after a halted summary neither resummarizes nor re-checks the lim
     askTicketSummary: answer("s".repeat(900)),
   });
   assert.match(halted.runLogLine.outcome, /^halt: /, "precondition: the first run halted on the ratio");
-  const commitCountBefore = git(halted.specDirectory, "rev-list", "--count", "HEAD");
   const resumed = await runIssuePipeline({
     checkoutDirectory: halted.checkoutDirectory,
     issueMarkdown: issueMarkdownOfLength(1000),
