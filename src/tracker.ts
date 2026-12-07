@@ -61,6 +61,20 @@ export interface TicketContext {
   omittedChildCount: number;
   omittedLinkedCount: number;
   remoteLinks: RemoteLink[];
+  omittedRemoteLinkCount: number;
+  truncatedTextCount: number;
+}
+
+// What index.ts threads into the run from the fetched ticket's fields (specs/0031): whether the
+// summary step runs, and every cap's omitted count for the run log. Never parsed from issue.md,
+// so a ticket body cannot spoof it.
+export interface TicketContextRecord {
+  summaryTriggered: boolean;
+  omittedCommentCount: number;
+  omittedChildCount: number;
+  omittedLinkedCount: number;
+  omittedRemoteLinkCount: number;
+  truncatedTextCount: number;
 }
 
 export const issueExtrasFileName = "issue-extras.md";
@@ -68,7 +82,9 @@ export const issueExtrasFileName = "issue-extras.md";
 const maximumFullChildTickets = 9;
 const maximumFullLinkedTickets = 9;
 const maximumRecordedComments = 50;
+const maximumRecordedRemoteLinks = 20;
 const maximumRecordedTextCharacters = 10000;
+const summaryTriggerCharacterCount = 10000;
 const trackerReadTimeoutMilliseconds = 30_000;
 const trackerReadRetryDelayMilliseconds = 1_000;
 const trackerReadOutputLimitBytes = 64 * 1024 * 1024;
