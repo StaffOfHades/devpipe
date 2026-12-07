@@ -16,11 +16,12 @@ Builds on [Ticket context fetch for --issue runs](./0030-implement-github-ticket
 
 ## Goal
 
-A large or linked `--issue` ticket gets a condensed `issue-summary.md` that plan reads first and the router rates. The full record, `issue.md`, stays the authority. Remote links recorded in `issue.md` are capped at 20: one bot-heavy GitHub ticket recorded 53 URLs and a 90 KB record.
+A large or linked `--issue` ticket gets a condensed `issue-summary.md` that the router rates; plan skips it and reads the record. The full record, `issue.md`, stays the authority. Remote links recorded in `issue.md` are capped at 20: one bot-heavy GitHub ticket recorded 53 URLs and a 90 KB record.
 
 ## Decisions
 
 DECIDED: the summary is input, never authority — issue.md stays the record plan trusts; the router's 20000-char head is unchanged.
+DECIDED: plan skips issue-summary.md — it still had to read the whole record, so the summary only added tokens (owner, 2026-12-07); an escalation ladder over the summary is #63.
 DECIDED: URLs stay recorded, never followed — following one still needs per-URL owner approval.
 DECIDED: the summary runs once, after the run starts and before routing, on fresh runs only — the router reads its output, so the summary's model cannot be routed.
 DECIDED: sonnet at every tier, default effort, no tools — better synthesis than Haiku at well under Opus cost.
@@ -33,11 +34,11 @@ DECIDED: the router reads the summary under a `Ticket summary:` label plus one p
 
 ## Chosen solution
 
-A new `src/ticketSummary.ts` shaped like the router: one `query()` with no tools and no MCP server, a fixed model constant, and code writing the text. A typed ticket-context record carries the trigger and cap counts from fetch to the run log. Plan gets one static line in its prompt, and the summary eval plus a router eval cover the prompts. Rejected: a shared query-loop helper (a router refactor for about 30 duplicated lines), regex-parsing issue.md for triggers (a ticket body can spoof it), and routing the summary's model (the router reads the summary).
+A new `src/ticketSummary.ts` shaped like the router: one `query()` with no tools and no MCP server, a fixed model constant, and code writing the text. A typed ticket-context record carries the trigger and cap counts from fetch to the run log. Plan gets one static line telling it to skip the summary, and the summary eval plus a router eval cover the prompts. Rejected: a shared query-loop helper (a router refactor for about 30 duplicated lines), regex-parsing issue.md for triggers (a ticket body can spoof it), and routing the summary's model (the router reads the summary).
 
 ## Deferred and follow-ups
 
-- Telling stages after plan about the summary.
+- Plan reading the summary as an escalation ladder over the record (#63); stages after plan.
 - Following remote links; a second routing on requirements.md after the plan gate.
 - Raising the spec-authoring 120-line cap — its own change (skill, lint, format version).
 - Whether the 50-comment cap should drop once a summary exists — decide from logged cap hits.
@@ -47,4 +48,5 @@ A new `src/ticketSummary.ts` shaped like the router: one `query()` with no tools
 ## Verification
 
 - 2026-12-07, unit: `npm test` green, 389 pass, 0 fail. Covers the trigger and skip paths, the cap under, at and over 20 with ranking and the omitted line, summary failure and halt paths, the integer 66% check, router input, cap logging and resume.
-- Not verified live: the summary call against the real Claude CLI (only a fake binary ran), the summary and router evals (paid), plan reading the summary first, and the 66% limit on real tickets.
+- 2026-12-07, paid evals at e4aa65a: router 8/8 pass (5 exact, 3 over by one; router-ticket-summary-understates picked deep for standard). summary-keeps-comment-decisions failed 3/3 — twice on the required phrase "restart" (the open question was kept, reworded), once at 73% of its input, over the 66% limit, with an invented open question.
+- Not verified live: the summary call against the real Claude CLI (only a fake binary ran), plan skipping the summary (no stage eval has one), and the 66% limit on real tickets.
