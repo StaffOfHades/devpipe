@@ -159,7 +159,11 @@ test("every committed eval task loads; stage evals carry their pins and router e
   const tierByName = Object.fromEntries(
     definitions.map((definition) => [
       definition.evalName,
-      definition.kind === "router" ? `router:${definition.expectedTier}` : definition.complexityTier,
+      definition.kind === "router"
+        ? `router:${definition.expectedTier}`
+        : definition.kind === "summary"
+          ? "summary"
+          : definition.complexityTier,
     ]),
   );
   assert.deepEqual(tierByName, {
@@ -177,8 +181,10 @@ test("every committed eval task loads; stage evals carry their pins and router e
     "router-exact-decimal-arithmetic": "router:deep",
     "router-halt-on-divergent-solutions": "router:standard",
     "router-halt-on-open-question": "router:trivial",
+    "router-ticket-summary-understates": "router:standard",
     "router-ticket-title-understates": "router:standard",
     "solution-records-devpipe-friction": "standard",
+    "summary-keeps-comment-decisions": "summary",
     "tdd-writes-marked-failing-tests": "standard",
   });
   const stageTaskStrings = new Set(
@@ -205,7 +211,13 @@ test("a pinned tier never reaches the router, even over a stale complexity.md", 
     "trivial",
     routerMustNotRun,
   );
-  assert.deepEqual(routingDecision, { complexityTier: "trivial", source: "pinned", givenContextLevel: null, selfReport: null });
+  assert.deepEqual(routingDecision, {
+    complexityTier: "trivial",
+    source: "pinned",
+    givenContextLevel: null,
+    ratedFileName: null,
+    selfReport: null,
+  });
   assert.deepEqual(stageResults, []);
   assert.equal(readFileSync(join(specDirectory, "complexity.md"), "utf8"), "COMPLEXITY: trivial\n");
 });
