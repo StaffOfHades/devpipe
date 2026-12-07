@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { reviewVerdict, runPipeline, type RunPipelineOptions } from "./pipeline.js";
 import { askRouter, complexityTiers, isComplexityTier, parseComplexityAnswer, type ComplexityTier } from "./router.js";
 import {
+  composeRouterInput,
   isRouterSelfReportComplete,
   levelOneRouterInput,
   parseRouterSelfReport,
@@ -16,12 +17,16 @@ import {
 } from "./routerInput.js";
 import { formatSpecFormatFinding, lintSpecFolder } from "./specFormat.js";
 import type { RunLogEntry } from "./runLog.js";
+import { askTicketSummary, ticketSummaryPrompt, ticketSummaryRatio, ticketSummaryWithinLimit } from "./ticketSummary.js";
+import { issueExtrasFileName } from "./tracker.js";
 
 const devpipeRoot = fileURLToPath(new URL("..", import.meta.url));
 const evalsRoot = join(devpipeRoot, "evals");
 const resultsFilePath = join(evalsRoot, "results.jsonl");
 
-export type EvalKind = "stage" | "router";
+export type EvalKind = "stage" | "router" | "summary";
+
+const evalKinds: EvalKind[] = ["stage", "router", "summary"];
 
 export interface EvalDefinition {
   evalName: string;
@@ -32,6 +37,12 @@ export interface EvalDefinition {
   // Router evals only: routed as an --issue run would be, with taskDescription as the
   // run's additional instructions (specs/0022).
   ticket?: EvalTicket;
+  // Router evals only, and only beside a ticket: rated as the run's issue-summary.md would be (specs/0031).
+  ticketSummary?: string;
+  // Summary evals only: phrases the summary must keep (required, non-empty) and must not
+  // invent (absent from the fixture), matched case-insensitively.
+  requiredPhrases?: string[];
+  forbiddenPhrases?: string[];
   // Stage evals only; required there.
   expectedOutcomePrefix?: string;
   // Stage evals only; absent means the router picks the tier, as in a real run.
@@ -74,6 +85,14 @@ export interface RouterEvaluation {
   selfReportParsed?: boolean;
 }
 
+export interface SummaryEvaluation {
+  missingPhrases: string[];
+  forbiddenPhrasesFound: string[];
+  reductionRatio: number;
+  summaryCostUsd: number;
+  summaryText: string;
+}
+
 export interface EvalResult {
   harnessRunId: string;
   devpipeVersion: string;
@@ -84,6 +103,8 @@ export interface EvalResult {
   complexityTier?: ComplexityTier | null;
   tierSource?: "pinned" | "routed";
   routerEvaluation?: RouterEvaluation;
+  // Summary evals only (specs/0031).
+  summaryEvaluation?: SummaryEvaluation;
   passed: boolean;
   outcomeMatched: boolean;
   verdictMatched: boolean | null;
@@ -106,10 +127,16 @@ const stageTaskKeys = [
   "specDirectoryName",
   "expectedLintClean",
 ];
-const routerTaskKeys = ["expectedTier", "ticket"];
+const routerTaskKeys = ["expectedTier", "ticket", "ticketSummary"];
+const summaryTaskKeys = ["kind", "fixture", "notes", "requiredPhrases", "forbiddenPhrases"];
 const ticketKeys = ["title", "body"];
 
-// Hand-written on purpose (no schema dependency for two task shapes). Unknown keys are
+function declaredEvalKind(parsedTask: unknown): EvalKind {
+  const declaredKind = (parsedTask as { kind?: unknown } | null)?.kind;
+  return declaredKind === "router" || declaredKind === "summary" ? declaredKind : "stage";
+}
+
+// Hand-written on purpose (no schema dependency for three task shapes). Unknown keys are
 // rejected because a misspelled pin key would otherwise route silently — the exact
 // nondeterminism the pin exists to remove.
 function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefinition {
@@ -121,11 +148,12 @@ function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefini
   }
   const task = parsedTask as Record<string, unknown>;
   const describe = (value: unknown) => JSON.stringify(value);
-  if (task.kind !== undefined && task.kind !== "stage" && task.kind !== "router") {
-    fail(`kind must be "stage" or "router", got ${describe(task.kind)}`);
+  if (task.kind !== undefined && !evalKinds.includes(task.kind as EvalKind)) {
+    fail(`kind must be "stage", "router" or "summary", got ${describe(task.kind)}`);
   }
-  const kind: EvalKind = task.kind === "router" ? "router" : "stage";
-  const allowedKeys = [...sharedTaskKeys, ...(kind === "router" ? routerTaskKeys : stageTaskKeys)];
+  const kind = declaredEvalKind(task);
+  const allowedKeys =
+    kind === "summary" ? summaryTaskKeys : [...sharedTaskKeys, ...(kind === "router" ? routerTaskKeys : stageTaskKeys)];
   for (const key of Object.keys(task)) {
     if (!allowedKeys.includes(key)) fail(`unknown key ${describe(key)} for a ${kind} task`);
   }
@@ -140,10 +168,21 @@ function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefini
   const tierNames = complexityTiers.join("/");
 
   requireNonEmptyString("fixture");
+  optionalOfType("notes", isString, "a string");
+  if (kind === "summary") {
+    if (!isStringArray(task.requiredPhrases) || (task.requiredPhrases as string[]).length === 0) {
+      fail(`requiredPhrases must be a non-empty array of strings, got ${describe(task.requiredPhrases)}`);
+    }
+    optionalOfType("forbiddenPhrases", isStringArray, "an array of strings");
+    return { evalName: basename(taskFileName, ".json"), ...(task as object), taskDescription: "", kind } as EvalDefinition;
+  }
   if (task.ticket === undefined) requireNonEmptyString("taskDescription");
   else optionalOfType("taskDescription", isString, "a string");
-  optionalOfType("notes", isString, "a string");
   if (kind === "router") {
+    if (task.ticketSummary !== undefined) {
+      if (task.ticket === undefined) fail("ticketSummary requires a ticket: the summary condenses it");
+      requireNonEmptyString("ticketSummary");
+    }
     if (!isComplexityTier(task.expectedTier)) fail(`expectedTier must be one of ${tierNames}, got ${describe(task.expectedTier)}`);
     if (task.ticket !== undefined) {
       const ticket = task.ticket as Record<string, unknown>;
@@ -201,7 +240,7 @@ export function loadEvalDefinitions(
       const parseMessage = parseError instanceof Error ? parseError.message : String(parseError);
       throw new Error(`eval task ${taskFileName}: not valid JSON — ${parseMessage}`);
     }
-    const declaredKind = (parsedTask as { kind?: unknown } | null)?.kind === "router" ? "router" : "stage";
+    const declaredKind = declaredEvalKind(parsedTask);
     if (selection.kind !== undefined && declaredKind !== selection.kind) {
       if (selection.onlyEvalName !== undefined) {
         throw new Error(`eval ${selection.onlyEvalName} is a ${declaredKind} eval, excluded by --kind ${selection.kind}`);
@@ -211,6 +250,9 @@ export function loadEvalDefinitions(
     const definition = validateEvalTask(taskFileName, parsedTask);
     if (!existsSync(join(fixturesDirectory, definition.fixture))) {
       throw new Error(`eval task ${taskFileName}: fixture ${JSON.stringify(definition.fixture)} not found in ${fixturesDirectory}`);
+    }
+    if (definition.kind === "summary" && !existsSync(join(fixturesDirectory, definition.fixture, "issue.md"))) {
+      throw new Error(`eval task ${taskFileName}: summary fixture ${JSON.stringify(definition.fixture)} has no issue.md`);
     }
     selectedDefinitions.push(definition);
   }
@@ -229,7 +271,7 @@ function devpipeVersion(): string {
 function prepareFixtureCopy(fixtureName: string): string {
   const fixtureDirectory = join(evalsRoot, "fixtures", fixtureName);
   if (!existsSync(fixtureDirectory)) throw new Error(`fixture not found: ${fixtureDirectory}`);
-  const copyDirectory = mkdtempSync(join(tmpdir(), `devpipe-eval-${fixtureName}-`));
+  const copyDirectory = mkdtempSync(join(tmpdir(), `devpipe-eval-${fixtureName.replaceAll("/", "-")}-`));
   cpSync(fixtureDirectory, copyDirectory, { recursive: true });
   const gitInCopy = (gitArguments: string[]) =>
     execFileSync("git", gitArguments, { cwd: copyDirectory, stdio: "pipe" });
@@ -358,9 +400,11 @@ export function scoreRouterAnswer(answerText: string, expectedTier: ComplexityTi
 
 // A fixed, plausible ticket identity: only title and body vary per eval, and the router
 // must see the same issue.md shape and pointer sentence a real --issue run produces.
+// A ticketSummary keeps the ticket's pointer sentence and replaces its text, as a run's
+// issue-summary.md does.
 export function evalRouterInput(evalDefinition: EvalDefinition): RouterInput {
   if (evalDefinition.ticket === undefined) return levelOneRouterInput(evalDefinition.taskDescription);
-  return routerInputForTicket(
+  const ticketRouterInput = routerInputForTicket(
     {
       trackerType: "github",
       ticketReference: "#1",
@@ -370,6 +414,8 @@ export function evalRouterInput(evalDefinition: EvalDefinition): RouterInput {
     },
     evalDefinition.taskDescription,
   );
+  if (evalDefinition.ticketSummary === undefined) return ticketRouterInput;
+  return composeRouterInput(ticketRouterInput.taskText, evalDefinition.ticketSummary, "issue-summary.md");
 }
 
 async function runRouterEval(
@@ -411,6 +457,85 @@ async function runRouterEval(
     },
     passed: tierPassed && selfReportParsed && errorMessage === null,
     outcomeMatched: tierPassed,
+    verdictMatched: null,
+    failedCheckCommands: [],
+    errorMessage,
+    repositoryCopyPath,
+    runLog: null,
+  };
+}
+
+export interface TicketSummaryExpectations {
+  requiredPhrases: string[];
+  forbiddenPhrases?: string[];
+}
+
+export interface TicketSummaryScore {
+  passed: boolean;
+  missingPhrases: string[];
+  forbiddenPhrasesFound: string[];
+  reductionRatio: number;
+}
+
+// AC4 (kept, never invented) and AC4c (at most 66% of the input) on one summary text. A blank
+// summary fails whatever its phrases: the pipeline treats it as no summary at all.
+export function scoreTicketSummary(
+  summaryText: string,
+  inputCharacterCount: number,
+  expectations: TicketSummaryExpectations,
+): TicketSummaryScore {
+  const lowercaseSummary = summaryText.toLowerCase();
+  const missingPhrases = expectations.requiredPhrases.filter((phrase) => !lowercaseSummary.includes(phrase.toLowerCase()));
+  const forbiddenPhrasesFound = (expectations.forbiddenPhrases ?? []).filter((phrase) =>
+    lowercaseSummary.includes(phrase.toLowerCase()),
+  );
+  return {
+    passed:
+      summaryText.trim() !== "" &&
+      missingPhrases.length === 0 &&
+      forbiddenPhrasesFound.length === 0 &&
+      ticketSummaryWithinLimit(summaryText, inputCharacterCount),
+    missingPhrases,
+    forbiddenPhrasesFound,
+    reductionRatio: ticketSummaryRatio(summaryText, inputCharacterCount),
+  };
+}
+
+// One summary call on the fixture's issue.md (+ issue-extras.md), no pipeline: the prompt is
+// what is under test, about one Sonnet call per eval.
+async function runSummaryEval(
+  evalDefinition: EvalDefinition,
+  harnessRunId: string,
+  harnessDevpipeVersion: string,
+): Promise<EvalResult> {
+  const repositoryCopyPath = prepareFixtureCopy(evalDefinition.fixture);
+  const issueMarkdown = readFileSync(join(repositoryCopyPath, "issue.md"), "utf8");
+  const extrasPath = join(repositoryCopyPath, issueExtrasFileName);
+  const issueExtrasMarkdown = existsSync(extrasPath) ? readFileSync(extrasPath, "utf8") : undefined;
+  const inputCharacterCount = issueMarkdown.length + (issueExtrasMarkdown?.length ?? 0);
+  let errorMessage: string | null = null;
+  let summaryText = "";
+  let summaryCostUsd = 0;
+  try {
+    const summaryAnswer = await askTicketSummary(ticketSummaryPrompt(issueMarkdown, issueExtrasMarkdown), repositoryCopyPath);
+    summaryText = summaryAnswer.summaryText;
+    summaryCostUsd = summaryAnswer.costUsd;
+    if (summaryAnswer.endedEarlySubtype !== undefined) errorMessage = `summary ended early (${summaryAnswer.endedEarlySubtype})`;
+  } catch (summaryError) {
+    errorMessage = summaryError instanceof Error ? summaryError.message : String(summaryError);
+  }
+  const { passed: scorePassed, ...summaryScore } = scoreTicketSummary(summaryText, inputCharacterCount, {
+    requiredPhrases: evalDefinition.requiredPhrases ?? [],
+    forbiddenPhrases: evalDefinition.forbiddenPhrases,
+  });
+  return {
+    harnessRunId,
+    devpipeVersion: harnessDevpipeVersion,
+    evalName: evalDefinition.evalName,
+    kind: "summary",
+    summaryEvaluation: { ...summaryScore, summaryCostUsd, summaryText },
+    passed: scorePassed && errorMessage === null,
+    outcomeMatched: scorePassed,
     verdictMatched: null,
     failedCheckCommands: [],
     errorMessage,
@@ -483,7 +608,12 @@ export function routerTrackRecord(recordedResults: EvalResult[], evalName: strin
 }
 
 function evalResultCostUsd(evalResult: EvalResult): number {
-  return evalResult.runLog?.totalCostUsd ?? evalResult.routerEvaluation?.routerCostUsd ?? 0;
+  return (
+    evalResult.runLog?.totalCostUsd ??
+    evalResult.routerEvaluation?.routerCostUsd ??
+    evalResult.summaryEvaluation?.summaryCostUsd ??
+    0
+  );
 }
 
 function tierLabel(evalResult: EvalResult): string {
@@ -506,6 +636,17 @@ function routerPickLabel(routerEvaluation: RouterEvaluation): string {
   return `picked ${routerEvaluation.pickedTier}, expected ${routerEvaluation.expectedTier} (${distanceLabel})${reportLabel}`;
 }
 
+function summaryScoreLabel(summaryEvaluation: SummaryEvaluation): string {
+  const problemLabels = [
+    ...summaryEvaluation.missingPhrases.map((phrase) => `missing "${phrase}"`),
+    ...summaryEvaluation.forbiddenPhrasesFound.map((phrase) => `invented "${phrase}"`),
+  ];
+  return (
+    `summary ${(summaryEvaluation.reductionRatio * 100).toFixed(1)}% of its input` +
+    (problemLabels.length > 0 ? `; ${problemLabels.join(", ")}` : "")
+  );
+}
+
 function reportEvalResult(evalResult: EvalResult, comparison: ComparisonResults): void {
   const previousResult = comparison.sameTier;
   const totalCostUsd = evalResultCostUsd(evalResult);
@@ -521,7 +662,9 @@ function reportEvalResult(evalResult: EvalResult, comparison: ComparisonResults)
       : "";
   const subject = evalResult.routerEvaluation
     ? routerPickLabel(evalResult.routerEvaluation)
-    : `${tierLabel(evalResult)} | outcome ${evalResult.runLog?.outcome ?? "n/a"}`;
+    : evalResult.summaryEvaluation
+      ? summaryScoreLabel(evalResult.summaryEvaluation)
+      : `${tierLabel(evalResult)} | outcome ${evalResult.runLog?.outcome ?? "n/a"}`;
   console.log(
     `${evalResult.passed ? "PASS" : "FAIL"} ${evalResult.evalName} | $${totalCostUsd.toFixed(4)}${costDelta}` +
       ` | ${subject}${transition}`,
@@ -534,7 +677,7 @@ function reportEvalResult(evalResult: EvalResult, comparison: ComparisonResults)
     );
   }
   if (!evalResult.passed) {
-    if (!evalResult.routerEvaluation && !evalResult.outcomeMatched) console.log(`  outcome mismatch (expected prefix not matched)`);
+    if (!evalResult.routerEvaluation && !evalResult.summaryEvaluation && !evalResult.outcomeMatched) console.log(`  outcome mismatch (expected prefix not matched)`);
     if (evalResult.verdictMatched === false) console.log(`  verdict mismatch`);
     for (const failedCommand of evalResult.failedCheckCommands) console.log(`  check failed: ${failedCommand}`);
     for (const lintFinding of evalResult.formatLintFindings ?? []) console.log(`  format lint: ${lintFinding}`);
@@ -584,7 +727,9 @@ export async function runEvalHarness(selection: EvalSelection = {}): Promise<boo
       const evalResult =
         evalDefinition.kind === "router"
           ? await runRouterEval(evalDefinition, harnessRunId, harnessDevpipeVersion)
-          : await runSingleEval(evalDefinition, harnessRunId, harnessDevpipeVersion);
+          : evalDefinition.kind === "summary"
+            ? await runSummaryEval(evalDefinition, harnessRunId, harnessDevpipeVersion)
+            : await runSingleEval(evalDefinition, harnessRunId, harnessDevpipeVersion);
       appendFileSync(resultsFilePath, `${JSON.stringify(evalResult)}\n`);
       reportEvalResult(
         evalResult,
