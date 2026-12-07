@@ -362,8 +362,13 @@ interface GatheredTicketContext {
   trackerRemoteLinks: RemoteLink[];
 }
 
-function truncatedText(text: string, fullTextUrl: string): string {
+interface TruncationTally {
+  truncatedTextCount: number;
+}
+
+function truncatedText(text: string, fullTextUrl: string, truncationTally: TruncationTally): string {
   if (text.length <= maximumRecordedTextCharacters) return text;
+  truncationTally.truncatedTextCount += 1;
   return `${text.slice(0, maximumRecordedTextCharacters)}\n[truncated at ${maximumRecordedTextCharacters} chars — full text: ${fullTextUrl}]`;
 }
 
