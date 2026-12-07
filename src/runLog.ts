@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ContextLevel, ContextSufficiency, RoutingDecision, RoutingSource } from "./routerInput.js";
+import type { ContextLevel, ContextSufficiency, RatedFileName, RoutingDecision, RoutingSource } from "./routerInput.js";
 
 // Cost blends four differently priced quantities; these are the quantities. Summed over
 // every model the stage's session used. thinkingTokens are already inside outputTokens.
@@ -50,9 +50,25 @@ export interface RunLogStageEntry {
 export interface RunLogRouting {
   source: RoutingSource;
   givenContextLevel: ContextLevel | null;
+  // Absent on lines written before specs/0031; null when no file was rated.
+  ratedFileName: RatedFileName | null;
   judgedContextLevel: ContextLevel | null;
   contextSufficiency: ContextSufficiency | null;
   contextWhy: string | null;
+}
+
+export type TicketSummaryOutcome = "written" | "over-limit" | "failed" | "not-triggered";
+
+// Every ticket-context cap that omitted or truncated, plus what the summary step did
+// (specs/0031 AC6c). summaryRatio is the written summary's share of its input, unrounded.
+export interface RunLogTicketContext {
+  omittedCommentCount: number;
+  omittedChildCount: number;
+  omittedLinkedCount: number;
+  omittedRemoteLinkCount: number;
+  truncatedTextCount: number;
+  summaryOutcome: TicketSummaryOutcome;
+  summaryRatio: number | null;
 }
 
 export interface RunLogEntry {
@@ -66,6 +82,9 @@ export interface RunLogEntry {
   complexityTier: string | null;
   // Absent on lines written before specs/0022; null when the run ended before routing resolved.
   routing: RunLogRouting | null;
+  // Absent on lines written before specs/0031; null when nothing was fetched this invocation
+  // (no --issue, or a resume).
+  ticketContext?: RunLogTicketContext | null;
   resumedFromNode: string | null;
   manualStages: string[] | null;
   outcome: string;
@@ -100,6 +119,7 @@ export function runLogRouting(routingDecision: RoutingDecision | undefined): Run
   return {
     source: routingDecision.source,
     givenContextLevel: routingDecision.givenContextLevel,
+    ratedFileName: routingDecision.ratedFileName,
     judgedContextLevel: routingDecision.selfReport?.judgedContextLevel ?? null,
     contextSufficiency: routingDecision.selfReport?.contextSufficiency ?? null,
     contextWhy: routingDecision.selfReport?.contextWhy ?? null,

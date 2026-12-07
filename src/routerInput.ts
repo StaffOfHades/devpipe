@@ -15,10 +15,15 @@ export const routerTicketCharacterCap = 20000;
 // or every run-log line after it.
 const contextWhyCharacterCap = 500;
 
+// The file a level-2 rating read (specs/0031): the summary when one was written, else the record.
+export type RatedFileName = "issue-summary.md" | "issue.md";
+
+// Level 1 carries no ratedFileName key, so its input stays byte-identical to before 0031.
 export interface RouterInput {
   taskText: string;
   ticketMarkdown?: string;
   givenContextLevel: ContextLevel;
+  ratedFileName?: RatedFileName;
 }
 
 export interface RouterSelfReport {
@@ -29,12 +34,14 @@ export interface RouterSelfReport {
 
 export type RoutingSource = "pinned" | "recorded" | "routed";
 
-// givenContextLevel and selfReport are null unless the router was asked this run: a pin
-// or a recorded complexity.md means no input was sent and nothing was judged.
+// givenContextLevel, ratedFileName and selfReport are null unless the router was asked this
+// run: a pin or a recorded complexity.md means no input was sent and nothing was judged.
+// ratedFileName is null on a level-1 rating too: no file was read.
 export interface RoutingDecision {
   complexityTier: ComplexityTier;
   source: RoutingSource;
   givenContextLevel: ContextLevel | null;
+  ratedFileName: RatedFileName | null;
   selfReport: RouterSelfReport | null;
 }
 
@@ -44,16 +51,27 @@ export function levelOneRouterInput(taskText: string): RouterInput {
 
 // The cap applies to the ticket only: the task text is the pointer plus any extra
 // instructions, bounded by the command line, and capping it would change level 1 inputs.
-export function composeRouterInput(taskText: string, issueMarkdown: string): RouterInput {
-  if (issueMarkdown.trim() === "") return levelOneRouterInput(taskText);
-  return { taskText, ticketMarkdown: issueMarkdown.slice(0, routerTicketCharacterCap), givenContextLevel: 2 };
+export function composeRouterInput(
+  taskText: string,
+  ticketMarkdown: string,
+  ratedFileName: RatedFileName = "issue.md",
+): RouterInput {
+  if (ticketMarkdown.trim() === "") return levelOneRouterInput(taskText);
+  return { taskText, ticketMarkdown: ticketMarkdown.slice(0, routerTicketCharacterCap), givenContextLevel: 2, ratedFileName };
 }
 
-// Reads issue.md from the spec folder rather than taking the fetched ticket, so a fresh
-// --issue run and a forced re-rating on resume (where nothing was fetched) rate the same text.
+function specFileText(specDirectory: string, fileName: string): string {
+  const filePath = join(specDirectory, fileName);
+  return existsSync(filePath) ? readFileSync(filePath, "utf8") : "";
+}
+
+// Reads the spec folder rather than taking the fetched ticket, so a fresh --issue run and a
+// forced re-rating on resume (where nothing was fetched) rate the same text. A non-blank
+// issue-summary.md wins over issue.md (specs/0031 AC5b); the summary is input, issue.md the record.
 export function routerInputForRun(taskText: string, specDirectory: string): RouterInput {
-  const issuePath = join(specDirectory, "issue.md");
-  return composeRouterInput(taskText, existsSync(issuePath) ? readFileSync(issuePath, "utf8") : "");
+  const summaryText = specFileText(specDirectory, "issue-summary.md");
+  if (summaryText.trim() !== "") return composeRouterInput(taskText, summaryText, "issue-summary.md");
+  return composeRouterInput(taskText, specFileText(specDirectory, "issue.md"));
 }
 
 export function routerInputForTicket(trackerTicket: TrackerTicket, extraInstructions: string): RouterInput {
@@ -65,9 +83,9 @@ export function routerInputForTicket(trackerTicket: TrackerTicket, extraInstruct
 
 export function renderRouterPrompt(routerInput: RouterInput): string {
   const taskSection = `Task: ${routerInput.taskText}`;
-  return routerInput.ticketMarkdown === undefined
-    ? taskSection
-    : `${taskSection}\n\nTicket:\n${routerInput.ticketMarkdown}`;
+  if (routerInput.ticketMarkdown === undefined) return taskSection;
+  const ticketLabel = routerInput.ratedFileName === "issue-summary.md" ? "Ticket summary" : "Ticket";
+  return `${taskSection}\n\n${ticketLabel}:\n${routerInput.ticketMarkdown}`;
 }
 
 // Leading bullets, quotes and emphasis are dropped so a decorated report line still reads;
@@ -122,6 +140,7 @@ export function complexityRecordText(routingDecision: RoutingDecision): string {
   return (
     tierLine +
     `Given context level: ${routingDecision.givenContextLevel}\n` +
+    (routingDecision.ratedFileName ? `Rated file: ${routingDecision.ratedFileName}\n` : "") +
     `Judged context level: ${judgedLevelText}\n` +
     `Context sufficiency: ${selfReport?.contextSufficiency ?? "unreported"}\n`
   );
