@@ -24,7 +24,12 @@ Two ideas drive the design:
 `devpipe "add rate limiting to the API" [--issue 42]`
 
 1. **Route** — a tool-less Haiku call rates the task `trivial | standard |
-   deep` (upward-biased: underestimating costs more than overpaying). The
+   deep` (upward-biased: underestimating costs more than overpaying). On an
+   `--issue` run the ticket is recorded as `issue.md` (at most 20 remote
+   links); when it is over 10000 characters or has a parent, linked or child
+   ticket or a link, a tool-less Sonnet call first writes `issue-summary.md`,
+   which the router rates and plan reads first. A summary over 66% of its
+   input halts for you to trim it; a failed one continues on issue.md. The
    tier picks each stage's model from the table in `src/router.ts` and is
    recorded as `complexity.md` — edit that file before a resume to override.
 2. **Isolate** — the run gets branch `devpipe/NNNN-slug` and a git worktree
