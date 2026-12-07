@@ -12,7 +12,7 @@ export const devpipeUsageText =
   "       devpipe cleanup [NNNN-slug ...] [--dry-run] [--force]\n" +
   '       devpipe observe "<text>" [--spec NNNN-slug]    log friction in devpipe itself (-- before text starting with -)\n' +
   "       devpipe observe --list | --filed <id> <issue-ref>\n" +
-  "       devpipe eval [--only <name>] [--kind router|stage]\n" +
+  "       devpipe eval [--only <name>] [--kind router|stage|summary]\n" +
   "       devpipe --help";
 
 export function isHelpRequested(commandLineArguments: string[]): boolean {
@@ -31,10 +31,10 @@ export function takeFlagValue(commandLineArguments: string[], flagName: string):
   return flagValue;
 }
 
-export function takeEvalKindFlag(commandLineArguments: string[]): "router" | "stage" | undefined {
+export function takeEvalKindFlag(commandLineArguments: string[]): "router" | "stage" | "summary" | undefined {
   const evalKind = takeFlagValue(commandLineArguments, "--kind");
-  if (evalKind === undefined || evalKind === "router" || evalKind === "stage") return evalKind;
-  throw new CommandLineUsageError(`--kind must be router or stage, got ${evalKind}`);
+  if (evalKind === undefined || evalKind === "router" || evalKind === "stage" || evalKind === "summary") return evalKind;
+  throw new CommandLineUsageError(`--kind must be router, stage or summary, got ${evalKind}`);
 }
 
 // A flag followed by exactly two values (`--filed <id> <issue-ref>`); takeFlagValue takes one.
