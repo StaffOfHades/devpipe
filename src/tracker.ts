@@ -451,6 +451,7 @@ function selectRelatedTickets(
   excludedKeys: string[],
   candidates: RelatedTicketCandidates,
   readFullTicket: FullTicketReader,
+  truncationTally: TruncationTally,
 ): Pick<TicketContext, "fullTickets" | "referencedTickets" | "omittedChildCount" | "omittedLinkedCount"> {
   const seenKeys = new Set(excludedKeys);
   const unseenCandidates = (candidateList: RelatedTicketCandidate[]) =>
