@@ -102,7 +102,7 @@ test("github: remote links rank body URLs, then recorded comments newest first; 
   assert.deepEqual(remoteLinkLines(issueText), [
     ...Array.from({ length: 19 }, (_, index) => `- ${bodyUrl(index + 1)}`),
     "- https://comments.example.com/newest",
-    "- 1 remote links omitted",
+    "- 1 remote link omitted",
   ]);
   assert.equal(ticketContextRecord(trackerTicket).omittedRemoteLinkCount, 1);
 });
