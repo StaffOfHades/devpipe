@@ -33,13 +33,13 @@ const noCapHit = {
   truncatedTextCount: 0,
 };
 
-test("a ticket with no context and a short issue.md is not summarized, and records no cap hit (AC1b)", { todo: true }, async () => {
+test("a ticket with no context and a short issue.md is not summarized, and records no cap hit (AC1b)", async () => {
   const { ticketContextRecord } = await import(trackerModulePath);
   const { trackerTicket } = await fetchGithubTicket({});
   assert.deepEqual(ticketContextRecord(trackerTicket), { summaryTriggered: false, ...noCapHit });
 });
 
-test("a parent, a child, a linked ticket or a single body URL each trigger the summary (AC1)", { todo: true }, async () => {
+test("a parent, a child, a linked ticket or a single body URL each trigger the summary (AC1)", async () => {
   const { ticketContextRecord } = await import(trackerModulePath);
   const relatedIssue = { "owner/repo#10": { title: "Related", body: "Related body." } };
   const triggeringFields = {
@@ -54,7 +54,7 @@ test("a parent, a child, a linked ticket or a single body URL each trigger the s
   }
 });
 
-test("comments alone trigger only through size: 60 short comments are not summarized but count 10 omitted (AC1, AC6c)", { todo: true }, async () => {
+test("comments alone trigger only through size: 60 short comments are not summarized but count 10 omitted (AC1, AC6c)", async () => {
   const { ticketContextRecord } = await import(trackerModulePath);
   const comments = Array.from({ length: 60 }, (_, index) => ({
     id: index + 1,
@@ -67,7 +67,7 @@ test("comments alone trigger only through size: 60 short comments are not summar
   assert.deepEqual(ticketContextRecord(trackerTicket), { summaryTriggered: false, ...noCapHit, omittedCommentCount: 10 });
 });
 
-test("issue.md over 10000 characters triggers the summary on its own; exactly 10000 does not (AC1)", { todo: true }, async () => {
+test("issue.md over 10000 characters triggers the summary on its own; exactly 10000 does not (AC1)", async () => {
   const { ticketContextRecord } = await import(trackerModulePath);
   const { issueText: oneCharacterBodyIssue } = await fetchGithubTicket({ body: "x" });
   const issueOverhead = oneCharacterBodyIssue.length - 1;
@@ -79,7 +79,7 @@ test("issue.md over 10000 characters triggers the summary on its own; exactly 10
   assert.equal(ticketContextRecord(overLimit.trackerTicket).summaryTriggered, true);
 });
 
-test("a Bitbucket ticket is never summarized, however long, and records no cap hit (AC1b)", { todo: true }, async () => {
+test("a Bitbucket ticket is never summarized, however long, and records no cap hit (AC1b)", async () => {
   const { ticketContextRecord } = await import(trackerModulePath);
   const bitbucketTicket = {
     trackerType: "bitbucket",
@@ -91,7 +91,7 @@ test("a Bitbucket ticket is never summarized, however long, and records no cap h
   assert.deepEqual(ticketContextRecord(bitbucketTicket), { summaryTriggered: false, ...noCapHit });
 });
 
-test("the record counts every cap that omits or truncates: comments, children, linked tickets, remote links, 10000-char texts (AC6c)", { todo: true }, async () => {
+test("the record counts every cap that omits or truncates: comments, children, linked tickets, remote links, 10000-char texts (AC6c)", async () => {
   const { ticketContextRecord } = await import(trackerModulePath);
   const childReferences = Array.from({ length: 11 }, (_, index) => `owner/repo#${100 + index}`);
   const linkedReferences = Array.from({ length: 10 }, (_, index) => `owner/repo#${200 + index}`);

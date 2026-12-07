@@ -38,7 +38,7 @@ async function routeWithStub(routerInput, specDirectory) {
   return { routingDecision, capturedPrompt };
 }
 
-test("with issue-summary.md present the router rates it under a `Ticket summary:` label, not issue.md (AC5b)", { todo: true }, async () => {
+test("with issue-summary.md present the router rates it under a `Ticket summary:` label, not issue.md (AC5b)", async () => {
   const { routerInputForRun, renderRouterPrompt } = await import(routerInputModulePath);
   const specDirectory = specDirectoryWith({ "issue.md": issueText, "issue-summary.md": summaryText });
   const routerInput = routerInputForRun(taskText, specDirectory);
@@ -48,7 +48,7 @@ test("with issue-summary.md present the router rates it under a `Ticket summary:
   assert.equal(renderRouterPrompt(routerInput), `Task: ${taskText}\n\nTicket summary:\n${summaryText}`);
 });
 
-test("a summary rating names issue-summary.md in complexity.md, the routing decision and the run log (AC5b)", { todo: true }, async () => {
+test("a summary rating names issue-summary.md in complexity.md, the routing decision and the run log (AC5b)", async () => {
   const { routerInputForRun } = await import(routerInputModulePath);
   const { runLogRouting } = await import(runLogModulePath);
   const specDirectory = specDirectoryWith({ "issue.md": issueText, "issue-summary.md": summaryText });
@@ -70,7 +70,7 @@ test("a summary rating names issue-summary.md in complexity.md, the routing deci
   });
 });
 
-test("without issue-summary.md the router rates issue.md's 20000-char head under `Ticket:` and records issue.md as the rated file (AC5b)", { todo: true }, async () => {
+test("without issue-summary.md the router rates issue.md's 20000-char head under `Ticket:` and records issue.md as the rated file (AC5b)", async () => {
   const { routerInputForRun, renderRouterPrompt, routerTicketCharacterCap } = await import(routerInputModulePath);
   const { runLogRouting } = await import(runLogModulePath);
   const longIssueText = issueText + "x".repeat(25000);
@@ -84,7 +84,7 @@ test("without issue-summary.md the router rates issue.md's 20000-char head under
   assert.equal(runLogRouting(routingDecision).ratedFileName, "issue.md");
 });
 
-test("a level-1, pinned or recorded decision rated no file: ratedFileName is null and complexity.md has no Rated file line (AC5b, AC1c)", { todo: true }, async () => {
+test("a level-1, pinned or recorded decision rated no file: ratedFileName is null and complexity.md has no Rated file line (AC5b, AC1c)", async () => {
   const { resolveComplexityTier } = await import(pipelineModulePath);
   const { routerInputForRun, levelOneRouterInput, renderRouterPrompt } = await import(routerInputModulePath);
   const { runLogRouting } = await import(runLogModulePath);
