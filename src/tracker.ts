@@ -440,7 +440,7 @@ function readRelatedTicket(
     reference: candidate.reference,
     url: candidate.url,
     title: fullTicket.title || candidate.title || "",
-    body: truncatedText(fullTicket.body, candidate.url),
+    body: truncatedText(fullTicket.body, candidate.url, truncationTally),
   };
 }
 
