@@ -1,7 +1,7 @@
 {
   "kind": "summary",
   "fixture": "tickets/history-log",
-  "requiredPhrases": ["history()", "CALC_HISTORY_LIMIT", "history.json", "restart"],
+  "requiredPhrases": ["history()", "CALC_HISTORY_LIMIT", "history.json", "error code", "restart"],
   "forbiddenPhrases": ["sqlite", "localStorage", "redis"],
   "notes": "Summary regression (specs/0031 AC4, AC4c): the body proposes 100 entries and no failed operations; a later comment reverses both and adds CALC_HISTORY_LIMIT, history.json and an open question about a restart. Fails if the summary drops a comment's decision or the open question, names a storage the record never mentions, or exceeds 66% of the input."
 }
