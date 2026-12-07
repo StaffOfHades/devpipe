@@ -55,24 +55,56 @@ test("a summary rating names issue-summary.md in complexity.md, the routing deci
   const { routingDecision, capturedPrompt } = await routeWithStub(routerInputForRun(taskText, specDirectory), specDirectory);
   assert.ok(capturedPrompt.includes(`Ticket summary:\n${summaryText}`), capturedPrompt);
   assert.equal(routingDecision.ratedFileName, "issue-summary.md");
-  const complexityRecordLines = readFileSync(join(specDirectory, "complexity.md"), "utf8").split("\n");
-  assert.equal(complexityRecordLines[0], "COMPLEXITY: standard");
-  assert.ok(complexityRecordLines.includes("Rated file: issue-summary.md"), complexityRecordLines.join("\n"));
-  assert.equal(runLogRouting(routingDecision).ratedFileName, "issue-summary.md");
+  assert.equal(
+    readFileSync(join(specDirectory, "complexity.md"), "utf8"),
+    "COMPLEXITY: standard\nGiven context level: 2\nRated file: issue-summary.md\n" +
+      "Judged context level: 2 — the summary sufficed\nContext sufficiency: enough\n",
+  );
+  assert.deepEqual(runLogRouting(routingDecision), {
+    source: "routed",
+    givenContextLevel: 2,
+    ratedFileName: "issue-summary.md",
+    judgedContextLevel: 2,
+    contextSufficiency: "enough",
+    contextWhy: "the summary sufficed",
+  });
 });
 
-test("without issue-summary.md the router rates issue.md's 20000-char head under `Ticket:`, with no rated-file record (AC5b)", { todo: true }, async () => {
+test("without issue-summary.md the router rates issue.md's 20000-char head under `Ticket:` and records issue.md as the rated file (AC5b)", { todo: true }, async () => {
   const { routerInputForRun, renderRouterPrompt, routerTicketCharacterCap } = await import(routerInputModulePath);
   const { runLogRouting } = await import(runLogModulePath);
   const longIssueText = issueText + "x".repeat(25000);
   const specDirectory = specDirectoryWith({ "issue.md": longIssueText });
   const routerInput = routerInputForRun(taskText, specDirectory);
   assert.equal(renderRouterPrompt(routerInput), `Task: ${taskText}\n\nTicket:\n${longIssueText.slice(0, routerTicketCharacterCap)}`);
-  assert.ok(!("ratedFileName" in routerInput), "an issue.md rating is today's input, unchanged");
+  assert.equal(routerInput.ratedFileName, "issue.md");
   const { routingDecision } = await routeWithStub(routerInput, specDirectory);
-  assert.ok(!readFileSync(join(specDirectory, "complexity.md"), "utf8").includes("Rated file:"));
-  assert.ok(!("ratedFileName" in runLogRouting(routingDecision)));
-  // The summary seam must exist for this to be the fallback path, not today's only path.
-  const withSummary = routerInputForRun(taskText, specDirectoryWith({ "issue.md": longIssueText, "issue-summary.md": summaryText }));
-  assert.equal(withSummary.ratedFileName, "issue-summary.md");
+  assert.equal(routingDecision.ratedFileName, "issue.md");
+  assert.match(readFileSync(join(specDirectory, "complexity.md"), "utf8"), /^Given context level: 2\nRated file: issue\.md\n/m);
+  assert.equal(runLogRouting(routingDecision).ratedFileName, "issue.md");
+});
+
+test("a level-1, pinned or recorded decision rated no file: ratedFileName is null and complexity.md has no Rated file line (AC5b, AC1c)", { todo: true }, async () => {
+  const { resolveComplexityTier } = await import(pipelineModulePath);
+  const { routerInputForRun, levelOneRouterInput, renderRouterPrompt } = await import(routerInputModulePath);
+  const { runLogRouting } = await import(runLogModulePath);
+  const levelOneDirectory = specDirectoryWith({});
+  const levelOneInput = routerInputForRun(taskText, levelOneDirectory);
+  assert.deepEqual(levelOneInput, levelOneRouterInput(taskText), "level-1 router input unchanged");
+  assert.equal(renderRouterPrompt(levelOneInput), `Task: ${taskText}`);
+  const { routingDecision: levelOneDecision } = await routeWithStub(levelOneInput, levelOneDirectory);
+  assert.strictEqual(levelOneDecision.ratedFileName, null);
+  assert.strictEqual(runLogRouting(levelOneDecision).ratedFileName, null);
+  assert.ok(!readFileSync(join(levelOneDirectory, "complexity.md"), "utf8").includes("Rated file:"));
+
+  const routerMustNotRun = async () => {
+    throw new Error("router called");
+  };
+  const pinnedDirectory = specDirectoryWith({ "issue.md": issueText });
+  const pinnedDecision = await resolveComplexityTier(routerInputForRun(taskText, pinnedDirectory), pinnedDirectory, pinnedDirectory, [], "deep", routerMustNotRun);
+  assert.deepEqual(pinnedDecision, { complexityTier: "deep", source: "pinned", givenContextLevel: null, ratedFileName: null, selfReport: null });
+  assert.equal(readFileSync(join(pinnedDirectory, "complexity.md"), "utf8"), "COMPLEXITY: deep\n");
+  const recordedDecision = await resolveComplexityTier(routerInputForRun(taskText, pinnedDirectory), pinnedDirectory, pinnedDirectory, [], undefined, routerMustNotRun);
+  assert.equal(recordedDecision.source, "recorded");
+  assert.strictEqual(runLogRouting(recordedDecision).ratedFileName, null);
 });
