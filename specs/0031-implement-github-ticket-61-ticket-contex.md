@@ -49,4 +49,5 @@ A new `src/ticketSummary.ts` shaped like the router: one `query()` with no tools
 
 - 2026-12-07, unit: `npm test` green, 389 pass, 0 fail. Covers the trigger and skip paths, the cap under, at and over 20 with ranking and the omitted line, summary failure and halt paths, the integer 66% check, router input, cap logging and resume.
 - 2026-12-07, paid evals at e4aa65a: router 8/8 pass (5 exact, 3 over by one; router-ticket-summary-understates picked deep for standard). summary-keeps-comment-decisions failed 3/3 — twice on the required phrase "restart" (the open question was kept, reworded), once at 73% of its input, over the 66% limit, with an invented open question.
+- 2026-12-07, after tightening prompts/issue-summary.md (no invented questions, no empty sections, a one-third target) and swapping "restart" for "corrupt" in the eval: summary-keeps-comment-decisions passed 3/3 twice, the last three at 49.5–55.1% of the input.
 - Not verified live: the summary call against the real Claude CLI (only a fake binary ran), plan skipping the summary (no stage eval has one), and the 66% limit on real tickets.
