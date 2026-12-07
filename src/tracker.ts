@@ -484,26 +484,54 @@ function selectRelatedTickets(
   };
 }
 
-function ticketWithContext(baseTicket: TrackerTicket, gathered: GatheredTicketContext): TrackerTicket {
-  const keptComments = [...gathered.fetchedComments]
-    .sort((left, right) => (left.createdAt < right.createdAt ? -1 : left.createdAt > right.createdAt ? 1 : 0))
-    .slice(-maximumRecordedComments);
-  const parent = gathered.parent && readRelatedTicket(gathered.parent, gathered.readFullTicket);
-  const excludedKeys = [gathered.ticketKey, ...(gathered.parent ? [gathered.parent.canonicalKey] : [])];
-  const remoteLinks: RemoteLink[] = [];
-  const textUrls = extractedUrls([baseTicket.body, ...gathered.fetchedComments.map((comment) => comment.body)]);
-  for (const remoteLink of [...gathered.trackerRemoteLinks, ...textUrls.map((url) => ({ url }))]) {
-    if (!remoteLinks.some((recordedLink) => recordedLink.url === remoteLink.url)) remoteLinks.push(remoteLink);
+// Deduplication runs over the whole ranked list before the cap, so a URL keeps its best rank:
+// tracker-stored links, the body, recorded comments newest first, then comments the 50-comment
+// cap dropped, newest first (specs/0031 AC6). Text URLs come from untruncated texts.
+function rankedRemoteLinks(
+  trackerRemoteLinks: RemoteLink[],
+  body: string,
+  recordedComments: FetchedComment[],
+  droppedComments: FetchedComment[],
+): { remoteLinks: RemoteLink[]; omittedRemoteLinkCount: number } {
+  const newestFirstBodies = (comments: FetchedComment[]) => [...comments].reverse().map((comment) => comment.body);
+  const textUrls = extractedUrls([body, ...newestFirstBodies(recordedComments), ...newestFirstBodies(droppedComments)]);
+  const dedupedLinks: RemoteLink[] = [];
+  for (const remoteLink of [...trackerRemoteLinks, ...textUrls.map((url) => ({ url }))]) {
+    if (!dedupedLinks.some((recordedLink) => recordedLink.url === remoteLink.url)) dedupedLinks.push(remoteLink);
   }
   return {
+    remoteLinks: dedupedLinks.slice(0, maximumRecordedRemoteLinks),
+    omittedRemoteLinkCount: Math.max(0, dedupedLinks.length - maximumRecordedRemoteLinks),
+  };
+}
+
+function ticketWithContext(baseTicket: TrackerTicket, gathered: GatheredTicketContext): TrackerTicket {
+  const oldestFirstComments = [...gathered.fetchedComments].sort((left, right) =>
+    left.createdAt < right.createdAt ? -1 : left.createdAt > right.createdAt ? 1 : 0,
+  );
+  const droppedCommentCount = Math.max(0, oldestFirstComments.length - maximumRecordedComments);
+  const keptComments = oldestFirstComments.slice(droppedCommentCount);
+  const droppedComments = oldestFirstComments.slice(0, droppedCommentCount);
+  const truncationTally: TruncationTally = { truncatedTextCount: 0 };
+  const parent = gathered.parent && readRelatedTicket(gathered.parent, gathered.readFullTicket, truncationTally);
+  const excludedKeys = [gathered.ticketKey, ...(gathered.parent ? [gathered.parent.canonicalKey] : [])];
+  const relatedTickets = selectRelatedTickets(excludedKeys, gathered.candidates, gathered.readFullTicket, truncationTally);
+  const comments = keptComments.map(({ author, createdAt, body, url }) => ({
+    author,
+    createdAt,
+    body: truncatedText(body, url, truncationTally),
+  }));
+  const recordedBody = truncatedText(baseTicket.body, baseTicket.url, truncationTally);
+  return {
     ...baseTicket,
-    body: truncatedText(baseTicket.body, baseTicket.url),
+    body: recordedBody,
     ticketContext: {
-      comments: keptComments.map(({ author, createdAt, body, url }) => ({ author, createdAt, body: truncatedText(body, url) })),
+      comments,
       omittedCommentCount: Math.max(gathered.commentTotal, gathered.fetchedComments.length) - keptComments.length,
       parent,
-      ...selectRelatedTickets(excludedKeys, gathered.candidates, gathered.readFullTicket),
-      remoteLinks,
+      ...relatedTickets,
+      ...rankedRemoteLinks(gathered.trackerRemoteLinks, baseTicket.body, keptComments, droppedComments),
+      truncatedTextCount: truncationTally.truncatedTextCount,
     },
   };
 }
