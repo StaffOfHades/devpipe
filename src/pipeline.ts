@@ -57,6 +57,7 @@ import {
   runLogStageEntries,
   stageTokenUsageFromResult,
   type RunLogEntry,
+  type RunLogTicketContext,
   type StageTokenUsage,
 } from "./runLog.js";
 import {
@@ -87,8 +88,17 @@ import {
   issueExtrasFileName,
   publishMergeRequestTicketNote,
   readTrackerConfig,
-  summarizeTicketContext as summarizeTrackerTicketContext,
+  type TicketContextRecord,
 } from "./tracker.js";
+import {
+  askTicketSummary as askTicketSummaryModel,
+  ticketSummaryFileName,
+  ticketSummaryModelIdentifier,
+  ticketSummaryPrompt,
+  ticketSummaryRatio,
+  ticketSummaryRatioLimit,
+  ticketSummaryStepName,
+} from "./ticketSummary.js";
 import {
   ensureRunWorktree,
   archiveRootForRepository,
@@ -1023,8 +1033,11 @@ export interface RunPipelineOptions {
   worktreeEnabled?: boolean;
   issueMarkdown?: string;
   issueExtrasMarkdown?: string;
-  // Replaced only by tests: the summary step's call point and order are what they pin.
-  summarizeTicketContext?: (specDirectory: string) => void;
+  // Built by index.ts from the fetched ticket (specs/0031): the summary trigger and cap counts.
+  ticketContextRecord?: TicketContextRecord;
+  // Replaced only by tests, like the router's classifier: the step's trigger, outcomes and
+  // halt are what they pin, at zero tokens.
+  askTicketSummary?: typeof askTicketSummaryModel;
   issueReference?: string;
   publishTicketOverride?: boolean;
   implementModelOverride?: string;
@@ -1047,7 +1060,8 @@ export async function runPipeline(
     worktreeEnabled = true,
     issueMarkdown,
     issueExtrasMarkdown,
-    summarizeTicketContext = summarizeTrackerTicketContext,
+    ticketContextRecord,
+    askTicketSummary = askTicketSummaryModel,
     issueReference,
     publishTicketOverride,
     implementModelOverride,
@@ -1070,6 +1084,7 @@ export async function runPipeline(
   let runStart: RunStartContext | undefined;
   let complexityTier: ComplexityTier | undefined;
   let routingDecision: RoutingDecision | undefined;
+  let ticketContextLog: RunLogTicketContext | null = null;
   let pipelineOutcome = "error: unknown";
   // Where a usage-limit halt resumes: the node whose session hit the limit,
   // with the flags that reproduce its exact attempt (model, retry context).
@@ -1091,6 +1106,7 @@ export async function runPipeline(
           taskDescription: runStart?.taskDescription ?? requestedTaskDescription,
           complexityTier,
           routingDecision,
+          ticketContextLog,
           resumedFromNode: startNode,
           manualStages: onlyStages,
           escalationEvents,
@@ -1109,22 +1125,43 @@ export async function runPipeline(
   });
 
   try {
+    const resumed = resumeSpecDirectoryName !== undefined;
     runStart = startRun(
       requestedTaskDescription,
       workingDirectory,
       specDirectoryName,
       {
         worktreeEnabled,
-        resumed: resumeSpecDirectoryName !== undefined,
+        resumed,
         issueMarkdown,
         issueExtrasMarkdown,
-        summarizeTicketContext,
         resumeRetryContextFileName,
       },
       runStepTracker,
     );
     const { executionDirectory, specDirectory, publishArchivePath, taskDescription } = runStart;
     const stageLocation: StageLocation = { specDirectory, workingDirectory: executionDirectory, repositoryPath: workingDirectory };
+
+    // After startRun, not inside it: the call is async, a usage limit must reach the halting
+    // catch below (it needs runStart), and base-commit.md must exist before any halt so the
+    // resume finds it. Fresh runs only — a resume never resummarizes or re-checks (AC7).
+    if (!resumed && issueMarkdown && ticketContextRecord) {
+      const { summaryTriggered, ...capCounts } = ticketContextRecord;
+      ticketContextLog = { ...capCounts, summaryOutcome: "not-triggered", summaryRatio: null };
+      if (summaryTriggered) {
+        runStepTracker.currentStep = ticketSummaryStepName;
+        const summaryHalt = await runTicketSummaryStep(
+          { issueMarkdown, issueExtrasMarkdown, specDirectory, executionDirectory },
+          askTicketSummary,
+          ticketContextLog,
+          stageResults,
+        );
+        if (summaryHalt) {
+          pipelineOutcome = haltPipeline(summaryHalt.haltReason, summaryHalt.detailLines, specDirectory, "plan", persistentResumeFlags);
+          return stageResults;
+        }
+      }
+    }
 
     runStepTracker.currentStep = "route";
     routingDecision = await resolveComplexityTier(
@@ -1479,7 +1516,6 @@ interface RunStartOptions {
   resumed: boolean;
   issueMarkdown?: string;
   issueExtrasMarkdown?: string;
-  summarizeTicketContext: (specDirectory: string) => void;
   resumeRetryContextFileName?: string;
 }
 
@@ -1492,8 +1528,7 @@ function startRun(
   runStartOptions: RunStartOptions,
   runStepTracker: RunStepTracker,
 ): RunStartContext {
-  const { worktreeEnabled, resumed, issueMarkdown, issueExtrasMarkdown, summarizeTicketContext, resumeRetryContextFileName } =
-    runStartOptions;
+  const { worktreeEnabled, resumed, issueMarkdown, issueExtrasMarkdown, resumeRetryContextFileName } = runStartOptions;
   let executionDirectory = workingDirectory;
   if (worktreeEnabled) {
     runStepTracker.currentStep = "worktree";
@@ -1537,12 +1572,100 @@ function startRun(
       runStepTracker.currentStep = "ticket context";
       writeSpecFile(specDirectory, "issue.md", issueMarkdown);
       if (issueExtrasMarkdown) writeSpecFile(specDirectory, issueExtrasFileName, issueExtrasMarkdown);
-      summarizeTicketContext(specDirectory);
     }
     runStepTracker.currentStep = "base commit";
     recordBaseCommit(specDirectory, executionDirectory);
   }
   return { executionDirectory, specDirectory, publishArchivePath, taskDescription };
+}
+
+interface TicketSummaryStepInput {
+  issueMarkdown: string;
+  issueExtrasMarkdown: string | undefined;
+  specDirectory: string;
+  executionDirectory: string;
+}
+
+interface TicketSummaryHalt {
+  haltReason: string;
+  detailLines: string[];
+}
+
+const percentText = (ratio: number): string => `${(ratio * 100).toFixed(1)}%`;
+
+// One model call over issue.md and issue-extras.md as written. A failed summary costs the run
+// nothing but the summary: one line, no file, routing on issue.md (AC3). Only an interrupt and a
+// usage limit escape, to the run's own catch; only an over-long summary halts here (AC4d).
+async function runTicketSummaryStep(
+  stepInput: TicketSummaryStepInput,
+  askTicketSummary: typeof askTicketSummaryModel,
+  ticketContextLog: RunLogTicketContext,
+  stageResults: StageRunResult[],
+): Promise<TicketSummaryHalt | undefined> {
+  const { issueMarkdown, issueExtrasMarkdown, specDirectory, executionDirectory } = stepInput;
+  const inputCharacterCount = issueMarkdown.length + (issueExtrasMarkdown?.length ?? 0);
+  const summaryStageEntry = (costUsd: number, durationMs: number): StageRunResult => ({
+    stageName: ticketSummaryStepName,
+    modelIdentifier: ticketSummaryModelIdentifier,
+    interactive: false,
+    costUsd,
+    durationMs,
+    numTurns: 1,
+    resultText: "",
+  });
+  const continueWithoutSummary = (failureReason: string): undefined => {
+    console.log(`${ticketSummaryStepName}: ${failureReason} — continuing with issue.md alone`);
+    return undefined;
+  };
+  ticketContextLog.summaryOutcome = "failed";
+  const summaryStartTime = Date.now();
+  let summaryAnswer: Awaited<ReturnType<typeof askTicketSummaryModel>>;
+  try {
+    summaryAnswer = await askTicketSummary(ticketSummaryPrompt(issueMarkdown, issueExtrasMarkdown), executionDirectory);
+  } catch (summaryError) {
+    rethrowRunInterruption(summaryError, ticketSummaryStepName);
+    if (summaryError instanceof UsageLimitReachedError) throw summaryError;
+    // Ctrl+C kills the query() child too, and its death can surface here before the signal
+    // listener runs; letting a pending signal arrive first keeps an interrupt from reading
+    // as a failed summary the run continues past (AC3b).
+    await letPendingSignalArrive();
+    stageResults.push(summaryStageEntry(0, Date.now() - summaryStartTime));
+    const errorMessage = summaryError instanceof Error ? summaryError.message : String(summaryError);
+    return continueWithoutSummary(`call failed (${errorMessage.split("\n")[0]})`);
+  }
+  stageResults.push({
+    ...summaryStageEntry(summaryAnswer.costUsd, summaryAnswer.durationMs),
+    endedEarlySubtype: summaryAnswer.endedEarlySubtype,
+    tokenUsage: summaryAnswer.tokenUsage,
+  });
+  if (summaryAnswer.endedEarlySubtype !== undefined) {
+    return continueWithoutSummary(`ended early (${summaryAnswer.endedEarlySubtype})`);
+  }
+  if (summaryAnswer.summaryText.trim() === "") return continueWithoutSummary("empty summary");
+
+  writeSpecFile(specDirectory, ticketSummaryFileName, summaryAnswer.summaryText);
+  const summaryRatio = ticketSummaryRatio(summaryAnswer.summaryText, inputCharacterCount);
+  ticketContextLog.summaryRatio = summaryRatio;
+  // Compared in integers: the limit is inclusive, and 660/1000 must never round above 0.66.
+  const overLimit = summaryAnswer.summaryText.length * 100 > inputCharacterCount * ticketSummaryRatioLimit * 100;
+  if (overLimit) {
+    ticketContextLog.summaryOutcome = "over-limit";
+    return {
+      haltReason:
+        `${ticketSummaryFileName} is ${percentText(summaryRatio)} of issue.md and issue-extras.md — ` +
+        `over the ${percentText(ticketSummaryRatioLimit)} limit`,
+      detailLines: [
+        `Please trim ${ticketSummaryFileName} to what is important, then resume. The trim is committed as a ` +
+          "human edit, and the resume neither resummarizes nor re-checks the limit.",
+      ],
+    };
+  }
+  ticketContextLog.summaryOutcome = "written";
+  console.log(
+    `${ticketSummaryStepName}: ${ticketSummaryFileName} written — ${percentText(summaryRatio)} of issue.md and ` +
+      `issue-extras.md ($${summaryAnswer.costUsd.toFixed(4)}, ${(summaryAnswer.durationMs / 1000).toFixed(0)}s)`,
+  );
+  return undefined;
 }
 
 interface RunLogContext {
@@ -1552,6 +1675,7 @@ interface RunLogContext {
   taskDescription: string;
   complexityTier: ComplexityTier | undefined;
   routingDecision: RoutingDecision | undefined;
+  ticketContextLog: RunLogTicketContext | null;
   resumedFromNode: PipelineNodeName | undefined;
   manualStages: string[] | undefined;
   escalationEvents: string[];
@@ -1568,6 +1692,7 @@ function runLogLineFor(runLogContext: RunLogContext, outcome: string, stageResul
     taskDescription: runLogContext.taskDescription,
     complexityTier: runLogContext.complexityTier ?? null,
     routing: runLogRouting(runLogContext.routingDecision),
+    ticketContext: runLogContext.ticketContextLog,
     resumedFromNode: runLogContext.resumedFromNode ?? null,
     manualStages: runLogContext.manualStages ?? null,
     outcome,
@@ -1624,6 +1749,7 @@ export async function resolveComplexityTier(
       complexityTier: pinnedComplexityTier,
       source: "pinned",
       givenContextLevel: null,
+      ratedFileName: null,
       selfReport: null,
     };
     writeSpecFile(specDirectory, "complexity.md", complexityRecordText(pinnedDecision));
@@ -1633,13 +1759,14 @@ export async function resolveComplexityTier(
   if (existsSync(complexityFilePath)) {
     const recordedTier = parseComplexityTier(readFileSync(complexityFilePath, "utf8"));
     console.log(`route: ${recordedTier} (from complexity.md)`);
-    return { complexityTier: recordedTier, source: "recorded", givenContextLevel: null, selfReport: null };
+    return { complexityTier: recordedTier, source: "recorded", givenContextLevel: null, ratedFileName: null, selfReport: null };
   }
   const classification = await classifyTask(routerInput, workingDirectory);
   const routedDecision: RoutingDecision = {
     complexityTier: classification.complexityTier,
     source: "routed",
     givenContextLevel: routerInput.givenContextLevel,
+    ratedFileName: routerInput.ratedFileName ?? null,
     selfReport: classification.selfReport ?? {
       judgedContextLevel: null,
       contextSufficiency: null,
