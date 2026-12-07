@@ -12,6 +12,12 @@ import { markdownSection } from "./helpers/fakeTrackerCli.mjs";
 const evalsModulePath = "../dist/evals.js";
 const commandLineModulePath = "../dist/commandLine.js";
 const routerInputModulePath = "../dist/routerInput.js";
+const ticketSummaryModulePath = "../dist/ticketSummary.js";
+
+const summaryHeadings = ["Goal", "Decisions", "Constraints", "Open questions", "Related tickets", "Links worth following"];
+function wellShapedSummary(sectionBodies) {
+  return summaryHeadings.map((heading) => `## ${heading}\n\n${sectionBodies[heading] ?? "None."}\n`).join("\n");
+}
 const evalsRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "evals");
 
 const fixtureIssueText = "# Ticket #1 — Cap links\n\nTracker: github\nURL: https://github.com/example/calculator/issues/1\n\nBody.\n";
@@ -80,22 +86,49 @@ test("--kind summary selects only summary evals, and the other kinds exclude the
 test("summary scoring passes only with every required phrase kept, no forbidden phrase, non-blank text and at most 66% of the input (AC4, AC4c)", async () => {
   const { scoreTicketSummary } = await import(evalsModulePath);
   const expectations = { requiredPhrases: ["Cap of 20", "open: who owns it"], forbiddenPhrases: ["cap of 50"] };
-  const keptText = "The cap of 20 stands. OPEN: who owns it?";
-  assert.deepEqual(scoreTicketSummary(keptText, 100, expectations), {
+  const keptText = wellShapedSummary({ Goal: "The cap of 20 stands.", "Open questions": "- open: who owns it?" });
+  assert.deepEqual(scoreTicketSummary(keptText, 1000, expectations), {
     passed: true,
     missingPhrases: [],
     forbiddenPhrasesFound: [],
-    reductionRatio: keptText.length / 100,
+    shapeProblems: [],
+    reductionRatio: keptText.length / 1000,
   });
-  const missing = scoreTicketSummary("The cap of 20 stands.", 100, expectations);
+  const missing = scoreTicketSummary(wellShapedSummary({ Goal: "The cap of 20 stands." }), 1000, expectations);
   assert.equal(missing.passed, false);
   assert.deepEqual(missing.missingPhrases, ["open: who owns it"]);
-  const invented = scoreTicketSummary(`${keptText} A cap of 50 too.`, 100, expectations);
+  const invented = scoreTicketSummary(`${keptText}\nA cap of 50 too.`, 1000, expectations);
   assert.equal(invented.passed, false);
   assert.deepEqual(invented.forbiddenPhrasesFound, ["cap of 50"]);
-  assert.equal(scoreTicketSummary(keptText, 60, expectations).passed, false, "over 66% of the input fails");
-  assert.equal(scoreTicketSummary(`${keptText}${" ".repeat(66 - keptText.length)}`, 100, expectations).passed, true, "exactly 66% passes");
+  const atLimitText = `${keptText}${" ".repeat(660 - keptText.length)}`;
+  assert.equal(scoreTicketSummary(atLimitText, 1000, expectations).passed, true, "exactly 66% passes");
+  assert.equal(scoreTicketSummary(`${atLimitText} `, 1000, expectations).passed, false, "over 66% of the input fails");
   assert.equal(scoreTicketSummary("   ", 100, { requiredPhrases: [" "] }).passed, false, "blank text fails");
+});
+
+test("summary scoring fails a summary that leaves out a section, adds one, reorders them, or words an empty one other than None. (owner, 2026-12-07)", async () => {
+  const { scoreTicketSummary } = await import(evalsModulePath);
+  const { ticketSummaryShapeProblems } = await import(ticketSummaryModulePath);
+  const expectations = { requiredPhrases: ["cap"] };
+  const keptText = wellShapedSummary({ Goal: "The cap of 20 stands." });
+  assert.deepEqual(ticketSummaryShapeProblems(keptText), []);
+  const withoutLinks = keptText.replace("## Links worth following\n\nNone.\n", "");
+  assert.deepEqual(scoreTicketSummary(withoutLinks, 1000, expectations).shapeProblems, ['no "Links worth following" section']);
+  assert.equal(scoreTicketSummary(withoutLinks, 1000, expectations).passed, false);
+  assert.deepEqual(ticketSummaryShapeProblems(`${keptText}\n## Notes\n\nNone.\n`), ['unexpected "Notes" section']);
+  assert.deepEqual(ticketSummaryShapeProblems(keptText.replace("## Decisions", "## Swap").replace("## Constraints", "## Decisions").replace("## Swap", "## Constraints")), [
+    "sections repeated or out of order",
+  ]);
+  assert.deepEqual(ticketSummaryShapeProblems(keptText.replace("## Links worth following\n\nNone.", "## Links worth following\n\nNone the record marks as important.")), [
+    '"Links worth following" says "None the record marks as important.", not "None."',
+  ]);
+  assert.deepEqual(ticketSummaryShapeProblems(keptText.replace("## Constraints\n\nNone.", "## Constraints\n")), ['"Constraints" is blank, not "None."']);
+  assert.deepEqual(ticketSummaryShapeProblems(`Here is the summary.\n${keptText}`), ["text before the first section"]);
+  assert.deepEqual(
+    ticketSummaryShapeProblems(keptText.replace("## Decisions\n\nNone.", "## Decisions\n\n- None of the old proposals stand; the cap is 20.")),
+    [],
+    "a bullet that opens with None is content, not an empty section",
+  );
 });
 
 test("a router task with ticketSummary rates the summary under `Ticket summary:` with the ticket's own pointer; it requires a ticket (AC8, AC5b)", async () => {
