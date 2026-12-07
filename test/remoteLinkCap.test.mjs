@@ -52,7 +52,7 @@ function remoteLinkLines(issueText) {
   return section.split("\n").filter((line) => line.trim() !== "");
 }
 
-test("remote links: exactly 20 after deduplication render as today, with no omitted line and an omitted count of 0 (AC6b)", { todo: true }, async () => {
+test("remote links: exactly 20 after deduplication render as today, with no omitted line and an omitted count of 0 (AC6b)", async () => {
   const { ticketContextRecord } = await import(trackerModulePath);
   const { trackerTicket, issueText } = await githubTicket({ body: bodyWithUrls(20) });
   assert.deepEqual(
@@ -62,7 +62,7 @@ test("remote links: exactly 20 after deduplication render as today, with no omit
   assert.equal(ticketContextRecord(trackerTicket).omittedRemoteLinkCount, 0);
 });
 
-test("remote links: 23 after deduplication keep the first 20 and close the section with `- 3 remote links omitted` (AC6)", { todo: true }, async () => {
+test("remote links: 23 after deduplication keep the first 20 and close the section with `- 3 remote links omitted` (AC6)", async () => {
   const { ticketContextRecord } = await import(trackerModulePath);
   const { trackerTicket, issueText } = await githubTicket({ body: bodyWithUrls(23) });
   assert.deepEqual(remoteLinkLines(issueText), [
@@ -72,7 +72,7 @@ test("remote links: 23 after deduplication keep the first 20 and close the secti
   assert.equal(ticketContextRecord(trackerTicket).omittedRemoteLinkCount, 3);
 });
 
-test("github: remote links rank body URLs, then recorded comments newest first; a repeated URL keeps its first rank (AC6)", { todo: true }, async () => {
+test("github: remote links rank body URLs, then recorded comments newest first; a repeated URL keeps its first rank (AC6)", async () => {
   const comments = [
     { id: 1, author: "ana", createdAt: "2026-11-01T10:00:00Z", body: "Older: https://comments.example.com/older" },
     { id: 2, author: "ben", createdAt: "2026-11-02T10:00:00Z", body: "Middle, repeats the body: https://body.example.com/a" },
@@ -90,7 +90,7 @@ test("github: remote links rank body URLs, then recorded comments newest first; 
   ]);
 });
 
-test("jira: stored links, body URLs, recorded comments newest first, then comments the 50-comment cap dropped, newest first (AC6)", { todo: true }, async () => {
+test("jira: stored links, body URLs, recorded comments newest first, then comments the 50-comment cap dropped, newest first (AC6)", async () => {
   const commentBodies = new Map([
     [0, "Oldest, dropped: https://dropped.example.com/oldest"],
     [3, "Dropped, repeats a recorded URL: https://kept.example.com/old"],
@@ -134,7 +134,7 @@ test("jira: stored links, body URLs, recorded comments newest first, then commen
   ]);
 });
 
-test("jira: tracker-stored remote links rank first and survive the cap; text URLs fill the rest (AC6)", { todo: true }, async () => {
+test("jira: tracker-stored remote links rank first and survive the cap; text URLs fill the rest (AC6)", async () => {
   const { issueText } = await fetchTicket(
     { type: "jira", projectKey: "PROJ" },
     {
@@ -163,7 +163,7 @@ test("jira: tracker-stored remote links rank first and survive the cap; text URL
   ]);
 });
 
-test("gitlab: the same cap applies — 22 description URLs keep 20 plus `- 2 remote links omitted` (AC6b)", { todo: true }, async () => {
+test("gitlab: the same cap applies — 22 description URLs keep 20 plus `- 2 remote links omitted` (AC6b)", async () => {
   const { issueText } = await fetchTicket(
     "gitlab",
     {

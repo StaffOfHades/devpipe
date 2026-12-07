@@ -145,7 +145,7 @@ function summaryStageEntry(runLogLine) {
   return summaryEntries[0];
 }
 
-test("a triggered --issue run writes the summary text to issue-summary.md, committed by code, then routes (AC1, AC2)", { todo: true }, async () => {
+test("a triggered --issue run writes the summary text to issue-summary.md, committed by code, then routes (AC1, AC2)", async () => {
   const summaryText = "## Goal\n\nDecide the remote-link cap.\n\n## Open questions\n\n- Is 20 enough?\n";
   const run = await runIssuePipeline({ askTicketSummary: answer(summaryText) });
   assert.equal(run.summaryCalls.length, 1, "exactly one summary call");
@@ -155,7 +155,7 @@ test("a triggered --issue run writes the summary text to issue-summary.md, commi
   assert.equal(run.claudeCalls, 1, "routing follows the summary");
 });
 
-test("the summary call reads issue.md and issue-extras.md as written, and nothing is refetched (AC4b)", { todo: true }, async () => {
+test("the summary call reads issue.md and issue-extras.md as written, and nothing is refetched (AC4b)", async () => {
   const fakeClis = installFakeTrackerClis({ github: { repository: "owner/repo", issues: {}, pullRequests: {} } });
   try {
     const run = await runIssuePipeline({ issueExtrasMarkdown: issueExtrasText });
@@ -169,7 +169,7 @@ test("the summary call reads issue.md and issue-extras.md as written, and nothin
   }
 });
 
-test("an untriggered ticket makes no summary call and writes no issue-summary.md (AC1b)", { todo: true }, async () => {
+test("an untriggered ticket makes no summary call and writes no issue-summary.md (AC1b)", async () => {
   const run = await runIssuePipeline({ ticketContextRecord: untriggeredRecord });
   assert.deepEqual(run.summaryCalls, []);
   assert.ok(!existsSync(join(run.specDirectory, "issue-summary.md")));
@@ -179,7 +179,7 @@ test("an untriggered ticket makes no summary call and writes no issue-summary.md
   assert.equal(run.runLogLine.ticketContext.summaryRatio, null);
 });
 
-test("a run without --issue has no summary step and logs ticketContext as null (AC1c)", { todo: true }, async () => {
+test("a run without --issue has no summary step and logs ticketContext as null (AC1c)", async () => {
   const run = await runIssuePipeline({
     issueMarkdown: undefined,
     ticketContextRecord: undefined,
@@ -191,7 +191,7 @@ test("a run without --issue has no summary step and logs ticketContext as null (
   assert.equal(run.runLogLine.stages.filter((stageEntry) => stageEntry.stageName === "issue-summary").length, 0);
 });
 
-test("a summary call that throws prints one line naming the error, writes nothing, logs the attempt and continues to routing (AC3, AC2b)", { todo: true }, async () => {
+test("a summary call that throws prints one line naming the error, writes nothing, logs the attempt and continues to routing (AC3, AC2b)", async () => {
   const { ticketSummaryModelIdentifier } = await import(ticketSummaryModulePath);
   const run = await runIssuePipeline({
     askTicketSummary: async () => {
@@ -204,7 +204,7 @@ test("a summary call that throws prints one line naming the error, writes nothin
   assert.equal(run.runLogLine.ticketContext.summaryOutcome, "failed");
 });
 
-test("a non-success result prints one line naming the subtype and logs its cost and subtype (AC3, AC2b)", { todo: true }, async () => {
+test("a non-success result prints one line naming the subtype and logs its cost and subtype (AC3, AC2b)", async () => {
   const run = await runIssuePipeline({
     askTicketSummary: answer("partial text", { endedEarlySubtype: "error_max_turns", costUsd: 0.0077 }),
   });
@@ -215,7 +215,7 @@ test("a non-success result prints one line naming the subtype and logs its cost 
   assert.equal(run.runLogLine.totalCostUsd, 0.0077);
 });
 
-test("an empty or whitespace-only summary prints one line naming it empty and writes nothing (AC3)", { todo: true }, async () => {
+test("an empty or whitespace-only summary prints one line naming it empty and writes nothing (AC3)", async () => {
   for (const summaryText of ["", "  \n\t\n"]) {
     const run = await runIssuePipeline({ askTicketSummary: answer(summaryText) });
     assertContinuedToRoutingWithoutSummary(run, /empty/);
@@ -223,7 +223,7 @@ test("an empty or whitespace-only summary prints one line naming it empty and wr
   }
 });
 
-test("a usage limit during the summary call halts with a --from plan resume, before routing (AC3)", { todo: true }, async () => {
+test("a usage limit during the summary call halts with a --from plan resume, before routing (AC3)", async () => {
   const { UsageLimitReachedError } = await import(claudeCliModulePath);
   const { ticketSummaryModelIdentifier } = await import(ticketSummaryModulePath);
   const run = await runIssuePipeline({
@@ -240,7 +240,7 @@ test("a usage limit during the summary call halts with a --from plan resume, bef
   assert.equal(summaryStageEntry(run.runLogLine).costUsd, 0.0042);
 });
 
-test("an interrupt during the summary call is rethrown, never continued, and logged against the issue-summary step (AC3b)", { todo: true }, async () => {
+test("an interrupt during the summary call is rethrown, never continued, and logged against the issue-summary step (AC3b)", async () => {
   const { RunInterruptedError } = await import(runInterruptionModulePath);
   const run = await runIssuePipeline({
     askTicketSummary: async () => {
@@ -253,7 +253,7 @@ test("an interrupt during the summary call is rethrown, never continued, and log
   assert.equal(run.claudeCalls, 0, "the router never ran");
 });
 
-test("a summary over 66% of its input is written and committed, then the run halts naming the file, ratio and resume command (AC4d, AC6c)", { todo: true }, async () => {
+test("a summary over 66% of its input is written and committed, then the run halts naming the file, ratio and resume command (AC4d, AC6c)", async () => {
   const run = await runIssuePipeline({
     issueMarkdown: issueMarkdownOfLength(1000),
     askTicketSummary: answer("s".repeat(900)),
@@ -271,7 +271,7 @@ test("a summary over 66% of its input is written and committed, then the run hal
   assert.equal(run.runLogLine.ticketContext.summaryRatio, 0.9);
 });
 
-test("the 66% limit is inclusive and counts issue-extras.md: 660 of 1000 characters continues, 661 halts (AC4c, AC4d)", { todo: true }, async () => {
+test("the 66% limit is inclusive and counts issue-extras.md: 660 of 1000 characters continues, 661 halts (AC4c, AC4d)", async () => {
   const issueOfSixHundred = issueMarkdownOfLength(600);
   const extrasOfFourHundred = "e".repeat(399) + "\n";
   const atLimit = await runIssuePipeline({
@@ -292,7 +292,7 @@ test("the 66% limit is inclusive and counts issue-extras.md: 660 of 1000 charact
   assert.ok(overLimit.consoleLines.some((line) => line.includes("66.1%")), overLimit.consoleLines.join("\n"));
 });
 
-test("the run log records the cap counts, the summary's outcome and ratio, and its stage entry, schema 1 (AC6c, AC2b)", { todo: true }, async () => {
+test("the run log records the cap counts, the summary's outcome and ratio, and its stage entry, schema 1 (AC6c, AC2b)", async () => {
   const { ticketSummaryModelIdentifier } = await import(ticketSummaryModulePath);
   const run = await runIssuePipeline({
     issueMarkdown: issueMarkdownOfLength(1000),
@@ -316,7 +316,7 @@ test("the run log records the cap counts, the summary's outcome and ratio, and i
   assert.equal(run.runLogLine.totalCostUsd, 0.0123);
 });
 
-test("a resume after a halted summary neither resummarizes nor re-checks the limit, and routes (AC7)", { todo: true }, async () => {
+test("a resume after a halted summary neither resummarizes nor re-checks the limit, and routes (AC7)", async () => {
   const halted = await runIssuePipeline({
     issueMarkdown: issueMarkdownOfLength(1000),
     askTicketSummary: answer("s".repeat(900)),
@@ -335,7 +335,7 @@ test("a resume after a halted summary neither resummarizes nor re-checks the lim
   assert.equal(git(halted.specDirectory, "log", "-1", "--format=%s", "--", "issue-summary.md"), "devpipe: write issue-summary.md");
 });
 
-test("an owner's trim of a halted summary is committed as `human: edit issue-summary.md` (AC7b)", { todo: true }, async () => {
+test("an owner's trim of a halted summary is committed as `human: edit issue-summary.md` (AC7b)", async () => {
   const { collectHumanSpecEdits } = await import(specRepositoryModulePath);
   const halted = await runIssuePipeline({
     issueMarkdown: issueMarkdownOfLength(1000),
@@ -347,7 +347,7 @@ test("an owner's trim of a halted summary is committed as `human: edit issue-sum
   assert.equal(git(halted.specDirectory, "log", "-1", "--format=%s"), "human: edit issue-summary.md");
 });
 
-test("askTicketSummary makes one query() on the summary model with no tools and no MCP server (AC2)", { todo: true }, async () => {
+test("askTicketSummary makes one query() on the summary model with no tools and no MCP server (AC2)", async () => {
   const { askTicketSummary, ticketSummaryModelIdentifier } = await import(ticketSummaryModulePath);
   assert.equal(ticketSummaryModelIdentifier, "claude-sonnet-5-5");
   writeFileSync(claudeArgumentLogPath, "");

@@ -39,7 +39,7 @@ const summaryTask = (extra = {}) => ({
 const stageTask = { fixture: "calculator", taskDescription: "Add isEven.", expectedOutcomePrefix: "completed" };
 const routerTask = { kind: "router", fixture: "calculator", taskDescription: "Add isEven.", expectedTier: "trivial" };
 
-test("a summary task loads as a summary eval with its fixture and phrases, no task description needed (AC8)", { todo: true }, async () => {
+test("a summary task loads as a summary eval with its fixture and phrases, no task description needed (AC8)", async () => {
   const { loadEvalDefinitions } = await import(evalsModulePath);
   const [definition] = loadEvalDefinitions(tasksDirectory({ "summary-cap-links": summaryTask() }));
   assert.equal(definition.evalName, "summary-cap-links");
@@ -49,7 +49,7 @@ test("a summary task loads as a summary eval with its fixture and phrases, no ta
   assert.deepEqual(definition.forbiddenPhrases, ["cap of 50"]);
 });
 
-test("malformed summary tasks fail at load naming the problem (AC8)", { todo: true }, async () => {
+test("malformed summary tasks fail at load naming the problem (AC8)", async () => {
   const { loadEvalDefinitions } = await import(evalsModulePath);
   const malformedTasks = {
     "missing-required": [summaryTask({ requiredPhrases: undefined }), /requiredPhrases/],
@@ -67,7 +67,7 @@ test("malformed summary tasks fail at load naming the problem (AC8)", { todo: tr
   }
 });
 
-test("--kind summary selects only summary evals, and the other kinds exclude them (AC8)", { todo: true }, async () => {
+test("--kind summary selects only summary evals, and the other kinds exclude them (AC8)", async () => {
   const { loadEvalDefinitions } = await import(evalsModulePath);
   const { takeEvalKindFlag } = await import(commandLineModulePath);
   const directory = tasksDirectory({ "a-stage": stageTask, "b-router": routerTask, "c-summary": summaryTask() });
@@ -77,7 +77,7 @@ test("--kind summary selects only summary evals, and the other kinds exclude the
   assert.equal(takeEvalKindFlag(["--kind", "summary"]), "summary");
 });
 
-test("summary scoring passes only with every required phrase kept, no forbidden phrase, non-blank text and at most 66% of the input (AC4, AC4c)", { todo: true }, async () => {
+test("summary scoring passes only with every required phrase kept, no forbidden phrase, non-blank text and at most 66% of the input (AC4, AC4c)", async () => {
   const { scoreTicketSummary } = await import(evalsModulePath);
   const expectations = { requiredPhrases: ["Cap of 20", "open: who owns it"], forbiddenPhrases: ["cap of 50"] };
   const keptText = "The cap of 20 stands. OPEN: who owns it?";
@@ -98,7 +98,7 @@ test("summary scoring passes only with every required phrase kept, no forbidden 
   assert.equal(scoreTicketSummary("   ", 100, { requiredPhrases: [" "] }).passed, false, "blank text fails");
 });
 
-test("a router task with ticketSummary rates the summary under `Ticket summary:` with the ticket's own pointer; it requires a ticket (AC8, AC5b)", { todo: true }, async () => {
+test("a router task with ticketSummary rates the summary under `Ticket summary:` with the ticket's own pointer; it requires a ticket (AC8, AC5b)", async () => {
   const { loadEvalDefinitions, evalRouterInput } = await import(evalsModulePath);
   const { renderRouterPrompt } = await import(routerInputModulePath);
   const ticket = { title: "Tweak a message", body: "Rework every function's error contract." };
@@ -119,7 +119,7 @@ test("a router task with ticketSummary rates the summary under `Ticket summary:`
   );
 });
 
-test("the committed evals hold a summary eval whose kept phrases include a comment's and whose forbidden phrases are absent from its input, and a summary-shaped router eval (AC8)", { todo: true }, async () => {
+test("the committed evals hold a summary eval whose kept phrases include a comment's and whose forbidden phrases are absent from its input, and a summary-shaped router eval (AC8)", async () => {
   const { loadEvalDefinitions } = await import(evalsModulePath);
   const summaryDefinitions = loadEvalDefinitions(join(evalsRoot, "tasks"), { kind: "summary" });
   assert.ok(summaryDefinitions.length >= 1, "at least one committed summary eval");

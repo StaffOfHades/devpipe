@@ -91,7 +91,7 @@ function runDevpipeIssue(ticketFields) {
   }
 }
 
-test("`devpipe --issue` on a ticket with a linked ticket calls the summary model before the router, and a failed summary continues to routing (AC1, AC3)", { todo: true }, async () => {
+test("`devpipe --issue` on a ticket with a linked ticket calls the summary model before the router, and a failed summary continues to routing (AC1, AC3)", async () => {
   const run = runDevpipeIssue({ blockedBy: ["owner/repo#31"] });
   assert.deepEqual(run.calledModels, ["--model=claude-sonnet-5-5", "--model=claude-haiku-5-5"], run.combinedOutput);
   const summaryLines = run.combinedOutput.split("\n").filter((line) => line.startsWith("issue-summary:"));
@@ -103,7 +103,7 @@ test("`devpipe --issue` on a ticket with a linked ticket calls the summary model
   assert.equal(run.runLogLines[0].stages[0].stageName, "issue-summary");
 });
 
-test("`devpipe --issue` on a ticket with no context makes no summary call; the router is the only model call (AC1b)", { todo: true }, async () => {
+test("`devpipe --issue` on a ticket with no context makes no summary call; the router is the only model call (AC1b)", async () => {
   const run = runDevpipeIssue({});
   assert.deepEqual(run.calledModels, ["--model=claude-haiku-5-5"], run.combinedOutput);
   assert.ok(!run.combinedOutput.split("\n").some((line) => line.startsWith("issue-summary:")), run.combinedOutput);
@@ -128,7 +128,7 @@ async function waitForFile(filePath, timeoutMs) {
   return true;
 }
 
-test("Ctrl+C during the summary call exits through the interrupt path with one run-log line naming issue-summary (AC3b)", { todo: true }, async () => {
+test("Ctrl+C during the summary call exits through the interrupt path with one run-log line naming issue-summary (AC3b)", async () => {
   const fakeClis = installFakeTrackerClis(githubFixture({ blockedBy: ["owner/repo#31"] }));
   const scratchDirectory = mkdtempSync(join(tmpdir(), "devpipe-summary-interrupt-"));
   const callStartedPath = join(scratchDirectory, "call-started");
