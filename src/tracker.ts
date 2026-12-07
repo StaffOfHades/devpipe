@@ -425,7 +425,11 @@ function projectRelativeReference(canonicalKey: string, ticketProjectPath: strin
   return keyProjectPath === ticketProjectPath ? canonicalKey.slice(ticketProjectPath.length) : canonicalKey;
 }
 
-function readRelatedTicket(candidate: RelatedTicketCandidate, readFullTicket: FullTicketReader): ContextTicket | undefined {
+function readRelatedTicket(
+  candidate: RelatedTicketCandidate,
+  readFullTicket: FullTicketReader,
+  truncationTally: TruncationTally,
+): ContextTicket | undefined {
   const fullTicket =
     candidate.body !== undefined
       ? { title: candidate.title ?? "", body: candidate.body }
