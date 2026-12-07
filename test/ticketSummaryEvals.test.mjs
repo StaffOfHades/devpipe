@@ -109,6 +109,7 @@ test("a router task with ticketSummary rates the summary under `Ticket summary:`
   assert.equal(summaryInput.ratedFileName, "issue-summary.md");
   assert.equal(summaryInput.ticketMarkdown, ticketSummary);
   assert.equal(summaryInput.taskText, evalRouterInput(ticketDefinition).taskText);
+  assert.equal(evalRouterInput(ticketDefinition).ratedFileName, "issue.md", "a ticket router eval rates issue.md, as a run would");
   const routerPrompt = renderRouterPrompt(summaryInput);
   assert.ok(routerPrompt.includes(`Ticket summary:\n${ticketSummary}`), routerPrompt);
   assert.ok(!routerPrompt.includes(ticket.body), "the summary replaces the ticket text");
