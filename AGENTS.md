@@ -48,7 +48,7 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 - `src/runLog.ts` — one JSONL line per run to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides)
 - `src/observations.ts` — observations log's one writer and reader: harvest of new `observations.md` lines after every stage exit but a signal (writer from checkpoint blame), `devpipe observe`, filed marks; `~/.devpipe/observations.jsonl` (`DEVPIPE_OBSERVATIONS_LOG` overrides)
 - `src/terminal.ts`, `src/claudeCli.ts`, `src/stageSkills.ts`, `src/prompts.ts` — console presentation; CLI binary seam and usage-limit watcher; bundled-skill install into the run; prompt loading
-- `prompts/<stage>.md` — system prompts (nine stages + router); refine behavior here, not in code
+- `prompts/<stage>.md` — system prompts (nine stages + router + issue-summary); refine behavior here, not in code
 - `.claude/skills/spec-authoring`, `.claude/skills/code-search`, `.claude/skills/observations` — skills stages load inside target repos
 - `skills/devpipe-handoff/SKILL.md` — user-level skill: conversation → devpipe command
 - `docs/open-items.md` — what is unverified live, accepted limits and costs; read on demand, never imported
