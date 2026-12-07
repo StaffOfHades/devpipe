@@ -203,6 +203,10 @@ function ticketContextSections(ticketContext: TicketContext): string {
     const remoteLinkLines = ticketContext.remoteLinks.map((remoteLink) =>
       remoteLink.title ? `- ${remoteLink.title} — ${remoteLink.url}` : `- ${remoteLink.url}`,
     );
+    const omittedRemoteLinkCount = ticketContext.omittedRemoteLinkCount;
+    if (omittedRemoteLinkCount > 0) {
+      remoteLinkLines.push(`- ${omittedRemoteLinkCount} remote link${omittedRemoteLinkCount === 1 ? "" : "s"} omitted`);
+    }
     sections.push(`## Remote links\n\n${remoteLinkLines.join("\n")}\n`);
   }
   if (ticketContext.comments.length > 0) {
