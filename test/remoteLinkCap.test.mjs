@@ -140,14 +140,15 @@ test("jira: stored links, body URLs, recorded comments newest first, then commen
     { JIRA_BASE_URL: jiraBaseUrl, JIRA_EMAIL: "bot@example.com", JIRA_API_TOKEN: "token" },
   );
   assert.match(issueText, /5 earlier comments omitted/, "precondition: the 50-comment cap dropped five");
+  // 21 links after deduplication: the rank leaves out only the oldest dropped comment's URL, and
+  // the survivors keep the pre-cap order (comments as fetched, oldest first).
   assert.deepEqual(remoteLinkLines(issueText), [
     "- Design doc — https://confluence.example.com/design",
-    "- https://body.example.com/a",
-    "- https://body.example.com/b",
-    "- https://kept.example.com/new",
+    ...Array.from({ length: 16 }, (_, index) => `- ${bodyUrl(index + 1)}`),
     "- https://kept.example.com/old",
     "- https://dropped.example.com/newest",
-    "- https://dropped.example.com/oldest",
+    "- https://kept.example.com/new",
+    "- 1 remote links omitted",
   ]);
 });
 
