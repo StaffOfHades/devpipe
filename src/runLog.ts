@@ -57,7 +57,7 @@ export interface RunLogRouting {
   contextWhy: string | null;
 }
 
-export type TicketSummaryOutcome = "written" | "over-limit" | "failed" | "not-triggered";
+export type TicketSummaryOutcome = "written" | "over-limit" | "failed" | "usage-limit" | "interrupted" | "not-triggered";
 
 // Every ticket-context cap that omitted or truncated, plus what the summary step did
 // (specs/0031 AC6c). summaryRatio is the written summary's share of its input, unrounded.

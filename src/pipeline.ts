@@ -1615,17 +1615,23 @@ async function runTicketSummaryStep(
     resultText: "",
   });
   const continueWithoutSummary = (failureReason: string): undefined => {
+    ticketContextLog.summaryOutcome = "failed";
     console.log(`${ticketSummaryStepName}: ${failureReason} — continuing with issue.md alone`);
     return undefined;
   };
-  ticketContextLog.summaryOutcome = "failed";
+  // A signal listener can write the run-log line while the call is still pending, so the
+  // outcome reads "interrupted" until a branch below learns otherwise (AC3b).
+  ticketContextLog.summaryOutcome = "interrupted";
   const summaryStartTime = Date.now();
   let summaryAnswer: Awaited<ReturnType<typeof askTicketSummaryModel>>;
   try {
     summaryAnswer = await askTicketSummary(ticketSummaryPrompt(issueMarkdown, issueExtrasMarkdown), executionDirectory);
   } catch (summaryError) {
     rethrowRunInterruption(summaryError, ticketSummaryStepName);
-    if (summaryError instanceof UsageLimitReachedError) throw summaryError;
+    if (summaryError instanceof UsageLimitReachedError) {
+      ticketContextLog.summaryOutcome = "usage-limit";
+      throw summaryError;
+    }
     // Ctrl+C kills the query() child too, and its death can surface here before the signal
     // listener runs; letting a pending signal arrive first keeps an interrupt from reading
     // as a failed summary the run continues past (AC3b).
