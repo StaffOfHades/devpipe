@@ -231,8 +231,10 @@ export function issueExtrasMarkdown(trackerTicket: TrackerTicket): string | unde
   return `# Linked and child tickets of ${trackerTicket.ticketReference}\n${ticketEntries.join("")}`;
 }
 
-// A large issue.md, or anything one hop out but comments, earns a summary (specs/0031 AC1);
-// comments alone count only through size. Bitbucket records no context and is never summarized.
+// Size alone earns a summary: issue.md and issue-extras.md together over 10000 characters, the
+// input the summary condenses. A link no longer triggers on its own — a small linked ticket
+// gains little from a summary and is the hardest to bring under the 66% limit (owner,
+// 2026-12-07). Bitbucket records no context and is never summarized.
 export function ticketContextRecord(trackerTicket: TrackerTicket): TicketContextRecord {
   const ticketContext = trackerTicket.ticketContext;
   if (!ticketContext) {
@@ -245,15 +247,10 @@ export function ticketContextRecord(trackerTicket: TrackerTicket): TicketContext
       truncatedTextCount: 0,
     };
   }
-  const hasRelatedContext =
-    ticketContext.parent !== undefined ||
-    ticketContext.fullTickets.length > 0 ||
-    ticketContext.referencedTickets.length > 0 ||
-    ticketContext.omittedChildCount > 0 ||
-    ticketContext.omittedLinkedCount > 0 ||
-    ticketContext.remoteLinks.length > 0;
+  const summaryInputCharacterCount =
+    trackerTicketMarkdown(trackerTicket).length + (issueExtrasMarkdown(trackerTicket)?.length ?? 0);
   return {
-    summaryTriggered: hasRelatedContext || trackerTicketMarkdown(trackerTicket).length > summaryTriggerCharacterCount,
+    summaryTriggered: summaryInputCharacterCount > summaryTriggerCharacterCount,
     omittedCommentCount: ticketContext.omittedCommentCount,
     omittedChildCount: ticketContext.omittedChildCount,
     omittedLinkedCount: ticketContext.omittedLinkedCount,
