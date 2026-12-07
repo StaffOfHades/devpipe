@@ -94,7 +94,7 @@ test("summary scoring passes only with every required phrase kept, no forbidden 
   assert.equal(invented.passed, false);
   assert.deepEqual(invented.forbiddenPhrasesFound, ["cap of 50"]);
   assert.equal(scoreTicketSummary(keptText, 60, expectations).passed, false, "over 66% of the input fails");
-  assert.equal(scoreTicketSummary(`${keptText}${" ".repeat(33 - keptText.length)}`, 50, expectations).passed, true, "exactly 66% passes");
+  assert.equal(scoreTicketSummary(`${keptText}${" ".repeat(66 - keptText.length)}`, 100, expectations).passed, true, "exactly 66% passes");
   assert.equal(scoreTicketSummary("   ", 100, { requiredPhrases: [" "] }).passed, false, "blank text fails");
 });
 
