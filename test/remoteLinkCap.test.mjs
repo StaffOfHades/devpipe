@@ -72,25 +72,59 @@ test("remote links: 23 after deduplication keep the first 20 and close the secti
   assert.equal(ticketContextRecord(trackerTicket).omittedRemoteLinkCount, 3);
 });
 
-test("remote links rank body URLs, then recorded comments newest first, then comments the 50-comment cap dropped, newest first (AC6)", { todo: true }, async () => {
-  const commentBodies = new Map([
-    [0, "Oldest, dropped: https://dropped.example.com/oldest"],
-    [3, "Dropped, repeats a kept URL: https://kept.example.com/old"],
-    [4, "Newest dropped: https://dropped.example.com/newest"],
-    [10, "Kept, older: https://kept.example.com/old"],
-    [54, "Kept, newest: https://kept.example.com/new and the body's https://body.example.com/a again"],
-  ]);
-  const comments = Array.from({ length: 55 }, (_, index) => ({
-    id: index + 1,
-    author: "ana",
-    createdAt: new Date(Date.UTC(2026, 9, 1) + index * 3600_000).toISOString(),
-    body: commentBodies.get(index) ?? `plain comment ${index + 1}`,
-  }));
+test("github: remote links rank body URLs, then recorded comments newest first; a repeated URL keeps its first rank (AC6)", { todo: true }, async () => {
+  const comments = [
+    { id: 1, author: "ana", createdAt: "2026-11-01T10:00:00Z", body: "Older: https://comments.example.com/older" },
+    { id: 2, author: "ben", createdAt: "2026-11-02T10:00:00Z", body: "Middle, repeats the body: https://body.example.com/a" },
+    { id: 3, author: "cleo", createdAt: "2026-11-03T10:00:00Z", body: "Newest: https://comments.example.com/newest and https://comments.example.com/older" },
+  ];
   const { issueText } = await githubTicket({
     body: "Start at https://body.example.com/a then https://body.example.com/b.",
     comments,
   });
   assert.deepEqual(remoteLinkLines(issueText), [
+    "- https://body.example.com/a",
+    "- https://body.example.com/b",
+    "- https://comments.example.com/newest",
+    "- https://comments.example.com/older",
+  ]);
+});
+
+test("jira: stored links, body URLs, recorded comments newest first, then comments the 50-comment cap dropped, newest first (AC6)", { todo: true }, async () => {
+  const commentBodies = new Map([
+    [0, "Oldest, dropped: https://dropped.example.com/oldest"],
+    [3, "Dropped, repeats a recorded URL: https://kept.example.com/old"],
+    [4, "Newest dropped: https://dropped.example.com/newest"],
+    [10, "Recorded, older: https://kept.example.com/old"],
+    [54, "Recorded, newest: https://kept.example.com/new and the body's https://body.example.com/a again"],
+  ]);
+  const comments = Array.from({ length: 55 }, (_, index) => ({
+    id: 1000 + index,
+    author: "Ana Ruiz",
+    created: new Date(Date.UTC(2026, 9, 1) + index * 3600_000).toISOString().replace("Z", "+0000"),
+    body: commentBodies.get(index) ?? `plain comment ${index + 1}`,
+  }));
+  const { issueText } = await fetchTicket(
+    { type: "jira", projectKey: "PROJ" },
+    {
+      jira: {
+        linkTypes: {},
+        issues: {
+          "PROJ-27": {
+            summary: "Fetch ticket context",
+            description: "Start at https://body.example.com/a then https://body.example.com/b.",
+            comments,
+            remoteLinks: [{ url: "https://confluence.example.com/design", title: "Design doc" }],
+          },
+        },
+      },
+    },
+    "PROJ-27",
+    { JIRA_BASE_URL: jiraBaseUrl, JIRA_EMAIL: "bot@example.com", JIRA_API_TOKEN: "token" },
+  );
+  assert.match(issueText, /5 earlier comments omitted/, "precondition: the 50-comment cap dropped five");
+  assert.deepEqual(remoteLinkLines(issueText), [
+    "- Design doc — https://confluence.example.com/design",
     "- https://body.example.com/a",
     "- https://body.example.com/b",
     "- https://kept.example.com/new",
