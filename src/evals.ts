@@ -10,6 +10,7 @@ import {
   isRouterSelfReportComplete,
   levelOneRouterInput,
   parseRouterSelfReport,
+  recordRouterInput,
   routerInputForTicket,
   type ContextLevel,
   type ContextSufficiency,
@@ -45,6 +46,9 @@ export interface EvalDefinition {
   ticket?: EvalTicket;
   // Router evals only, and only beside a ticket: rated as the run's issue-summary.md would be (specs/0031).
   ticketSummary?: string;
+  // Router evals only, and only beside a ticket without a summary: issue-extras.md as a run
+  // writes it, rated after the ticket (owner, 2026-12-07).
+  ticketExtras?: string;
   // Summary evals only: phrases the summary must keep (required, non-empty) and must not
   // invent (absent from the fixture), matched case-insensitively.
   requiredPhrases?: string[];
@@ -135,7 +139,7 @@ const stageTaskKeys = [
   "specDirectoryName",
   "expectedLintClean",
 ];
-const routerTaskKeys = ["expectedTier", "ticket", "ticketSummary"];
+const routerTaskKeys = ["expectedTier", "ticket", "ticketSummary", "ticketExtras"];
 const summaryTaskKeys = ["kind", "fixture", "notes", "requiredPhrases", "forbiddenPhrases"];
 const ticketKeys = ["title", "body"];
 
@@ -190,6 +194,11 @@ function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefini
     if (task.ticketSummary !== undefined) {
       if (task.ticket === undefined) fail("ticketSummary requires a ticket: the summary condenses it");
       requireNonEmptyString("ticketSummary");
+    }
+    if (task.ticketExtras !== undefined) {
+      if (task.ticket === undefined) fail("ticketExtras requires a ticket: extras follow it");
+      if (task.ticketSummary !== undefined) fail("ticketExtras and ticketSummary are exclusive: a summary replaces the record");
+      requireNonEmptyString("ticketExtras");
     }
     if (!isComplexityTier(task.expectedTier)) fail(`expectedTier must be one of ${tierNames}, got ${describe(task.expectedTier)}`);
     if (task.ticket !== undefined) {
@@ -409,7 +418,7 @@ export function scoreRouterAnswer(answerText: string, expectedTier: ComplexityTi
 // A fixed, plausible ticket identity: only title and body vary per eval, and the router
 // must see the same issue.md shape and pointer sentence a real --issue run produces.
 // A ticketSummary keeps the ticket's pointer sentence and replaces its text, as a run's
-// issue-summary.md does.
+// issue-summary.md does; ticketExtras follow the ticket's text, as issue-extras.md does.
 export function evalRouterInput(evalDefinition: EvalDefinition): RouterInput {
   if (evalDefinition.ticket === undefined) return levelOneRouterInput(evalDefinition.taskDescription);
   const ticketRouterInput = routerInputForTicket(
@@ -422,8 +431,11 @@ export function evalRouterInput(evalDefinition: EvalDefinition): RouterInput {
     },
     evalDefinition.taskDescription,
   );
-  if (evalDefinition.ticketSummary === undefined) return ticketRouterInput;
-  return composeRouterInput(ticketRouterInput.taskText, evalDefinition.ticketSummary, "issue-summary.md");
+  if (evalDefinition.ticketSummary !== undefined) {
+    return composeRouterInput(ticketRouterInput.taskText, evalDefinition.ticketSummary, "issue-summary.md");
+  }
+  if (evalDefinition.ticketExtras === undefined) return ticketRouterInput;
+  return recordRouterInput(ticketRouterInput.taskText, ticketRouterInput.ticketMarkdown ?? "", evalDefinition.ticketExtras);
 }
 
 async function runRouterEval(

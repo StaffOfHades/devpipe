@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // specs/0031 AC5b: the router rates issue-summary.md when present, under a `Ticket summary:`
-// label, else issue.md's 20000-char head as today. Every rating names its file (`ratedFileName`,
+// label, else issue.md (then issue-extras.md, owner 2026-12-07) under its 20000-char head. Every rating names its file (`ratedFileName`,
 // a `Rated file:` line after the given level); null and no line when no file was rated (owner, 2026-12-07).
 const pipelineModulePath = "../dist/pipeline.js";
 const routerInputModulePath = "../dist/routerInput.js";
@@ -82,6 +82,30 @@ test("without issue-summary.md the router rates issue.md's 20000-char head under
   assert.equal(routingDecision.ratedFileName, "issue.md");
   assert.match(readFileSync(join(specDirectory, "complexity.md"), "utf8"), /^Given context level: 2\nRated file: issue\.md\n/m);
   assert.equal(runLogRouting(routingDecision).ratedFileName, "issue.md");
+});
+
+test("without issue-summary.md the router rates issue.md followed by issue-extras.md under `Ticket:`, and names both as the rated file (owner, 2026-12-07)", async () => {
+  const { routerInputForRun, renderRouterPrompt } = await import(routerInputModulePath);
+  const extrasText = "# Linked and child tickets of #27\n\n## child #32 — Child task\n\nURL: https://github.com/owner/repo/issues/32\n\nBody of 32.\n";
+  const specDirectory = specDirectoryWith({ "issue.md": issueText, "issue-extras.md": extrasText });
+  const routerInput = routerInputForRun(taskText, specDirectory);
+  assert.equal(renderRouterPrompt(routerInput), `Task: ${taskText}\n\nTicket:\n${issueText.trimEnd()}\n\n${extrasText}`);
+  assert.equal(routerInput.ratedFileName, "issue.md + issue-extras.md");
+  const { routingDecision } = await routeWithStub(routerInput, specDirectory);
+  assert.match(readFileSync(join(specDirectory, "complexity.md"), "utf8"), /^Rated file: issue\.md \+ issue-extras\.md\n/m);
+  assert.equal(routingDecision.ratedFileName, "issue.md + issue-extras.md");
+
+  const blankExtrasDirectory = specDirectoryWith({ "issue.md": issueText, "issue-extras.md": "  \n" });
+  assert.equal(routerInputForRun(taskText, blankExtrasDirectory).ratedFileName, "issue.md", "blank extras add nothing");
+  const summaryDirectory = specDirectoryWith({ "issue.md": issueText, "issue-extras.md": extrasText, "issue-summary.md": summaryText });
+  assert.equal(routerInputForRun(taskText, summaryDirectory).ticketMarkdown, summaryText, "a summary still replaces both files");
+});
+
+test("the 20000-char head keeps issue.md first when the record is longer, as after a failed summary (owner, 2026-12-07)", async () => {
+  const { routerInputForRun, routerTicketCharacterCap } = await import(routerInputModulePath);
+  const longIssueText = issueText + "x".repeat(25000);
+  const specDirectory = specDirectoryWith({ "issue.md": longIssueText, "issue-extras.md": "# Linked and child tickets of #27\n" });
+  assert.equal(routerInputForRun(taskText, specDirectory).ticketMarkdown, longIssueText.slice(0, routerTicketCharacterCap));
 });
 
 test("a level-1, pinned or recorded decision rated no file: ratedFileName is null and complexity.md has no Rated file line (AC5b, AC1c)", async () => {
