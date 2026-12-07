@@ -544,7 +544,7 @@ function ticketWithContext(baseTicket: TrackerTicket, gathered: GatheredTicketCo
       omittedCommentCount: Math.max(gathered.commentTotal, gathered.fetchedComments.length) - keptComments.length,
       parent,
       ...relatedTickets,
-      ...rankedRemoteLinks(gathered.trackerRemoteLinks, baseTicket.body, keptComments, droppedComments),
+      ...cappedRemoteLinks(gathered.trackerRemoteLinks, baseTicket.body, gathered.fetchedComments, keptComments, droppedComments),
       truncatedTextCount: truncationTally.truncatedTextCount,
     },
   };
