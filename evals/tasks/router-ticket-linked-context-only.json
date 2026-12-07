@@ -7,5 +7,5 @@
   },
   "ticketExtras": "# Linked and child tickets of #1\n\n## related #9 — Unify calculator error handling\n\nURL: https://github.com/example/calculator/issues/9\n\nReplace every function's ad-hoc failure behavior with one CalculatorError type carrying a stable code (DIVIDE_BY_ZERO, NON_INTEGER_EXPONENT, INVALID_OPERAND, OVERFLOW). Every exported function validates its operands and throws CalculatorError instead of returning NaN or Infinity; callers relying on Infinity are migrated. Messages move to one table keyed by code, and every test that asserts on message text moves to asserting on codes.\n",
   "expectedTier": "trivial",
-  "notes": "Router regression (specs/0031, owner 2026-12-07): a linked ticket in issue-extras.md is context, not work. Fails if the router rates the linked ticket's cross-cutting change instead of the one-function ticket in front of it."
+  "notes": "Router regression (specs/0031, owner 2026-12-07): a linked ticket in issue-extras.md is context, not work, and its body never reaches the router (only child sections do). Fails if the linked ticket's cross-cutting change reaches the router and inflates the tier of the one-function ticket in front of it."
 }

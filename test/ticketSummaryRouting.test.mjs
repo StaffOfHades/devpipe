@@ -101,6 +101,42 @@ test("without issue-summary.md the router rates issue.md followed by issue-extra
   assert.equal(routerInputForRun(taskText, summaryDirectory).ticketMarkdown, summaryText, "a summary still replaces both files");
 });
 
+test("the router reads only issue-extras.md's child sections: a linked ticket's body is left out, and extras without a child add nothing (owner, 2026-12-07)", async () => {
+  const { routerInputForRun } = await import(routerInputModulePath);
+  const titleLine = "# Linked and child tickets of #27\n";
+  const childSection = (number) => `\n## child #${number} — Child ${number}\n\nURL: https://github.com/owner/repo/issues/${number}\n\nBody of ${number}.\n`;
+  const linkedSection = "\n## blocked by #40 — Prerequisite\n\nURL: https://github.com/owner/repo/issues/40\n\nLong prerequisite body.\n";
+  const mixedDirectory = specDirectoryWith({ "issue.md": issueText, "issue-extras.md": titleLine + childSection(32) + linkedSection + childSection(33) });
+  const mixedInput = routerInputForRun(taskText, mixedDirectory);
+  assert.equal(mixedInput.ticketMarkdown, `${issueText.trimEnd()}\n\n${titleLine}${childSection(32)}${childSection(33)}`);
+  assert.equal(mixedInput.ratedFileName, "issue.md + issue-extras.md");
+  const linkedOnlyDirectory = specDirectoryWith({ "issue.md": issueText, "issue-extras.md": titleLine + linkedSection });
+  const linkedOnlyInput = routerInputForRun(taskText, linkedOnlyDirectory);
+  assert.equal(linkedOnlyInput.ticketMarkdown, issueText);
+  assert.equal(linkedOnlyInput.ratedFileName, "issue.md");
+});
+
+test("a `## child` line inside a body, without the blank line and URL line after it, stays part of its own section (owner, 2026-12-07)", async () => {
+  const { childTicketSections } = await import("../dist/tracker.js");
+  const extrasText =
+    "# Linked and child tickets of #27\n" +
+    "\n## blocked by #40 — Prerequisite\n\nURL: https://github.com/owner/repo/issues/40\n\nNotes:\n## child of the old design\nmore notes\n";
+  assert.equal(childTicketSections(extrasText), "");
+});
+
+test("childTicketSections reads what issueExtrasMarkdown writes for every relation it renders (owner, 2026-12-07)", async () => {
+  const { childTicketSections, issueExtrasMarkdown, childTicketRelation } = await import("../dist/tracker.js");
+  const fullTicket = (relation, reference, body) => ({ relation, reference, title: `Title ${reference}`, url: `https://example.com/${reference}`, body });
+  const trackerTicket = {
+    trackerType: "github",
+    ticketReference: "#27",
+    ticketContext: { fullTickets: [fullTicket("blocked by", "#40", "Linked body."), fullTicket(childTicketRelation, "#32", "Child body."), fullTicket(childTicketRelation, "#33", "")] },
+  };
+  const childText = childTicketSections(issueExtrasMarkdown(trackerTicket));
+  assert.ok(childText.includes("Child body.") && childText.includes("#33"), childText);
+  assert.ok(!childText.includes("Linked body.") && !childText.includes("#40"), childText);
+});
+
 test("the 20000-char head keeps issue.md first when the record is longer, as after a failed summary (owner, 2026-12-07)", async () => {
   const { routerInputForRun, routerTicketCharacterCap } = await import(routerInputModulePath);
   const longIssueText = issueText + "x".repeat(25000);

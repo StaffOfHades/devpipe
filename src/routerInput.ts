@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { issueExtrasFileName, issueTaskDescription, trackerTicketMarkdown, type TrackerTicket } from "./tracker.js";
+import { childTicketSections, issueExtrasFileName, issueTaskDescription, trackerTicketMarkdown, type TrackerTicket } from "./tracker.js";
 import type { ComplexityTier } from "./router.js";
 
 // Level 1: the task text alone (runs without --issue, review, tickets). Level 2: the task
@@ -16,7 +16,7 @@ export const routerTicketCharacterCap = 20000;
 const contextWhyCharacterCap = 500;
 
 // What a level-2 rating read (specs/0031): the summary when one was written, else the record —
-// issue.md, followed by issue-extras.md when the ticket has linked or child tickets in full.
+// issue.md, followed by issue-extras.md's child sections when the ticket has any.
 export type RatedFileName = "issue-summary.md" | "issue.md" | "issue.md + issue-extras.md";
 
 // Level 1 carries no ratedFileName key, so its input stays byte-identical to before 0031.
@@ -67,11 +67,13 @@ function specFileText(specDirectory: string, fileName: string): string {
 }
 
 // Without a summary the two files together stay under the 10000-character summary trigger on a
-// fresh run, so the router reads both; issue.md comes first, so the 20000-char head keeps the
-// ticket itself when a failed summary leaves a longer record (owner, 2026-12-07).
+// fresh run, so the router reads issue.md and the child tickets in full; linked tickets keep only
+// their relation lines in issue.md. issue.md comes first, so the 20000-char head keeps the ticket
+// itself when a failed summary leaves a longer record (owner, 2026-12-07).
 export function recordRouterInput(taskText: string, issueMarkdown: string, issueExtrasMarkdown: string): RouterInput {
-  if (issueMarkdown.trim() === "" || issueExtrasMarkdown.trim() === "") return composeRouterInput(taskText, issueMarkdown);
-  return composeRouterInput(taskText, `${issueMarkdown.trimEnd()}\n\n${issueExtrasMarkdown}`, "issue.md + issue-extras.md");
+  const childTicketsMarkdown = childTicketSections(issueExtrasMarkdown);
+  if (issueMarkdown.trim() === "" || childTicketsMarkdown.trim() === "") return composeRouterInput(taskText, issueMarkdown);
+  return composeRouterInput(taskText, `${issueMarkdown.trimEnd()}\n\n${childTicketsMarkdown}`, "issue.md + issue-extras.md");
 }
 
 // Reads the spec folder rather than taking the fetched ticket, so a fresh --issue run and a

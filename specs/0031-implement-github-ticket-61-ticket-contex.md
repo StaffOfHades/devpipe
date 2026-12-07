@@ -32,7 +32,7 @@ DECIDED: a failed or empty summary call prints one line and routes on issue.md a
 DECIDED: remote links keep 20 in full; ranking picks the survivors (tracker-stored, body, comments newest first) but they render in fetch order, so links at or under 20 keep today's bytes.
 DECIDED: the 50-comment cap stays; every cap hit is logged with its omitted count so a later change can be driven by data.
 DECIDED: the router reads the summary under a `Ticket summary:` label plus one prompt sentence — a summary has no body for "rate the ticket's body" to point at.
-DECIDED: without a summary the router rates issue.md followed by issue-extras.md — under the size trigger the two fit well inside its 20000-char head; linked and child tickets are context, and children count as the work only when the ticket hands its work to them (owner, 2026-12-07).
+DECIDED: without a summary the router rates issue.md followed by issue-extras.md's child sections, parsed from the file — a child can hold the ticket's work, while a linked ticket's body made the router report too much context and its relation line is already in issue.md (owner, 2026-12-07).
 
 ## Chosen solution
 
@@ -49,9 +49,9 @@ A new `src/ticketSummary.ts` shaped like the router: one `query()` with no tools
 
 ## Verification
 
-- 2026-12-07, unit: `npm test` green, 395 pass, 0 fail. Covers the size trigger at and over 10000 combined characters, the skip paths, the summary's shape, router input with and without issue-extras.md, the cap under, at and over 20 with ranking and the omitted line, summary failure and halt paths, the integer 66% check, router input, cap logging and resume.
+- 2026-12-07, unit: `npm test` green, 398 pass, 0 fail. Covers the size trigger at and over 10000 combined characters, the skip paths, the summary's shape, router input with and without issue-extras.md and its child-section parse, the cap under, at and over 20 with ranking and the omitted line, summary failure and halt paths, the integer 66% check, router input, cap logging and resume.
 - 2026-12-07, paid evals at e4aa65a: router 8/8 pass (5 exact, 3 over by one; router-ticket-summary-understates picked deep for standard). summary-keeps-comment-decisions failed 3/3 — twice on the required phrase "restart" (the open question was kept, reworded), once at 73% of its input, over the 66% limit, with an invented open question.
 - 2026-12-07, after tightening prompts/issue-summary.md (no invented questions, no empty sections, a one-third target) and swapping "restart" for "corrupt" in the eval: summary-keeps-comment-decisions passed 3/3 twice, the last three at 49.5–55.1% of the input.
 - 2026-12-07, with all six sections required: one rule against repeating facts across sections was needed (without it, 2 of 3 runs went to 66.5% and 67.4%); after it, summary-keeps-comment-decisions passed 6/6 at 56.3–62.0%. The shape check fails 8 of the 9 summaries recorded earlier that day.
-- 2026-12-07, router reading issue-extras.md: router evals 10/10 pass (7 exact, 3 over by one), with two new ones. router-ticket-work-in-children (an umbrella ticket with two trivial children) rated deep 3/3 without its extras and trivial 3/3 with them; router-ticket-linked-context-only (a one-function ticket linked to a cross-cutting one) rated trivial.
+- 2026-12-07, router reading issue-extras.md: router evals 10/10 pass (7 exact, 3 over by one), with two new ones. router-ticket-work-in-children (an umbrella ticket with two trivial children) rated deep 3/3 without its extras and trivial 3/3 with them; router-ticket-linked-context-only (a one-function ticket linked to a cross-cutting one) rated trivial but reported too much context; with only child sections reaching the router it reported enough, and router evals passed 10/10 (9 exact, 1 over by one).
 - Not verified live: the summary call against the real Claude CLI (only a fake binary ran), plan skipping the summary (no stage eval has one), and the 66% limit on real tickets.
