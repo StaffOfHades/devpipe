@@ -3,6 +3,11 @@ type: feature-summary
 title: Ticket context summary and remote-link cap for --issue runs
 description: Large or linked --issue tickets get a condensed issue-summary.md from one tool-less model call, and recorded remote links are capped at 20.
 tags: [issue-intake, ticket-context, router, remote-links, summary]
+generated:
+  by: devpipe/merge-request
+  at: "2026-12-07T17:12:39.158Z"
+sources:
+  - "#61"
 ---
 
 # Ticket context summary and remote-link cap for --issue runs
