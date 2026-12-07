@@ -469,7 +469,7 @@ function selectRelatedTickets(
     [linked, maximumFullLinkedTickets],
   ] as const) {
     for (const candidate of candidateGroup.slice(0, fullTicketCap)) {
-      const fullTicket = readRelatedTicket(candidate, readFullTicket);
+      const fullTicket = readRelatedTicket(candidate, readFullTicket, truncationTally);
       if (fullTicket) fullTickets.push(fullTicket);
     }
     for (const { relation, reference, url } of candidateGroup.slice(fullTicketCap)) referencedTickets.push({ relation, reference, url });
