@@ -131,7 +131,7 @@ devpipe ticket-note <ticket-ref> --spec <NNNN-slug>
 devpipe cleanup [NNNN-slug ...] [--dry-run] [--force]
 devpipe observe "<text>" [--spec NNNN-slug]
 devpipe observe --list | --filed <id> <issue-ref>
-devpipe eval [--only <name>] [--kind router|stage]
+devpipe eval [--only <name>] [--kind router|stage|summary]
 ```
 
 `devpipe observe` adds your own note on devpipe friction to the observations
