@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { issueTaskDescription, trackerTicketMarkdown, type TrackerTicket } from "./tracker.js";
+import { childTicketSections, issueExtrasFileName, issueTaskDescription, trackerTicketMarkdown, type TrackerTicket } from "./tracker.js";
 import type { ComplexityTier } from "./router.js";
 
 // Level 1: the task text alone (runs without --issue, review, tickets). Level 2: the task
@@ -15,10 +15,16 @@ export const routerTicketCharacterCap = 20000;
 // or every run-log line after it.
 const contextWhyCharacterCap = 500;
 
+// What a level-2 rating read (specs/0031): the summary when one was written, else the record —
+// issue.md, followed by issue-extras.md's child sections when the ticket has any.
+export type RatedFileName = "issue-summary.md" | "issue.md" | "issue.md + issue-extras.md";
+
+// Level 1 carries no ratedFileName key, so its input stays byte-identical to before 0031.
 export interface RouterInput {
   taskText: string;
   ticketMarkdown?: string;
   givenContextLevel: ContextLevel;
+  ratedFileName?: RatedFileName;
 }
 
 export interface RouterSelfReport {
@@ -29,12 +35,14 @@ export interface RouterSelfReport {
 
 export type RoutingSource = "pinned" | "recorded" | "routed";
 
-// givenContextLevel and selfReport are null unless the router was asked this run: a pin
-// or a recorded complexity.md means no input was sent and nothing was judged.
+// givenContextLevel, ratedFileName and selfReport are null unless the router was asked this
+// run: a pin or a recorded complexity.md means no input was sent and nothing was judged.
+// ratedFileName is null on a level-1 rating too: no file was read.
 export interface RoutingDecision {
   complexityTier: ComplexityTier;
   source: RoutingSource;
   givenContextLevel: ContextLevel | null;
+  ratedFileName: RatedFileName | null;
   selfReport: RouterSelfReport | null;
 }
 
@@ -44,16 +52,37 @@ export function levelOneRouterInput(taskText: string): RouterInput {
 
 // The cap applies to the ticket only: the task text is the pointer plus any extra
 // instructions, bounded by the command line, and capping it would change level 1 inputs.
-export function composeRouterInput(taskText: string, issueMarkdown: string): RouterInput {
-  if (issueMarkdown.trim() === "") return levelOneRouterInput(taskText);
-  return { taskText, ticketMarkdown: issueMarkdown.slice(0, routerTicketCharacterCap), givenContextLevel: 2 };
+export function composeRouterInput(
+  taskText: string,
+  ticketMarkdown: string,
+  ratedFileName: RatedFileName = "issue.md",
+): RouterInput {
+  if (ticketMarkdown.trim() === "") return levelOneRouterInput(taskText);
+  return { taskText, ticketMarkdown: ticketMarkdown.slice(0, routerTicketCharacterCap), givenContextLevel: 2, ratedFileName };
 }
 
-// Reads issue.md from the spec folder rather than taking the fetched ticket, so a fresh
-// --issue run and a forced re-rating on resume (where nothing was fetched) rate the same text.
+function specFileText(specDirectory: string, fileName: string): string {
+  const filePath = join(specDirectory, fileName);
+  return existsSync(filePath) ? readFileSync(filePath, "utf8") : "";
+}
+
+// Without a summary the two files together stay under the 10000-character summary trigger on a
+// fresh run, so the router reads issue.md and the child tickets in full; linked tickets keep only
+// their relation lines in issue.md. issue.md comes first, so the 20000-char head keeps the ticket
+// itself when a failed summary leaves a longer record (owner, 2026-12-07).
+export function recordRouterInput(taskText: string, issueMarkdown: string, issueExtrasMarkdown: string): RouterInput {
+  const childTicketsMarkdown = childTicketSections(issueExtrasMarkdown);
+  if (issueMarkdown.trim() === "" || childTicketsMarkdown.trim() === "") return composeRouterInput(taskText, issueMarkdown);
+  return composeRouterInput(taskText, `${issueMarkdown.trimEnd()}\n\n${childTicketsMarkdown}`, "issue.md + issue-extras.md");
+}
+
+// Reads the spec folder rather than taking the fetched ticket, so a fresh --issue run and a
+// forced re-rating on resume (where nothing was fetched) rate the same text. A non-blank
+// issue-summary.md wins over the record (specs/0031 AC5b); the summary is input, issue.md the record.
 export function routerInputForRun(taskText: string, specDirectory: string): RouterInput {
-  const issuePath = join(specDirectory, "issue.md");
-  return composeRouterInput(taskText, existsSync(issuePath) ? readFileSync(issuePath, "utf8") : "");
+  const summaryText = specFileText(specDirectory, "issue-summary.md");
+  if (summaryText.trim() !== "") return composeRouterInput(taskText, summaryText, "issue-summary.md");
+  return recordRouterInput(taskText, specFileText(specDirectory, "issue.md"), specFileText(specDirectory, issueExtrasFileName));
 }
 
 export function routerInputForTicket(trackerTicket: TrackerTicket, extraInstructions: string): RouterInput {
@@ -65,9 +94,9 @@ export function routerInputForTicket(trackerTicket: TrackerTicket, extraInstruct
 
 export function renderRouterPrompt(routerInput: RouterInput): string {
   const taskSection = `Task: ${routerInput.taskText}`;
-  return routerInput.ticketMarkdown === undefined
-    ? taskSection
-    : `${taskSection}\n\nTicket:\n${routerInput.ticketMarkdown}`;
+  if (routerInput.ticketMarkdown === undefined) return taskSection;
+  const ticketLabel = routerInput.ratedFileName === "issue-summary.md" ? "Ticket summary" : "Ticket";
+  return `${taskSection}\n\n${ticketLabel}:\n${routerInput.ticketMarkdown}`;
 }
 
 // Leading bullets, quotes and emphasis are dropped so a decorated report line still reads;
@@ -122,6 +151,7 @@ export function complexityRecordText(routingDecision: RoutingDecision): string {
   return (
     tierLine +
     `Given context level: ${routingDecision.givenContextLevel}\n` +
+    (routingDecision.ratedFileName ? `Rated file: ${routingDecision.ratedFileName}\n` : "") +
     `Judged context level: ${judgedLevelText}\n` +
     `Context sufficiency: ${selfReport?.contextSufficiency ?? "unreported"}\n`
   );

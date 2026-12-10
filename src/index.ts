@@ -30,7 +30,9 @@ import {
   issueExtrasMarkdown,
   issueTaskDescription,
   publishMergeRequestTicketNote,
+  ticketContextRecord,
   trackerTicketMarkdown,
+  type TicketContextRecord,
 } from "./tracker.js";
 import { runBranchName, worktreesRootForRepository } from "./worktree.js";
 
@@ -150,11 +152,13 @@ async function main(): Promise<void> {
   let taskDescription = commandLineArguments.join(" ").trim();
   let issueMarkdown: string | undefined;
   let ticketExtrasMarkdown: string | undefined;
+  let fetchedTicketContextRecord: TicketContextRecord | undefined;
   let issueReference: string | undefined;
   if (issueFlagValue && !specFlagValue) {
     const trackerTicket = fetchTrackerTicket(process.cwd(), issueFlagValue);
     issueMarkdown = trackerTicketMarkdown(trackerTicket);
     ticketExtrasMarkdown = issueExtrasMarkdown(trackerTicket);
+    fetchedTicketContextRecord = ticketContextRecord(trackerTicket);
     issueReference = trackerTicket.ticketReference;
     console.log(`issue: ${trackerTicket.trackerType} ${trackerTicket.ticketReference} — ${trackerTicket.title}`);
     taskDescription = issueTaskDescription(trackerTicket, taskDescription);
@@ -175,6 +179,7 @@ async function main(): Promise<void> {
     worktreeEnabled: !noWorktreeFlag,
     issueMarkdown,
     issueExtrasMarkdown: ticketExtrasMarkdown,
+    ticketContextRecord: fetchedTicketContextRecord,
     issueReference,
     publishTicketOverride: publishTicketFlag ? true : noPublishTicketFlag ? false : undefined,
     implementModelOverride: implementModelFlagValue,

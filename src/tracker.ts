@@ -61,14 +61,31 @@ export interface TicketContext {
   omittedChildCount: number;
   omittedLinkedCount: number;
   remoteLinks: RemoteLink[];
+  omittedRemoteLinkCount: number;
+  truncatedTextCount: number;
+}
+
+// What index.ts threads into the run from the fetched ticket's fields (specs/0031): whether the
+// summary step runs, and every cap's omitted count for the run log. Never parsed from issue.md,
+// so a ticket body cannot spoof it.
+export interface TicketContextRecord {
+  summaryTriggered: boolean;
+  omittedCommentCount: number;
+  omittedChildCount: number;
+  omittedLinkedCount: number;
+  omittedRemoteLinkCount: number;
+  truncatedTextCount: number;
 }
 
 export const issueExtrasFileName = "issue-extras.md";
+export const childTicketRelation = "child";
 
 const maximumFullChildTickets = 9;
 const maximumFullLinkedTickets = 9;
 const maximumRecordedComments = 50;
+const maximumRecordedRemoteLinks = 20;
 const maximumRecordedTextCharacters = 10000;
+const summaryTriggerCharacterCount = 10000;
 const trackerReadTimeoutMilliseconds = 30_000;
 const trackerReadRetryDelayMilliseconds = 1_000;
 const trackerReadOutputLimitBytes = 64 * 1024 * 1024;
@@ -187,6 +204,10 @@ function ticketContextSections(ticketContext: TicketContext): string {
     const remoteLinkLines = ticketContext.remoteLinks.map((remoteLink) =>
       remoteLink.title ? `- ${remoteLink.title} — ${remoteLink.url}` : `- ${remoteLink.url}`,
     );
+    const omittedRemoteLinkCount = ticketContext.omittedRemoteLinkCount;
+    if (omittedRemoteLinkCount > 0) {
+      remoteLinkLines.push(`- ${omittedRemoteLinkCount} remote link${omittedRemoteLinkCount === 1 ? "" : "s"} omitted`);
+    }
     sections.push(`## Remote links\n\n${remoteLinkLines.join("\n")}\n`);
   }
   if (ticketContext.comments.length > 0) {
@@ -211,10 +232,56 @@ export function issueExtrasMarkdown(trackerTicket: TrackerTicket): string | unde
   return `# Linked and child tickets of ${trackerTicket.ticketReference}\n${ticketEntries.join("")}`;
 }
 
-// The future producer of issue-summary.md, a model-written synthesis of issue.md and
-// issue-extras.md (follow-up issue to #27). Until then the step is deliberately empty: no model
-// call, no file (R9).
-export function summarizeTicketContext(_specDirectory: string): void {}
+// The router's slice of issue-extras.md: the title line and the child sections only, empty when
+// there are none. A linked ticket's body is context the router reported as too much, and its
+// relation line already sits in issue.md; a child can hold the ticket's work (owner, 2026-12-07).
+// A section starts at a "## <relation> <reference> — <title>" line followed by a blank line and
+// "URL: ", the shape issueExtrasMarkdown writes; the dash is required so a body's own
+// "## References" heading over a URL line does not end its section. A ticket body can still
+// forge the whole shape, but the cost is only what the router reads: the slice decides no gate.
+export function childTicketSections(extrasMarkdown: string): string {
+  const extrasLines = extrasMarkdown.split("\n");
+  const isSectionStart = (lineIndex: number) =>
+    extrasLines[lineIndex].startsWith("## ") &&
+    extrasLines[lineIndex].includes(" — ") &&
+    extrasLines[lineIndex + 1] === "" &&
+    (extrasLines[lineIndex + 2] ?? "").startsWith("URL: ");
+  const sectionStartIndexes = extrasLines.flatMap((_, lineIndex) => (isSectionStart(lineIndex) ? [lineIndex] : []));
+  const childSections = sectionStartIndexes
+    .map((startIndex, sectionNumber) => extrasLines.slice(startIndex, sectionStartIndexes[sectionNumber + 1] ?? extrasLines.length))
+    .filter((sectionLines) => sectionLines[0].startsWith(`## ${childTicketRelation} `));
+  if (childSections.length === 0) return "";
+  const titleLines = extrasLines.slice(0, sectionStartIndexes[0]);
+  return [...titleLines, ...childSections.flat()].join("\n");
+}
+
+// Size alone earns a summary: issue.md and issue-extras.md together over 10000 characters, the
+// input the summary condenses. A link no longer triggers on its own — a small linked ticket
+// gains little from a summary and is the hardest to bring under the 66% limit (owner,
+// 2026-12-07). Bitbucket records no context and is never summarized.
+export function ticketContextRecord(trackerTicket: TrackerTicket): TicketContextRecord {
+  const ticketContext = trackerTicket.ticketContext;
+  if (!ticketContext) {
+    return {
+      summaryTriggered: false,
+      omittedCommentCount: 0,
+      omittedChildCount: 0,
+      omittedLinkedCount: 0,
+      omittedRemoteLinkCount: 0,
+      truncatedTextCount: 0,
+    };
+  }
+  const summaryInputCharacterCount =
+    trackerTicketMarkdown(trackerTicket).length + (issueExtrasMarkdown(trackerTicket)?.length ?? 0);
+  return {
+    summaryTriggered: summaryInputCharacterCount > summaryTriggerCharacterCount,
+    omittedCommentCount: ticketContext.omittedCommentCount,
+    omittedChildCount: ticketContext.omittedChildCount,
+    omittedLinkedCount: ticketContext.omittedLinkedCount,
+    omittedRemoteLinkCount: ticketContext.omittedRemoteLinkCount,
+    truncatedTextCount: ticketContext.truncatedTextCount,
+  };
+}
 
 // ---------------------------------------------------------------- tracker reads
 
@@ -316,8 +383,13 @@ interface GatheredTicketContext {
   trackerRemoteLinks: RemoteLink[];
 }
 
-function truncatedText(text: string, fullTextUrl: string): string {
+interface TruncationTally {
+  truncatedTextCount: number;
+}
+
+function truncatedText(text: string, fullTextUrl: string, truncationTally: TruncationTally): string {
   if (text.length <= maximumRecordedTextCharacters) return text;
+  truncationTally.truncatedTextCount += 1;
   return `${text.slice(0, maximumRecordedTextCharacters)}\n[truncated at ${maximumRecordedTextCharacters} chars — full text: ${fullTextUrl}]`;
 }
 
@@ -374,7 +446,11 @@ function projectRelativeReference(canonicalKey: string, ticketProjectPath: strin
   return keyProjectPath === ticketProjectPath ? canonicalKey.slice(ticketProjectPath.length) : canonicalKey;
 }
 
-function readRelatedTicket(candidate: RelatedTicketCandidate, readFullTicket: FullTicketReader): ContextTicket | undefined {
+function readRelatedTicket(
+  candidate: RelatedTicketCandidate,
+  readFullTicket: FullTicketReader,
+  truncationTally: TruncationTally,
+): ContextTicket | undefined {
   const fullTicket =
     candidate.body !== undefined
       ? { title: candidate.title ?? "", body: candidate.body }
@@ -385,7 +461,7 @@ function readRelatedTicket(candidate: RelatedTicketCandidate, readFullTicket: Fu
     reference: candidate.reference,
     url: candidate.url,
     title: fullTicket.title || candidate.title || "",
-    body: truncatedText(fullTicket.body, candidate.url),
+    body: truncatedText(fullTicket.body, candidate.url, truncationTally),
   };
 }
 
@@ -396,6 +472,7 @@ function selectRelatedTickets(
   excludedKeys: string[],
   candidates: RelatedTicketCandidates,
   readFullTicket: FullTicketReader,
+  truncationTally: TruncationTally,
 ): Pick<TicketContext, "fullTickets" | "referencedTickets" | "omittedChildCount" | "omittedLinkedCount"> {
   const seenKeys = new Set(excludedKeys);
   const unseenCandidates = (candidateList: RelatedTicketCandidate[]) =>
@@ -413,7 +490,7 @@ function selectRelatedTickets(
     [linked, maximumFullLinkedTickets],
   ] as const) {
     for (const candidate of candidateGroup.slice(0, fullTicketCap)) {
-      const fullTicket = readRelatedTicket(candidate, readFullTicket);
+      const fullTicket = readRelatedTicket(candidate, readFullTicket, truncationTally);
       if (fullTicket) fullTickets.push(fullTicket);
     }
     for (const { relation, reference, url } of candidateGroup.slice(fullTicketCap)) referencedTickets.push({ relation, reference, url });
@@ -428,26 +505,68 @@ function selectRelatedTickets(
   };
 }
 
-function ticketWithContext(baseTicket: TrackerTicket, gathered: GatheredTicketContext): TrackerTicket {
-  const keptComments = [...gathered.fetchedComments]
-    .sort((left, right) => (left.createdAt < right.createdAt ? -1 : left.createdAt > right.createdAt ? 1 : 0))
-    .slice(-maximumRecordedComments);
-  const parent = gathered.parent && readRelatedTicket(gathered.parent, gathered.readFullTicket);
-  const excludedKeys = [gathered.ticketKey, ...(gathered.parent ? [gathered.parent.canonicalKey] : [])];
-  const remoteLinks: RemoteLink[] = [];
-  const textUrls = extractedUrls([baseTicket.body, ...gathered.fetchedComments.map((comment) => comment.body)]);
-  for (const remoteLink of [...gathered.trackerRemoteLinks, ...textUrls.map((url) => ({ url }))]) {
-    if (!remoteLinks.some((recordedLink) => recordedLink.url === remoteLink.url)) remoteLinks.push(remoteLink);
+function dedupedRemoteLinks(trackerRemoteLinks: RemoteLink[], texts: string[]): RemoteLink[] {
+  const dedupedLinks: RemoteLink[] = [];
+  for (const remoteLink of [...trackerRemoteLinks, ...extractedUrls(texts).map((url) => ({ url }))]) {
+    if (!dedupedLinks.some((recordedLink) => recordedLink.url === remoteLink.url)) dedupedLinks.push(remoteLink);
   }
+  return dedupedLinks;
+}
+
+// The rank only picks which links survive the cap: tracker-stored links, the body, recorded
+// comments newest first, then comments the 50-comment cap dropped, newest first (specs/0031 AC6).
+// Survivors render in the pre-cap order — stored links, body, comments as fetched — so a ticket
+// at or under the cap records the same section bytes as before (AC6b). Both lists dedupe the same
+// URL set with stored links first, so a survivor's entry is identical in either. Text URLs come
+// from untruncated texts.
+function cappedRemoteLinks(
+  trackerRemoteLinks: RemoteLink[],
+  body: string,
+  commentsInFetchOrder: FetchedComment[],
+  recordedComments: FetchedComment[],
+  droppedComments: FetchedComment[],
+): { remoteLinks: RemoteLink[]; omittedRemoteLinkCount: number } {
+  const newestFirstBodies = (comments: FetchedComment[]) => [...comments].reverse().map((comment) => comment.body);
+  const rankedLinks = dedupedRemoteLinks(trackerRemoteLinks, [
+    body,
+    ...newestFirstBodies(recordedComments),
+    ...newestFirstBodies(droppedComments),
+  ]);
+  const survivingUrls = new Set(rankedLinks.slice(0, maximumRecordedRemoteLinks).map((remoteLink) => remoteLink.url));
+  const linksInRecordedOrder = dedupedRemoteLinks(trackerRemoteLinks, [body, ...commentsInFetchOrder.map((comment) => comment.body)]);
+  return {
+    remoteLinks: linksInRecordedOrder.filter((remoteLink) => survivingUrls.has(remoteLink.url)),
+    omittedRemoteLinkCount: Math.max(0, rankedLinks.length - maximumRecordedRemoteLinks),
+  };
+}
+
+function ticketWithContext(baseTicket: TrackerTicket, gathered: GatheredTicketContext): TrackerTicket {
+  const oldestFirstComments = [...gathered.fetchedComments].sort((left, right) =>
+    left.createdAt < right.createdAt ? -1 : left.createdAt > right.createdAt ? 1 : 0,
+  );
+  const droppedCommentCount = Math.max(0, oldestFirstComments.length - maximumRecordedComments);
+  const keptComments = oldestFirstComments.slice(droppedCommentCount);
+  const droppedComments = oldestFirstComments.slice(0, droppedCommentCount);
+  const truncationTally: TruncationTally = { truncatedTextCount: 0 };
+  const parent = gathered.parent && readRelatedTicket(gathered.parent, gathered.readFullTicket, truncationTally);
+  const excludedKeys = [gathered.ticketKey, ...(gathered.parent ? [gathered.parent.canonicalKey] : [])];
+  const relatedTickets = selectRelatedTickets(excludedKeys, gathered.candidates, gathered.readFullTicket, truncationTally);
+  const comments = keptComments.map(({ author, createdAt, body, url }) => ({
+    author,
+    createdAt,
+    body: truncatedText(body, url, truncationTally),
+  }));
+  const recordedBody = truncatedText(baseTicket.body, baseTicket.url, truncationTally);
   return {
     ...baseTicket,
-    body: truncatedText(baseTicket.body, baseTicket.url),
+    body: recordedBody,
     ticketContext: {
-      comments: keptComments.map(({ author, createdAt, body, url }) => ({ author, createdAt, body: truncatedText(body, url) })),
+      comments,
       omittedCommentCount: Math.max(gathered.commentTotal, gathered.fetchedComments.length) - keptComments.length,
       parent,
-      ...selectRelatedTickets(excludedKeys, gathered.candidates, gathered.readFullTicket),
-      remoteLinks,
+      ...relatedTickets,
+      ...cappedRemoteLinks(gathered.trackerRemoteLinks, baseTicket.body, gathered.fetchedComments, keptComments, droppedComments),
+      truncatedTextCount: truncationTally.truncatedTextCount,
     },
   };
 }
@@ -564,7 +683,7 @@ function fetchGithubTicket(repositoryDirectory: string, ticketReference: string)
     };
   });
 
-  const children = candidatesOf("child", connectionNodes(relationFields.subIssues), "issues");
+  const children = candidatesOf(childTicketRelation, connectionNodes(relationFields.subIssues), "issues");
   return ticketWithContext(baseTicket, {
     ticketKey,
     fetchedComments,
@@ -697,7 +816,7 @@ function fetchGitlabTicket(repositoryDirectory: string, ticketReference: string)
   });
 
   const children = (hierarchyWidget?.children?.nodes ?? []).flatMap(
-    (workItem: any) => gitlabWorkItemCandidate("child", workItem, ticketProjectPath) ?? [],
+    (workItem: any) => gitlabWorkItemCandidate(childTicketRelation, workItem, ticketProjectPath) ?? [],
   );
   return ticketWithContext(baseTicket, {
     ticketKey,
@@ -819,8 +938,8 @@ function fetchJiraTicket(ticketReference: string): TrackerTicket {
   const childOf = (childKey: string, fallbackTitle?: string): RelatedTicketCandidate => {
     const searchedChild = searchedChildren.get(childKey);
     return searchedChild
-      ? candidateOf("child", childKey, searchedChild.fields?.summary ?? "", searchedChild.fields?.description ?? "")
-      : candidateOf("child", childKey, fallbackTitle);
+      ? candidateOf(childTicketRelation, childKey, searchedChild.fields?.summary ?? "", searchedChild.fields?.description ?? "")
+      : candidateOf(childTicketRelation, childKey, fallbackTitle);
   };
   const children = [
     ...(issueFields.subtasks ?? []).map((subtask: any) => childOf(subtask.key, subtask.fields?.summary)),
