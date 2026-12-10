@@ -499,8 +499,8 @@ export interface TicketSummaryScore {
 }
 
 // AC4 (kept, never invented), AC4c (at most 66% of the input) and the template's shape on one
-// summary text. A blank
-// summary fails whatever its phrases: the pipeline treats it as no summary at all.
+// summary text. A blank summary fails whatever its phrases: the pipeline treats it as no
+// summary at all.
 export function scoreTicketSummary(
   summaryText: string,
   inputCharacterCount: number,

@@ -42,7 +42,7 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 - `src/cleanup.ts` — `devpipe cleanup`: refresh merged runs' spec archives and add `cleanup.md`, remove worktree and local branch; exit 1 when no run worktree exists
 - `src/publish.ts`, `src/knowledgeBundle.ts` — after merge-request: stamp summary frontmatter, refresh `specs/index.md`, push, create or update the MR
 - `src/forge.ts`, `src/tracker.ts` — where code lives vs where tickets live; gh / glab / Bitbucket REST / Jira REST ladders
-- `src/ticketSummary.ts` — `issue-summary.md`: one tool-less call over issue.md and issue-extras.md, run by pipeline before routing on long or linked `--issue` tickets; 66% length limit
+- `src/ticketSummary.ts` — `issue-summary.md`: one tool-less call over issue.md and issue-extras.md, run by pipeline before routing when the two exceed 10000 characters; 66% length limit
 - `src/tickets.ts`, `src/review.ts` — `devpipe tickets <doc>` breakdown and `devpipe review <MR-ref>` standalone review, each with a separate `--post`
 - `src/evals.ts`, `evals/` — eval harness, task definitions, fixtures, committed `evals/results.jsonl`
 - `src/runLog.ts` — one JSONL line per run to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides)
