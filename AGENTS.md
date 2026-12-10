@@ -42,12 +42,13 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 - `src/cleanup.ts` — `devpipe cleanup`: refresh merged runs' spec archives and add `cleanup.md`, remove worktree and local branch; exit 1 when no run worktree exists
 - `src/publish.ts`, `src/knowledgeBundle.ts` — after merge-request: stamp summary frontmatter, refresh `specs/index.md`, push, create or update the MR
 - `src/forge.ts`, `src/tracker.ts` — where code lives vs where tickets live; gh / glab / Bitbucket REST / Jira REST ladders
+- `src/ticketSummary.ts` — `issue-summary.md`: one tool-less call over issue.md and issue-extras.md, run by pipeline before routing when the two exceed 10000 characters; 66% length limit
 - `src/tickets.ts`, `src/review.ts` — `devpipe tickets <doc>` breakdown and `devpipe review <MR-ref>` standalone review, each with a separate `--post`
 - `src/evals.ts`, `evals/` — eval harness, task definitions, fixtures, committed `evals/results.jsonl`
 - `src/runLog.ts` — one JSONL line per run to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides)
 - `src/observations.ts` — observations log's one writer and reader: harvest of new `observations.md` lines after every stage exit but a signal (writer from checkpoint blame), `devpipe observe`, filed marks; `~/.devpipe/observations.jsonl` (`DEVPIPE_OBSERVATIONS_LOG` overrides)
 - `src/terminal.ts`, `src/claudeCli.ts`, `src/stageSkills.ts`, `src/prompts.ts` — console presentation; CLI binary seam and usage-limit watcher; bundled-skill install into the run; prompt loading
-- `prompts/<stage>.md` — system prompts (nine stages + router); refine behavior here, not in code
+- `prompts/<stage>.md` — system prompts (nine stages + router + issue-summary); refine behavior here, not in code
 - `.claude/skills/spec-authoring`, `.claude/skills/code-search`, `.claude/skills/observations` — skills stages load inside target repos
 - `skills/devpipe-handoff/SKILL.md` — user-level skill: conversation → devpipe command
 - `docs/open-items.md` — what is unverified live, accepted limits and costs; read on demand, never imported
@@ -68,7 +69,7 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 
 ## Stage/model/tool matrix
 
-Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: trivial | standard | deep`, upward-biased), recorded as `complexity.md` in the spec folder — edit that file to override before resume. Table and ladder live in `src/router.ts`. Every stage runs at `effort: "high"`; the router keeps the model default.
+Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: trivial | standard | deep`, upward-biased), recorded as `complexity.md` in the spec folder — edit that file to override before resume. Table and ladder live in `src/router.ts`. Every stage runs at `effort: "high"`; the router and the issue summary keep the model default. The summary runs before the router reads it, so its model is fixed, never routed.
 
 | Stage | trivial | standard | deep | Tools | MCP |
 |---|---|---|---|---|---|
@@ -81,6 +82,7 @@ Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: t
 | merge-request | haiku-5-5 | haiku-5-5 | haiku-5-5 | Read, Write, Edit (spec folder + summary) | — |
 | web-research (bench) | sonnet-5-5 | sonnet-5-5 | sonnet-5-5 | WebSearch, WebFetch, Read, Write, Edit (spec folder) | — |
 | tickets (entry) | sonnet-5-5 | sonnet-5-5 | opus-5-5 | Read, Glob, Grep, Write, Edit (document folder) | — |
+| issue-summary (code step, `--issue`) | sonnet-5-5 | sonnet-5-5 | sonnet-5-5 | none — code writes its text | — |
 
 - **Escalation.** Failed gates escalate the implement model one rung (haiku → sonnet → opus → fable), monotonic within a run. Auto-escalation is capped at one rung above the run's starting model and never enters fable on its own (fable-5-2 is escalation-only, never in the table). Crossing either limit first spends the run's one same-model retry; the next failure halts, and the printed resume command's `--implement-model <model>` is the approval (also a manual override). `--retry-context <spec-file>` feeds the failure report to a resumed implement. Validation retries and review iterations are each capped at 2.
 - **web-research** runs only when plan or research emits `NEEDS-WEB: <question>` (one re-entry per emitting stage per run) or via `--stages web-research`.

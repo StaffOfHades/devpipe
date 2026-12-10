@@ -139,13 +139,14 @@ test("a routed run records tier, given and judged level, sufficiency and why in 
   const complexityRecord = readFileSync(join(specDirectory, "complexity.md"), "utf8");
   assert.equal(
     complexityRecord,
-    "COMPLEXITY: standard\nGiven context level: 2\nJudged context level: 1 — the title alone sufficed\n" +
+    "COMPLEXITY: standard\nGiven context level: 2\nRated file: issue.md\nJudged context level: 1 — the title alone sufficed\n" +
       "Context sufficiency: too-much\n",
   );
   assert.equal(parseComplexityTier(complexityRecord), "standard");
   assert.deepEqual(runLogRouting(routingDecision), {
     source: "routed",
     givenContextLevel: 2,
+    ratedFileName: "issue.md",
     judgedContextLevel: 1,
     contextSufficiency: "too-much",
     contextWhy: "the title alone sufficed",
@@ -164,6 +165,7 @@ test("an unreported self-report records as unreported and never blocks routing",
   assert.deepEqual(runLogRouting(routingDecision), {
     source: "routed",
     givenContextLevel: 1,
+    ratedFileName: null,
     judgedContextLevel: null,
     contextSufficiency: null,
     contextWhy: null,
@@ -173,6 +175,7 @@ test("an unreported self-report records as unreported and never blocks routing",
   assert.deepEqual(runLogRouting(recordedDecision), {
     source: "recorded",
     givenContextLevel: null,
+    ratedFileName: null,
     judgedContextLevel: null,
     contextSufficiency: null,
     contextWhy: null,

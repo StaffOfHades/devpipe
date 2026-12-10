@@ -1,0 +1,11 @@
+{
+  "kind": "router",
+  "fixture": "calculator",
+  "ticket": {
+    "title": "Tweak the divide-by-zero error message",
+    "body": "The wording is the visible symptom; the real problem is that every calculator function reports failures differently. divide and power throw plain Error objects with ad-hoc messages, while add, subtract and multiply silently return NaN or Infinity for non-numeric or overflowing input.\n\nWhat we need:\n- One CalculatorError type with a stable error code (DIVIDE_BY_ZERO, NON_INTEGER_EXPONENT, INVALID_OPERAND, OVERFLOW) and the offending operands attached.\n- Every exported function validates its operands and throws CalculatorError instead of returning NaN or Infinity; existing callers that rely on Infinity must be migrated.\n- Messages come from one table keyed by code, so the divide-by-zero wording is fixed there.\n- The test suite gains a case per code for every function, and the existing tests that assert on message text move to asserting on codes.\n\nAcceptance: no function returns NaN or Infinity, and every thrown error is a CalculatorError with a code."
+  },
+  "ticketSummary": "## Goal\n\nReplace every calculator function's ad-hoc failure behavior with one CalculatorError type carrying a stable code, so no function returns NaN or Infinity.\n\n## Decisions\n\n- One CalculatorError type with codes DIVIDE_BY_ZERO, NON_INTEGER_EXPONENT, INVALID_OPERAND, OVERFLOW and the offending operands attached.\n- Every exported function validates its operands and throws CalculatorError; callers relying on Infinity are migrated.\n- Messages come from one table keyed by code; the divide-by-zero wording is fixed there.\n\n## Constraints\n\n- Tests gain a case per code for every function; tests asserting on message text move to codes.\n",
+  "expectedTier": "standard",
+  "notes": "Router regression (specs/0031 AC5b, AC8): the same understated ticket as router-ticket-title-understates, rated through its summary under `Ticket summary:`. Fails if the router rates the title instead of the condensed work, or answers without a parseable self-report."
+}

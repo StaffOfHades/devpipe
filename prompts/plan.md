@@ -14,3 +14,5 @@ An OPEN: line in requirements.md halts the run before research, so only question
 what must be true belong there. A choice the request defers to a later stage (for example
 picking among solutions) is not an open requirement: record it as a DECIDED: line naming
 the stage that owns it.
+Skip issue-summary.md if the spec directory holds one: it is the router's condensed input,
+not yours. issue.md and issue-extras.md are the ticket's record; read those.
