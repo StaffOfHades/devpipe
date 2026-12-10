@@ -124,6 +124,14 @@ test("a `## child` line inside a body, without the blank line and URL line after
   assert.equal(childTicketSections(extrasText), "");
 });
 
+test("a heading over a URL line inside a child's body does not cut the child short (review, 2026-12-10)", async () => {
+  const { childTicketSections } = await import("../dist/tracker.js");
+  const extrasText =
+    "# Linked and child tickets of #27\n" +
+    "\n## child #32 — Docs\n\nURL: https://github.com/owner/repo/issues/32\n\nIntro.\n\n## References\n\nURL: https://wiki.example.com/x\n\nThe real work.\n";
+  assert.equal(childTicketSections(extrasText), extrasText);
+});
+
 test("childTicketSections reads what issueExtrasMarkdown writes for every relation it renders (owner, 2026-12-07)", async () => {
   const { childTicketSections, issueExtrasMarkdown, childTicketRelation } = await import("../dist/tracker.js");
   const fullTicket = (relation, reference, body) => ({ relation, reference, title: `Title ${reference}`, url: `https://example.com/${reference}`, body });

@@ -236,12 +236,14 @@ export function issueExtrasMarkdown(trackerTicket: TrackerTicket): string | unde
 // there are none. A linked ticket's body is context the router reported as too much, and its
 // relation line already sits in issue.md; a child can hold the ticket's work (owner, 2026-12-07).
 // A section starts at a "## <relation> <reference> — <title>" line followed by a blank line and
-// "URL: ", the shape issueExtrasMarkdown writes. A ticket body can forge that shape, but the
-// cost is only what the router reads: the slice decides no gate.
+// "URL: ", the shape issueExtrasMarkdown writes; the dash is required so a body's own
+// "## References" heading over a URL line does not end its section. A ticket body can still
+// forge the whole shape, but the cost is only what the router reads: the slice decides no gate.
 export function childTicketSections(extrasMarkdown: string): string {
   const extrasLines = extrasMarkdown.split("\n");
   const isSectionStart = (lineIndex: number) =>
     extrasLines[lineIndex].startsWith("## ") &&
+    extrasLines[lineIndex].includes(" — ") &&
     extrasLines[lineIndex + 1] === "" &&
     (extrasLines[lineIndex + 2] ?? "").startsWith("URL: ");
   const sectionStartIndexes = extrasLines.flatMap((_, lineIndex) => (isSectionStart(lineIndex) ? [lineIndex] : []));

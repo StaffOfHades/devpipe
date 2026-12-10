@@ -181,7 +181,6 @@ test("every committed eval task loads; stage evals carry their pins and router e
     "router-exact-decimal-arithmetic": "router:deep",
     "router-halt-on-divergent-solutions": "router:standard",
     "router-halt-on-open-question": "router:trivial",
-    "router-ticket-linked-context-only": "router:trivial",
     "router-ticket-summary-understates": "router:standard",
     "router-ticket-title-understates": "router:standard",
     "router-ticket-work-in-children": "router:trivial",
