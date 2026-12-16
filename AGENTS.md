@@ -48,7 +48,7 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 - `src/runLog.ts` — one JSONL line per run to `~/.devpipe/runs.jsonl` (`DEVPIPE_RUN_LOG` overrides)
 - `src/observations.ts` — observations log's one writer and reader: harvest of new `observations.md` lines after every stage exit but a signal (writer from checkpoint blame), `devpipe observe`, filed marks; `~/.devpipe/observations.jsonl` (`DEVPIPE_OBSERVATIONS_LOG` overrides)
 - `src/terminal.ts`, `src/claudeCli.ts`, `src/stageSkills.ts`, `src/prompts.ts` — console presentation; CLI binary seam and usage-limit watcher; bundled-skill install into the run; prompt loading
-- `prompts/<stage>.md` — system prompts (nine stages + router + issue-summary); refine behavior here, not in code
+- `prompts/<stage>.md` — system prompts (nine stages + router + router-requirements + issue-summary); refine behavior here, not in code
 - `.claude/skills/spec-authoring`, `.claude/skills/code-search`, `.claude/skills/observations` — skills stages load inside target repos
 - `skills/devpipe-handoff/SKILL.md` — user-level skill: conversation → devpipe command
 - `docs/open-items.md` — what is unverified live, accepted limits and costs; read on demand, never imported
@@ -69,7 +69,7 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 
 ## Stage/model/tool matrix
 
-Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: trivial | standard | deep`, upward-biased), recorded as `complexity.md` in the spec folder — edit that file to override before resume. Table and ladder live in `src/router.ts`. Every stage runs at `effort: "high"`; the router and the issue summary keep the model default. The summary runs before the router reads it, so its model is fixed, never routed.
+Models are routed per run, twice: a tool-less Haiku call rates the task (`COMPLEXITY: trivial | standard | deep`, upward-biased) and sets plan's model; once plan's gate passes, a second call rates requirements.md beside the first tier and sets every later node. One rung applies silently; two rungs halt before research for `--route-tier`; a failed second answer halts, no fallback. Both ratings are recorded in `complexity.md`, line 1 the tier in force — a hand edit binds, deleting it re-rates both. Table and ladder live in `src/router.ts`. Every stage runs at `effort: "high"`; the router and the issue summary keep the model default. The summary runs before the router reads it, so its model is fixed, never routed.
 
 | Stage | trivial | standard | deep | Tools | MCP |
 |---|---|---|---|---|---|

@@ -171,7 +171,7 @@ test("a level-1, pinned or recorded decision rated no file: ratedFileName is nul
   const pinnedDirectory = specDirectoryWith({ "issue.md": issueText });
   const pinnedDecision = await resolveComplexityTier(routerInputForRun(taskText, pinnedDirectory), pinnedDirectory, pinnedDirectory, [], "deep", routerMustNotRun);
   assert.deepEqual(pinnedDecision, { complexityTier: "deep", source: "pinned", givenContextLevel: null, ratedFileName: null, selfReport: null });
-  assert.equal(readFileSync(join(pinnedDirectory, "complexity.md"), "utf8"), "COMPLEXITY: deep\n");
+  assert.equal(readFileSync(join(pinnedDirectory, "complexity.md"), "utf8"), "COMPLEXITY: deep\nSource: pinned\n");
   const recordedDecision = await resolveComplexityTier(routerInputForRun(taskText, pinnedDirectory), pinnedDirectory, pinnedDirectory, [], undefined, routerMustNotRun);
   assert.equal(recordedDecision.source, "recorded");
   assert.strictEqual(runLogRouting(recordedDecision).ratedFileName, null);

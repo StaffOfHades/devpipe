@@ -1,0 +1,9 @@
+{
+  "kind": "router",
+  "fixture": "calculator",
+  "taskDescription": "Add mean, median and mode to the calculator package.",
+  "requirementsFile": "requirements/statistics-module.md",
+  "firstTier": "standard",
+  "expectedTier": "standard",
+  "notes": "Second-pass regression (specs/0032 AC18): a typical feature across a few files (new module, tests, package.json exports); the requirements confirm the first rating's standard, so the router holds it (deep passes under the one-over tolerance; trivial fails)."
+}

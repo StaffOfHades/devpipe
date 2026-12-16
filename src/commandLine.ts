@@ -1,10 +1,12 @@
+import { isComplexityTier, type ComplexityTier } from "./router.js";
+
 export class CommandLineUsageError extends Error {}
 
 export const devpipeUsageText =
   'usage: devpipe "<task description>" [--issue <ref>] [--stages plan,research,...]\n' +
   "               [--spec NNNN-slug] [--from <node>] [--no-interactive] [--no-worktree]\n" +
   "               [--publish-ticket | --no-publish-ticket] [--implement-model <model>]\n" +
-  "               [--retry-context <spec-file>]\n" +
+  "               [--retry-context <spec-file>] [--route-tier <tier>]\n" +
   "       devpipe --spec NNNN-slug --from <node>    resume; the task is read from the run's task.md\n" +
   "       devpipe review <MR-ref> [--post [--formal]]\n" +
   "       devpipe tickets <doc-path> [--post]\n" +
@@ -35,6 +37,13 @@ export function takeEvalKindFlag(commandLineArguments: string[]): "router" | "st
   const evalKind = takeFlagValue(commandLineArguments, "--kind");
   if (evalKind === undefined || evalKind === "router" || evalKind === "stage" || evalKind === "summary") return evalKind;
   throw new CommandLineUsageError(`--kind must be router, stage or summary, got ${evalKind}`);
+}
+
+// The answer to a held second rating (specs/0032): validated here so a typo never starts a run.
+export function takeRouteTierFlag(commandLineArguments: string[]): ComplexityTier | undefined {
+  const routeTier = takeFlagValue(commandLineArguments, "--route-tier");
+  if (routeTier === undefined || isComplexityTier(routeTier)) return routeTier;
+  throw new CommandLineUsageError(`--route-tier must be trivial, standard or deep, got ${routeTier}`);
 }
 
 // A flag followed by exactly two values (`--filed <id> <issue-ref>`); takeFlagValue takes one.

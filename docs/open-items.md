@@ -38,6 +38,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 - Router level 2 input (ticket text on `--issue` runs, forced re-rating from issue.md) and the router self-report (CONTEXT-LEVEL / CONTEXT-SUFFICIENCY, complexity.md and run-log `routing`): unit-tested only beyond the router evals (`router-ticket-title-understates` passes live, over by one).
 - `runPipeline`'s eval tier-pin forwarding has no unit test (seen working live).
+- Second routing pass (0032): never ran live — ordering, resume matrix, holds, `--route-tier` and the run log are unit-tested with injected classifiers and a fake stage CLI. The three `router-requirements-*` evals never ran (owner's call); whether the second pass fixes the first's near-constant deep, and how often the two-rung halt fires (run-log outcome `halt: route tier jump`), is unmeasured.
 - Ticket summary (0031): the summary step inside a real `--issue` run and its 66% halt never ran live — unit-tested with a stubbed call and a fake claude binary (Ctrl+C included); the summary call itself ran against the real CLI only through the eval (2026-12-07), on a 2.2 KB fixture, so no summary of a real ticket over 10000 characters exists yet. plan's line telling it to skip issue-summary.md has no eval: no stage fixture holds a summary. The router's child-section parse of issue-extras.md never read real GitLab or Jira extras.
 
 ### Review
