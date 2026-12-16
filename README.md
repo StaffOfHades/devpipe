@@ -30,9 +30,17 @@ Two ideas drive the design:
    tool-less Sonnet call first writes `issue-summary.md`, which the router
    rates; without one it rates `issue.md` and the child tickets in
    `issue-extras.md` (plan reads the record either way). A summary over 66%
-   of its input halts for you to trim it; a failed one continues on issue.md. The
-   tier picks each stage's model from the table in `src/router.ts` and is
-   recorded as `complexity.md` — edit that file before a resume to override.
+   of its input halts for you to trim it; a failed one continues on issue.md. This
+   first tier sets plan's model. Once plan's gate passes, a second Haiku call
+   rates `requirements.md` beside the first tier (`prompts/router-requirements.md`,
+   still upward-biased); its tier sets every later stage's model and the trivial
+   skips. A move of one rung applies on its own; two rungs (trivial ↔ deep) halts
+   before research with a `--route-tier <second>` resume to approve and a
+   `--route-tier <first>` one to keep; a failed or unparseable second answer halts
+   with no fallback tier. Each tier picks models from the table in `src/router.ts`;
+   both ratings are recorded in `complexity.md`, line 1 the tier in force — edit
+   it before a resume to override (a hand edit binds; no further rating happens),
+   or delete it to rate both passes again.
 2. **Isolate** — the run gets branch `devpipe/NNNN-slug` and a git worktree
    under `~/.devpipe/worktrees/`. Every stage, hook, code change, and working
    spec lives there (specs excluded via `.git/info/exclude`, never tracked);
@@ -125,7 +133,7 @@ told which files changed and shown the diff.
 devpipe "<task>"  [--issue <ref>] [--stages plan,research,...] [--spec NNNN-slug]
                   [--from <node>] [--no-interactive] [--no-worktree]
                   [--publish-ticket | --no-publish-ticket] [--implement-model <model>]
-                  [--retry-context <spec-file>]
+                  [--retry-context <spec-file>] [--route-tier <tier>]
 devpipe review <MR-ref> [--post [--formal]]
 devpipe tickets <doc-path> [--post]
 devpipe ticket-note <ticket-ref> --spec <NNNN-slug>

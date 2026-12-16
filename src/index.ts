@@ -9,6 +9,7 @@ import {
   takeBooleanFlag,
   takeEvalKindFlag,
   takeFlagValue,
+  takeRouteTierFlag,
   takeFlagValuePair,
 } from "./commandLine.js";
 import { cleanupExitCode, cleanupRuns, formatCleanupDecision } from "./cleanup.js";
@@ -133,6 +134,7 @@ async function main(): Promise<void> {
   const noPublishTicketFlag = takeBooleanFlag(commandLineArguments, "--no-publish-ticket");
   const implementModelFlagValue = takeFlagValue(commandLineArguments, "--implement-model");
   const retryContextFlagValue = takeFlagValue(commandLineArguments, "--retry-context");
+  const routeTierFlagValue = takeRouteTierFlag(commandLineArguments);
   rejectUnrecognizedFlags(commandLineArguments);
 
   const onlyStages = stagesFlagValue?.split(",");
@@ -184,6 +186,7 @@ async function main(): Promise<void> {
     publishTicketOverride: publishTicketFlag ? true : noPublishTicketFlag ? false : undefined,
     implementModelOverride: implementModelFlagValue,
     retryContextFileName: retryContextFlagValue,
+    approvedRouteTier: routeTierFlagValue,
   });
   const totalCostUsd = stageResults.reduce((sum, result) => sum + result.costUsd, 0);
   console.log(`\nRun finished (${stageResults.length} agent stages). Total cost: $${totalCostUsd.toFixed(4)}`);

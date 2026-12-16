@@ -1,0 +1,9 @@
+{
+  "kind": "router",
+  "fixture": "calculator",
+  "taskDescription": "Add a clamp function constraining a number to an inclusive range.",
+  "requirementsFile": "requirements/clamp-function.md",
+  "firstTier": "deep",
+  "expectedTier": "trivial",
+  "notes": "Second-pass regression (specs/0032 AC18, AC18a): the first pass rated a one-function task deep, as it nearly always does; requirements naming one function, two files and every decision must bring it down. Scored exact: keeping deep, or stopping at standard, fails. New with prompts/router-requirements.md, which did not exist before."
+}

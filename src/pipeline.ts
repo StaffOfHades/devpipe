@@ -24,8 +24,12 @@ import {
 } from "./terminal.js";
 import { claudeExecutableOptions, UsageLimitReachedError, UsageLimitWatcher } from "./claudeCli.js";
 import {
+  classifyRequirementsComplexity,
   classifyTaskComplexity,
+  complexityTierRungDistance,
+  isComplexityTier,
   modelForStageAtTier,
+  requirementsRoutingStepName,
   resolveRetryStep,
   parseComplexityTier,
   routerModelIdentifier,
@@ -47,13 +51,14 @@ import {
   uncommittedRepositoryEntries,
   ensureSpecRepository,
   humanEditNotice,
+  specFileEditedSinceCodeWrote,
   migrateLegacySpecLayout,
   specDirectoryPath,
   writeSpecFile,
 } from "./specRepository.js";
 import {
   appendRunLogEntry,
-  runLogRouting,
+  runLogRatedRouting,
   runLogStageEntries,
   stageTokenUsageFromResult,
   type RunLogEntry,
@@ -69,7 +74,18 @@ import {
   rethrowRunInterruption,
   RunInterruptedError,
 } from "./runInterruption.js";
-import { complexityRecordText, routerInputForRun, type RouterInput, type RoutingDecision } from "./routerInput.js";
+import {
+  approvedRouteTierRecordText,
+  complexityRecordSettlesRouting,
+  complexityRecordText,
+  heldSecondRatingTier,
+  recordedFirstRatingTier,
+  requirementsRouterInput,
+  routerInputForRun,
+  twoRatingRecordText,
+  type RouterInput,
+  type RoutingDecision,
+} from "./routerInput.js";
 import {
   changedSpecDocuments,
   extractMarkerLines,
@@ -993,13 +1009,19 @@ function haltPipeline(
   resumeNode: PipelineNodeName,
   resumeFlags = "",
 ): string {
+  return haltWithResumeCommand(haltReason, detailLines, specDirectory, resumeCommand(specDirectory, resumeFlags, `--from ${resumeNode}`));
+}
+
+function haltWithResumeCommand(haltReason: string, detailLines: string[], specDirectory: string, resumeCommandText: string): string {
   console.log(`\n${paint(`■ HALT: ${haltReason}`, "yellow", "bold")}`);
   for (const detailLine of detailLines) console.log(detailLine);
-  console.log(
-    `\nResolve in ${specDirectory}, then resume with:\n` +
-      `  devpipe${resumeFlags} --spec ${basename(specDirectory)} --from ${resumeNode}`,
-  );
+  console.log(`\nResolve in ${specDirectory}, then resume with:\n  ${resumeCommandText}`);
   return `halt: ${haltReason}`;
+}
+
+// resumeTarget is `--from <node>`, or `--stages <list>` for a manual run.
+function resumeCommand(specDirectory: string, resumeFlags: string, resumeTarget: string): string {
+  return `devpipe${resumeFlags} --spec ${basename(specDirectory)} ${resumeTarget}`;
 }
 
 const usageLimitHaltDetail =
@@ -1011,10 +1033,12 @@ function haltManualStagesOnUsageLimit(
   specDirectory: string,
   persistentResumeFlags: string,
 ): string {
-  // The router is not a pipeline stage: its index is -1, so every requested stage remains.
-  const haltedStageIndex = pipelineStages.findIndex(
-    (stageDefinition) => stageDefinition.stageName === usageLimitError.stageName,
-  );
+  // The first router call is not a pipeline stage: its index is -1, so every requested stage
+  // remains. The second runs after plan's gate, so plan is done and the stages after it remain.
+  const haltedStageIndex =
+    usageLimitError.stageName === requirementsRoutingStepName
+      ? pipelineStages.findIndex((stageDefinition) => stageDefinition.stageName === "plan") + 1
+      : pipelineStages.findIndex((stageDefinition) => stageDefinition.stageName === usageLimitError.stageName);
   const remainingStages = pipelineStages
     .filter((stageDefinition, stageIndex) => stageIndex >= haltedStageIndex && onlyStages.includes(stageDefinition.stageName))
     .map((stageDefinition) => stageDefinition.stageName);
@@ -1046,6 +1070,12 @@ export interface RunPipelineOptions {
   // Set only by the eval harness (specs/0021): a stage eval runs at one fixed tier so a
   // failure points at the stage, never at the router's choice that run.
   pinnedComplexityTier?: ComplexityTier;
+  // Replaced only by tests: the first and second router calls (specs/0032).
+  classifyTask?: typeof classifyTaskComplexity;
+  classifyRequirements?: typeof classifyRequirementsComplexity;
+  // --route-tier: the human's answer to a held second rating. Recorded in complexity.md, so it
+  // is never threaded into later resume commands.
+  approvedRouteTier?: ComplexityTier;
 }
 
 export async function runPipeline(
@@ -1068,6 +1098,9 @@ export async function runPipeline(
     implementModelOverride,
     retryContextFileName: resumeRetryContextFileName,
     pinnedComplexityTier,
+    classifyTask = classifyTaskComplexity,
+    classifyRequirements = classifyRequirementsComplexity,
+    approvedRouteTier,
   } = runOptions;
   const runStartedAt = new Date();
   const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, requestedTaskDescription);
@@ -1083,8 +1116,11 @@ export async function runPipeline(
   const stageResults: StageRunResult[] = [];
   const escalationEvents: string[] = [];
   let runStart: RunStartContext | undefined;
+  // complexityTier is the tier in force: the first rating's until the second applies.
   let complexityTier: ComplexityTier | undefined;
+  let firstComplexityTier: ComplexityTier | undefined;
   let routingDecision: RoutingDecision | undefined;
+  let requirementsRoutingDecision: RoutingDecision | undefined;
   let ticketContextLog: RunLogTicketContext | null = null;
   let pipelineOutcome = "error: unknown";
   // Where a usage-limit halt resumes: the node whose session hit the limit,
@@ -1107,6 +1143,7 @@ export async function runPipeline(
           taskDescription: runStart?.taskDescription ?? requestedTaskDescription,
           complexityTier,
           routingDecision,
+          requirementsRoutingDecision,
           ticketContextLog,
           resumedFromNode: startNode,
           manualStages: onlyStages,
@@ -1164,6 +1201,7 @@ export async function runPipeline(
       }
     }
 
+    if (approvedRouteTier !== undefined) applyApprovedRouteTier(specDirectory, approvedRouteTier);
     runStepTracker.currentStep = "route";
     routingDecision = await resolveComplexityTier(
       routerInputForRun(taskDescription, specDirectory),
@@ -1171,15 +1209,63 @@ export async function runPipeline(
       specDirectory,
       stageResults,
       pinnedComplexityTier,
+      classifyTask,
     );
     complexityTier = routingDecision.complexityTier;
+    const recordedFirstTier = recordedFirstRatingTier(readSpecArtifact(specDirectory, "complexity.md"));
+    firstComplexityTier = isComplexityTier(recordedFirstTier) ? recordedFirstTier : complexityTier;
+
+    // specs/0032: the second rating, once per run, before the first node after plan. Its tier
+    // replaces complexityTier only when it moves at most one rung; a halt resumes at that node.
+    const routeOnRequirements = async (
+      resumeFlags: string,
+      resumeTarget: string,
+    ): Promise<RequirementsRoutingHalt | undefined> => {
+      const firstTier = complexityTier;
+      if (firstTier === undefined || !requirementsRoutingDue(specDirectory, pinnedComplexityTier !== undefined)) return undefined;
+      runStepTracker.currentStep = requirementsRoutingStepName;
+      const requirementsRouting = await resolveRequirementsTier(
+        specDirectory,
+        executionDirectory,
+        firstTier,
+        stageResults,
+        classifyRequirements,
+      );
+      if (requirementsRouting.routing === "failed") {
+        return {
+          haltReason: requirementsRouting.haltReason,
+          detailLines: [
+            "No fallback tier applies to the second rating. Resuming asks the router again; to keep the first " +
+              `tier without asking, edit ${join(specDirectory, "complexity.md")} (any hand edit binds) and resume.`,
+          ],
+          extraResumeFlags: "",
+        };
+      }
+      requirementsRoutingDecision = requirementsRouting.decision;
+      const secondTier = requirementsRouting.decision.complexityTier;
+      if (requirementsRouting.routing === "held") {
+        return {
+          haltReason: `route tier jump ${firstTier} → ${secondTier} needs approval`,
+          detailLines: [
+            `The second rating, on requirements.md, is two rungs from the first; the run moves one rung on its own, never two.`,
+            `The resume command below approves ${secondTier}. To keep ${firstTier} instead:`,
+            `  ${resumeCommand(specDirectory, `${resumeFlags} --route-tier ${firstTier}`, resumeTarget)}`,
+            `Resuming without --route-tier keeps ${firstTier} too, and editing line 1 of complexity.md sets any tier; none of these re-rates.`,
+          ],
+          extraResumeFlags: ` --route-tier ${secondTier}`,
+        };
+      }
+      complexityTier = secondTier;
+      return undefined;
+    };
 
     if (onlyStages) {
       pipelineOutcome = await runManualStageSequence(
         taskDescription,
         stageLocation,
         onlyStages,
-        complexityTier,
+        () => complexityTier!,
+        routeOnRequirements,
         interactiveEnabled,
         stageResults,
         persistentResumeFlags,
@@ -1194,7 +1280,9 @@ export async function runPipeline(
     let reviewIterationCount = 0;
     let retryContextFileName: string | undefined = resumeRetryContextFileName;
     const webResearchCompletedStages = new Set<PipelineNodeName>();
-    const startingImplementModelIdentifier =
+    let requirementsRoutingAsked = false;
+    // Re-derived once the second rating applies, before implement can have run or escalated.
+    let startingImplementModelIdentifier =
       implementModelOverride ?? modelForStageAtTier("implement", complexityTier);
     let implementModelIdentifier = startingImplementModelIdentifier;
     if (implementModelOverride) console.log(`route: implement model override — ${implementModelOverride}`);
@@ -1238,6 +1326,26 @@ export async function runPipeline(
     };
 
     while (true) {
+    if (currentNode !== "plan" && !requirementsRoutingAsked) {
+      requirementsRoutingAsked = true;
+      usageLimitResumeNode = currentNode;
+      usageLimitResumeFlags = persistentResumeFlags;
+      const requirementsHalt = await routeOnRequirements(persistentResumeFlags, `--from ${currentNode}`);
+      if (requirementsHalt) {
+        pipelineOutcome = haltPipeline(
+          requirementsHalt.haltReason,
+          requirementsHalt.detailLines,
+          specDirectory,
+          currentNode,
+          `${persistentResumeFlags}${requirementsHalt.extraResumeFlags}`,
+        );
+        return stageResults;
+      }
+      if (!implementModelOverride) {
+        startingImplementModelIdentifier = modelForStageAtTier("implement", complexityTier);
+        implementModelIdentifier = startingImplementModelIdentifier;
+      }
+    }
     runStepTracker.currentStep = currentNode;
     if (stageSkippedAtTier(currentNode, complexityTier)) {
       announceTrivialTierSkip(currentNode, specDirectory);
@@ -1490,8 +1598,10 @@ export async function runPipeline(
     // run as interrupted on every path, returns included.
     await letPendingSignalArrive();
     if (complexityTier !== undefined) {
+      const firstTierNote =
+        firstComplexityTier !== undefined && firstComplexityTier !== complexityTier ? ` (first ${firstComplexityTier})` : "";
       console.log(
-        `\nroute: tier ${complexityTier}; escalations: ` +
+        `\nroute: tier ${complexityTier}${firstTierNote}; escalations: ` +
           `${escalationEvents.length > 0 ? escalationEvents.join(", ") : "none"}`,
       );
     }
@@ -1680,6 +1790,7 @@ interface RunLogContext {
   taskDescription: string;
   complexityTier: ComplexityTier | undefined;
   routingDecision: RoutingDecision | undefined;
+  requirementsRoutingDecision: RoutingDecision | undefined;
   ticketContextLog: RunLogTicketContext | null;
   resumedFromNode: PipelineNodeName | undefined;
   manualStages: string[] | undefined;
@@ -1696,7 +1807,8 @@ function runLogLineFor(runLogContext: RunLogContext, outcome: string, stageResul
     specDirectoryName: runLogContext.specDirectoryName,
     taskDescription: runLogContext.taskDescription,
     complexityTier: runLogContext.complexityTier ?? null,
-    routing: runLogRouting(runLogContext.routingDecision),
+    routing: runLogRatedRouting(runLogContext.routingDecision),
+    requirementsRouting: runLogRatedRouting(runLogContext.requirementsRoutingDecision),
     ticketContext: runLogContext.ticketContextLog,
     resumedFromNode: runLogContext.resumedFromNode ?? null,
     manualStages: runLogContext.manualStages ?? null,
@@ -1797,11 +1909,104 @@ export async function resolveComplexityTier(
   return routedDecision;
 }
 
+interface RequirementsRoutingHalt {
+  haltReason: string;
+  detailLines: string[];
+  // Added to the printed resume command: the held tier's approval.
+  extraResumeFlags: string;
+}
+
+type RequirementsRouting =
+  | { routing: "applied" | "held"; decision: RoutingDecision }
+  | { routing: "failed"; haltReason: string };
+
+// The record is the idempotence check (AC13): a second rating applied or held, or a pin, means
+// no call; so does a hand-edited complexity.md (AC12), whose tier binds as written.
+function requirementsRoutingDue(specDirectory: string, pinnedThisRun: boolean): boolean {
+  if (pinnedThisRun || !existsSync(join(specDirectory, "requirements.md"))) return false;
+  const complexityRecord = readSpecArtifact(specDirectory, "complexity.md");
+  if (complexityRecord === "" || complexityRecordSettlesRouting(complexityRecord)) return false;
+  return !specFileEditedSinceCodeWrote(specDirectory, "complexity.md");
+}
+
+function applyApprovedRouteTier(specDirectory: string, approvedTier: ComplexityTier): void {
+  const complexityRecord = readSpecArtifact(specDirectory, "complexity.md");
+  const heldTier = heldSecondRatingTier(complexityRecord);
+  if (heldTier === undefined) {
+    throw new Error(
+      `--route-tier answers a held second rating, and ${join(specDirectory, "complexity.md")} holds none: ` +
+        "resume without --route-tier, or set the tier on line 1 of complexity.md",
+    );
+  }
+  writeSpecFile(specDirectory, "complexity.md", approvedRouteTierRecordText(complexityRecord, approvedTier));
+  console.log(`route: ${approvedTier} approved with --route-tier (second rating ${heldTier} was held)`);
+}
+
+// Strict where the first pass is lenient (AC17a): a failed call or an answer without one valid
+// COMPLEXITY line is a halt, never a fallback tier. An interrupt and a usage limit escape to
+// the run's own catch; every other outcome is a paid call and gets its stage entry.
+export async function resolveRequirementsTier(
+  specDirectory: string,
+  workingDirectory: string,
+  firstTier: ComplexityTier,
+  stageResults: StageRunResult[],
+  classifyRequirements: typeof classifyRequirementsComplexity = classifyRequirementsComplexity,
+): Promise<RequirementsRouting> {
+  const routerInput = requirementsRouterInput(readSpecArtifact(specDirectory, "requirements.md"), firstTier);
+  const routerStartTime = Date.now();
+  const routeStageEntry = (costUsd: number, durationMs: number, resultText: string): StageRunResult => ({
+    stageName: requirementsRoutingStepName,
+    modelIdentifier: routerModelIdentifier,
+    interactive: false,
+    costUsd,
+    durationMs,
+    numTurns: 1,
+    resultText,
+  });
+  let classification: Awaited<ReturnType<typeof classifyRequirementsComplexity>>;
+  try {
+    classification = await classifyRequirements(routerInput, workingDirectory);
+  } catch (routerError) {
+    rethrowRunInterruption(routerError, requirementsRoutingStepName);
+    if (routerError instanceof UsageLimitReachedError) throw routerError;
+    await letPendingSignalArrive();
+    stageResults.push(routeStageEntry(0, Date.now() - routerStartTime, ""));
+    const errorMessage = routerError instanceof Error ? routerError.message : String(routerError);
+    return { routing: "failed", haltReason: `second routing pass failed (${errorMessage.split("\n")[0]})` };
+  }
+  const secondTier = classification.complexityTier;
+  stageResults.push(routeStageEntry(classification.costUsd, classification.durationMs, secondTier ?? ""));
+  if (secondTier === null) {
+    return { routing: "failed", haltReason: "second routing pass answered without one valid COMPLEXITY line" };
+  }
+  const decision: RoutingDecision = {
+    complexityTier: secondTier,
+    source: "routed",
+    givenContextLevel: routerInput.givenContextLevel,
+    ratedFileName: routerInput.ratedFileName,
+    selfReport: classification.selfReport ?? { judgedContextLevel: null, contextSufficiency: null, contextWhy: null },
+  };
+  const held = Math.abs(complexityTierRungDistance(firstTier, secondTier)) >= 2;
+  writeSpecFile(
+    specDirectory,
+    "complexity.md",
+    twoRatingRecordText(decision, readSpecArtifact(specDirectory, "complexity.md"), held ? firstTier : undefined),
+  );
+  console.log(
+    `route (second pass, requirements.md): ${secondTier} (router $${classification.costUsd.toFixed(4)}, ` +
+      `${(classification.durationMs / 1000).toFixed(0)}s; context level 3 given, ` +
+      `${decision.selfReport?.judgedContextLevel ?? "unreported"} judged; first ${firstTier}` +
+      `${held ? " — held: two rungs" : ""})`,
+  );
+  return { routing: held ? "held" : "applied", decision };
+}
+
 async function runManualStageSequence(
   taskDescription: string,
   stageLocation: StageLocation,
   onlyStages: string[],
-  complexityTier: ComplexityTier,
+  currentComplexityTier: () => ComplexityTier,
+  routeOnRequirements: (resumeFlags: string, resumeTarget: string) => Promise<RequirementsRoutingHalt | undefined>,
   interactiveEnabled: boolean,
   stageResults: StageRunResult[],
   persistentResumeFlags: string,
@@ -1815,6 +2020,7 @@ async function runManualStageSequence(
   for (const stageDefinition of pipelineStages) {
     if (!onlyStages.includes(stageDefinition.stageName)) continue;
     runStepTracker.currentStep = stageDefinition.stageName;
+    const complexityTier = currentComplexityTier();
     if (stageSkippedAtTier(stageDefinition.stageName, complexityTier)) {
       announceTrivialTierSkip(stageDefinition.stageName, specDirectory);
       continue;
@@ -1895,6 +2101,20 @@ async function runManualStageSequence(
       const openQuestionLines = formatUnresolvedMarkerLines("requirements.md", readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
       if (openQuestionLines.length > 0) {
         return haltPipeline("open questions in requirements.md", openQuestionLines, specDirectory, "research", persistentResumeFlags);
+      }
+      // AC3b: a list holding plan and a later stage rates twice; plan alone rates once.
+      const stagesAfterPlan = requestedStageNames.slice(requestedStageNames.indexOf("plan") + 1);
+      if (stagesAfterPlan.length > 0) {
+        const resumeTarget = `--stages ${stagesAfterPlan.join(",")}`;
+        const requirementsHalt = await routeOnRequirements(persistentResumeFlags, resumeTarget);
+        if (requirementsHalt) {
+          return haltWithResumeCommand(
+            requirementsHalt.haltReason,
+            requirementsHalt.detailLines,
+            specDirectory,
+            resumeCommand(specDirectory, `${persistentResumeFlags}${requirementsHalt.extraResumeFlags}`, resumeTarget),
+          );
+        }
       }
     }
     const nodeExitHalt =

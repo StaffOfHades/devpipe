@@ -103,6 +103,19 @@ export function writeSpecFile(specDirectory: string, fileName: string, fileConte
   commitSpecFile(specDirectory, join(specDirectory, fileName), `devpipe: write ${fileName}`);
 }
 
+// A code-written spec file commits on write, so it is the human's when it is dirty or its last
+// commit is anything else: a committed `human: edit …` or an agent checkpoint. Read-only, so
+// the next stage still announces the edit. A git failure reads as edited: the file is
+// respected, never overwritten by a fresh decision.
+export function specFileEditedSinceCodeWrote(specDirectory: string, fileName: string): boolean {
+  try {
+    if (git(specDirectory, ["status", "--porcelain", "--", fileName]) !== "") return true;
+    return git(specDirectory, ["log", "-1", "--format=%s", "--", fileName]) !== `devpipe: write ${fileName}`;
+  } catch {
+    return true;
+  }
+}
+
 // Commits only the named file: `git commit -- <path>` takes that path's working-tree
 // content and leaves every other change — a human editing another spec mid-stage —
 // uncommitted, so it is still detected as a human edit before the next stage.
