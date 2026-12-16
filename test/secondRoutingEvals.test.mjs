@@ -36,7 +36,7 @@ const requirementsTask = (extra = {}) => ({
   ...extra,
 });
 
-test("a router task with requirementsFile and firstTier loads and renders the requirements beside the labelled first rating (AC5, AC19)", { todo: true }, async () => {
+test("a router task with requirementsFile and firstTier loads and renders the requirements beside the labelled first rating (AC5, AC19)", async () => {
   const { evalRouterInput, loadEvalDefinitions } = await import(evalsModulePath);
   const { renderRouterPrompt } = await import(routerInputModulePath);
   const [definition] = loadEvalDefinitions(evalsDirectoryWith({ "router-requirements-downgrade": requirementsTask() }));
@@ -52,7 +52,7 @@ test("a router task with requirementsFile and firstTier loads and renders the re
   assert.doesNotMatch(routerPrompt, /^Task:/m);
 });
 
-test("requirements longer than the 20000-char cap reach the router cut at the cap (AC5)", { todo: true }, async () => {
+test("requirements longer than the 20000-char cap reach the router cut at the cap (AC5)", async () => {
   const { evalRouterInput, loadEvalDefinitions } = await import(evalsModulePath);
   const { renderRouterPrompt, routerTicketCharacterCap } = await import(routerInputModulePath);
   const [definition] = loadEvalDefinitions(
@@ -63,7 +63,7 @@ test("requirements longer than the 20000-char cap reach the router cut at the ca
   assert.ok(!routerPrompt.includes("r".repeat(routerTicketCharacterCap + 1)));
 });
 
-test("malformed requirements tasks fail at load naming the file and the problem (AC19)", { todo: true }, async () => {
+test("malformed requirements tasks fail at load naming the file and the problem (AC19)", async () => {
   const { loadEvalDefinitions } = await import(evalsModulePath);
   const rejects = (task, pattern, requirementsFiles) =>
     assert.throws(() => loadEvalDefinitions(evalsDirectoryWith({ "router-bad": task }, requirementsFiles)), pattern);
@@ -74,7 +74,7 @@ test("malformed requirements tasks fail at load naming the file and the problem 
   rejects(requirementsTask({ ticket: { title: "Clamp", body: "Add clamp." } }), /router-bad\.json: .*(ticket.*requirementsFile|requirementsFile.*ticket)/);
 });
 
-test("a downgrade eval fails when the router keeps the first tier; upgrade and hold evals keep the one-over tolerance (AC18a)", { todo: true }, async () => {
+test("a downgrade eval fails when the router keeps the first tier; upgrade and hold evals keep the one-over tolerance (AC18a)", async () => {
   const { scoreRouterAnswer } = await import(evalsModulePath);
   assert.equal(scoreRouterAnswer("COMPLEXITY: deep", "standard", "deep").passed, false, "a hold fails a downgrade eval");
   assert.equal(scoreRouterAnswer("COMPLEXITY: standard", "trivial", "deep").passed, false, "one over fails a downgrade eval");
@@ -85,7 +85,7 @@ test("a downgrade eval fails when the router keeps the first tier; upgrade and h
   assert.equal(scoreRouterAnswer("COMPLEXITY: deep", "standard").passed, true, "first-pass evals unchanged");
 });
 
-test("the committed router evals rate requirements in all three directions: a downgrade, an upgrade and a hold (AC18)", { todo: true }, async () => {
+test("the committed router evals rate requirements in all three directions: a downgrade, an upgrade and a hold (AC18)", async () => {
   const { loadEvalDefinitions } = await import(evalsModulePath);
   const requirementsDefinitions = loadEvalDefinitions(committedTasksDirectory).filter(
     (definition) => definition.kind === "router" && definition.firstTier !== undefined,
