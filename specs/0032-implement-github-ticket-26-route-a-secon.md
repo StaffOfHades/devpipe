@@ -3,6 +3,11 @@ type: feature-summary
 title: Second routing pass on requirements.md
 description: After plan's gate passes, a second tool-less Haiku rating of requirements.md sets the tier for every later node, so routing judges the refined requirements rather than only the task title.
 tags: [routing, router, complexity-tier, model-selection, run-log]
+generated:
+  by: devpipe/merge-request
+  at: "2026-12-16T16:17:52.169Z"
+sources:
+  - "#26"
 ---
 # Second routing pass on requirements.md
 
