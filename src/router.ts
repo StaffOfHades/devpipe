@@ -151,6 +151,11 @@ export function isComplexityTier(candidate: unknown): candidate is ComplexityTie
   return complexityTiers.includes(candidate as ComplexityTier);
 }
 
+// Signed: positive when toTier is above fromTier.
+export function complexityTierRungDistance(fromTier: ComplexityTier, toTier: ComplexityTier): number {
+  return complexityTiers.indexOf(toTier) - complexityTiers.indexOf(fromTier);
+}
+
 export function parseComplexityAnswer(answerText: string): ComplexityAnswerReading {
   const complexityLines = answerText.split("\n").filter((line) => line.trimStart().startsWith("COMPLEXITY:"));
   const tierCandidate = complexityLines[0]?.split(":")[1]?.trim().toLowerCase();
@@ -161,6 +166,9 @@ export function parseComplexityAnswer(answerText: string): ComplexityAnswerReadi
 }
 
 const routerSystemPrompt = loadPromptFile("router.md");
+// Its own file, so the first pass's system prompt stays the untouched control (specs/0032).
+export const requirementsRouterSystemPrompt = loadPromptFile("router-requirements.md");
+export const requirementsRoutingStepName = "route-requirements";
 
 export interface ComplexityClassification {
   complexityTier: ComplexityTier;
@@ -170,18 +178,28 @@ export interface ComplexityClassification {
   selfReport?: RouterSelfReport;
 }
 
+// The second pass reads strictly: null is an unparseable answer, which halts the run (AC17a).
+export interface RequirementsClassification extends Omit<ComplexityClassification, "complexityTier"> {
+  complexityTier: ComplexityTier | null;
+}
+
 export interface RouterAnswer {
   answerText: string;
   costUsd: number;
   durationMs: number;
 }
 
-export async function askRouter(routerInput: RouterInput, workingDirectory: string): Promise<RouterAnswer> {
+export async function askRouter(
+  routerInput: RouterInput,
+  workingDirectory: string,
+  systemPrompt: string = routerSystemPrompt,
+  callName = "route",
+): Promise<RouterAnswer> {
   const routerStartTime = Date.now();
   let answerText = "";
   let costUsd = 0;
   const usageLimitWatcher = new UsageLimitWatcher();
-  const routerProgress = new StageProgress("route", workingDirectory);
+  const routerProgress = new StageProgress(callName, workingDirectory);
   routerProgress.start();
 
   try {
@@ -191,7 +209,7 @@ export async function askRouter(routerInput: RouterInput, workingDirectory: stri
         ...claudeExecutableOptions(),
         cwd: workingDirectory,
         model: routerModelIdentifier,
-        systemPrompt: routerSystemPrompt,
+        systemPrompt,
         allowedTools: [],
         disallowedTools: ["*"],
         maxTurns: 2,
@@ -208,7 +226,7 @@ export async function askRouter(routerInput: RouterInput, workingDirectory: stri
   }
   // Without this, an empty result text parses to the router's upward-biased
   // default and the run would carry on into the same limit at the plan stage.
-  if (usageLimitWatcher.limitReached) throw usageLimitWatcher.limitError("route", routerModelIdentifier, costUsd);
+  if (usageLimitWatcher.limitReached) throw usageLimitWatcher.limitError(callName, routerModelIdentifier, costUsd);
 
   return { answerText, costUsd, durationMs: Date.now() - routerStartTime };
 }
@@ -220,6 +238,19 @@ export async function classifyTaskComplexity(
   const routerAnswer = await askRouter(routerInput, workingDirectory);
   return {
     complexityTier: parseComplexityTier(routerAnswer.answerText),
+    costUsd: routerAnswer.costUsd,
+    durationMs: routerAnswer.durationMs,
+    selfReport: parseRouterSelfReport(routerAnswer.answerText),
+  };
+}
+
+export async function classifyRequirementsComplexity(
+  routerInput: RouterInput,
+  workingDirectory: string,
+): Promise<RequirementsClassification> {
+  const routerAnswer = await askRouter(routerInput, workingDirectory, requirementsRouterSystemPrompt, requirementsRoutingStepName);
+  return {
+    complexityTier: parseComplexityAnswer(routerAnswer.answerText).complexityTier,
     costUsd: routerAnswer.costUsd,
     durationMs: routerAnswer.durationMs,
     selfReport: parseRouterSelfReport(routerAnswer.answerText),

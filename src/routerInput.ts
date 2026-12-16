@@ -4,8 +4,9 @@ import { childTicketSections, issueExtrasFileName, issueTaskDescription, tracker
 import type { ComplexityTier } from "./router.js";
 
 // Level 1: the task text alone (runs without --issue, review, tickets). Level 2: the task
-// text plus the ticket as recorded in issue.md (specs/0022). Level 3 is not built.
-export type ContextLevel = 1 | 2;
+// text plus the ticket as recorded in issue.md (specs/0022). Level 3: requirements.md beside
+// the first rating, the second pass after plan's gate (specs/0032).
+export type ContextLevel = 1 | 2 | 3;
 
 export type ContextSufficiency = "not-enough" | "enough" | "too-much";
 
@@ -17,15 +18,26 @@ const contextWhyCharacterCap = 500;
 
 // What a level-2 rating read (specs/0031): the summary when one was written, else the record —
 // issue.md, followed by issue-extras.md's child sections when the ticket has any.
-export type RatedFileName = "issue-summary.md" | "issue.md" | "issue.md + issue-extras.md";
+export type TicketFileName = "issue-summary.md" | "issue.md" | "issue.md + issue-extras.md";
+export type RatedFileName = TicketFileName | "requirements.md";
 
 // Level 1 carries no ratedFileName key, so its input stays byte-identical to before 0031.
-export interface RouterInput {
+export interface TaskRouterInput {
   taskText: string;
   ticketMarkdown?: string;
-  givenContextLevel: ContextLevel;
-  ratedFileName?: RatedFileName;
+  givenContextLevel: 1 | 2;
+  ratedFileName?: TicketFileName;
 }
+
+// The second pass never sees the task or the ticket: requirements.md is their refined record.
+export interface RequirementsRouterInput {
+  requirementsMarkdown: string;
+  firstTier: ComplexityTier;
+  givenContextLevel: 3;
+  ratedFileName: "requirements.md";
+}
+
+export type RouterInput = TaskRouterInput | RequirementsRouterInput;
 
 export interface RouterSelfReport {
   judgedContextLevel: ContextLevel | null;
@@ -46,7 +58,7 @@ export interface RoutingDecision {
   selfReport: RouterSelfReport | null;
 }
 
-export function levelOneRouterInput(taskText: string): RouterInput {
+export function levelOneRouterInput(taskText: string): TaskRouterInput {
   return { taskText, givenContextLevel: 1 };
 }
 
@@ -55,8 +67,8 @@ export function levelOneRouterInput(taskText: string): RouterInput {
 export function composeRouterInput(
   taskText: string,
   ticketMarkdown: string,
-  ratedFileName: RatedFileName = "issue.md",
-): RouterInput {
+  ratedFileName: TicketFileName = "issue.md",
+): TaskRouterInput {
   if (ticketMarkdown.trim() === "") return levelOneRouterInput(taskText);
   return { taskText, ticketMarkdown: ticketMarkdown.slice(0, routerTicketCharacterCap), givenContextLevel: 2, ratedFileName };
 }
@@ -70,7 +82,7 @@ function specFileText(specDirectory: string, fileName: string): string {
 // fresh run, so the router reads issue.md and the child tickets in full; linked tickets keep only
 // their relation lines in issue.md. issue.md comes first, so the 20000-char head keeps the ticket
 // itself when a failed summary leaves a longer record (owner, 2026-12-07).
-export function recordRouterInput(taskText: string, issueMarkdown: string, issueExtrasMarkdown: string): RouterInput {
+export function recordRouterInput(taskText: string, issueMarkdown: string, issueExtrasMarkdown: string): TaskRouterInput {
   const childTicketsMarkdown = childTicketSections(issueExtrasMarkdown);
   if (issueMarkdown.trim() === "" || childTicketsMarkdown.trim() === "") return composeRouterInput(taskText, issueMarkdown);
   return composeRouterInput(taskText, `${issueMarkdown.trimEnd()}\n\n${childTicketsMarkdown}`, "issue.md + issue-extras.md");
@@ -79,20 +91,33 @@ export function recordRouterInput(taskText: string, issueMarkdown: string, issue
 // Reads the spec folder rather than taking the fetched ticket, so a fresh --issue run and a
 // forced re-rating on resume (where nothing was fetched) rate the same text. A non-blank
 // issue-summary.md wins over the record (specs/0031 AC5b); the summary is input, issue.md the record.
-export function routerInputForRun(taskText: string, specDirectory: string): RouterInput {
+export function routerInputForRun(taskText: string, specDirectory: string): TaskRouterInput {
   const summaryText = specFileText(specDirectory, "issue-summary.md");
   if (summaryText.trim() !== "") return composeRouterInput(taskText, summaryText, "issue-summary.md");
   return recordRouterInput(taskText, specFileText(specDirectory, "issue.md"), specFileText(specDirectory, issueExtrasFileName));
 }
 
-export function routerInputForTicket(trackerTicket: TrackerTicket, extraInstructions: string): RouterInput {
+export function routerInputForTicket(trackerTicket: TrackerTicket, extraInstructions: string): TaskRouterInput {
   return composeRouterInput(
     issueTaskDescription(trackerTicket, extraInstructions),
     trackerTicketMarkdown(trackerTicket),
   );
 }
 
+// The cap is the ticket's: a requirements document longer than a ticket is already a deep job.
+export function requirementsRouterInput(requirementsMarkdown: string, firstTier: ComplexityTier): RequirementsRouterInput {
+  return {
+    requirementsMarkdown: requirementsMarkdown.slice(0, routerTicketCharacterCap),
+    firstTier,
+    givenContextLevel: 3,
+    ratedFileName: "requirements.md",
+  };
+}
+
 export function renderRouterPrompt(routerInput: RouterInput): string {
+  if (routerInput.givenContextLevel === 3) {
+    return `First rating: ${routerInput.firstTier}\n\nRequirements:\n${routerInput.requirementsMarkdown}`;
+  }
   const taskSection = `Task: ${routerInput.taskText}`;
   if (routerInput.ticketMarkdown === undefined) return taskSection;
   const ticketLabel = routerInput.ratedFileName === "issue-summary.md" ? "Ticket summary" : "Ticket";
@@ -115,7 +140,7 @@ function reportLineValue(answerText: string, reportPrefix: string): string | und
 // and nothing here can influence the tier.
 export function parseRouterSelfReport(answerText: string): RouterSelfReport {
   const levelValue = reportLineValue(answerText, "CONTEXT-LEVEL");
-  const levelMatch = levelValue === undefined ? null : /^[*_]*([12])\b[*_]*\s*(?:[—–:|-]+\s*)?(.*)$/.exec(levelValue);
+  const levelMatch = levelValue === undefined ? null : /^[*_]*([123])\b[*_]*\s*(?:[—–:|-]+\s*)?(.*)$/.exec(levelValue);
   const contextWhy = levelMatch?.[2].trim().slice(0, contextWhyCharacterCap) || null;
 
   const sufficiencyValue = reportLineValue(answerText, "CONTEXT-SUFFICIENCY")?.toLowerCase();
@@ -139,20 +164,66 @@ export function isRouterSelfReportComplete(selfReport: RouterSelfReport | null):
 }
 
 // complexity.md is read back by parseComplexityTier (first COMPLEXITY: line wins), so the
-// report lines below it never affect resume or a human's tier override.
+// report lines below it never affect resume or a human's tier override. Line 1 is always the
+// tier in force; with two ratings (specs/0032) the second's block comes before the first's.
 export function complexityRecordText(routingDecision: RoutingDecision): string {
   const tierLine = `COMPLEXITY: ${routingDecision.complexityTier}\n`;
+  if (routingDecision.source === "pinned") return `${tierLine}${pinnedSourceLine}\n`;
   if (routingDecision.source !== "routed") return tierLine;
+  return tierLine + ratingReportLines(routingDecision);
+}
+
+const pinnedSourceLine = "Source: pinned";
+
+function ratingReportLines(routingDecision: RoutingDecision): string {
   const selfReport = routingDecision.selfReport;
   const judgedLevelText =
     selfReport?.judgedContextLevel == null
       ? "unreported"
       : `${selfReport.judgedContextLevel}${selfReport.contextWhy ? ` — ${selfReport.contextWhy}` : ""}`;
   return (
-    tierLine +
     `Given context level: ${routingDecision.givenContextLevel}\n` +
     (routingDecision.ratedFileName ? `Rated file: ${routingDecision.ratedFileName}\n` : "") +
     `Judged context level: ${judgedLevelText}\n` +
     `Context sufficiency: ${selfReport?.contextSufficiency ?? "unreported"}\n`
   );
+}
+
+// The first rating's block is the first-only record as it stands, its tier line renamed: on a
+// resume the first rating was never in memory, and its report lines are copied, not rebuilt.
+// A held rating leaves line 1 at the first tier: nothing moved two rungs without the human.
+export function twoRatingRecordText(
+  secondDecision: RoutingDecision,
+  firstOnlyRecordText: string,
+  heldFromTier?: ComplexityTier,
+): string {
+  const effectiveTier = heldFromTier ?? secondDecision.complexityTier;
+  const secondRatingState = heldFromTier ? `held: two rungs from ${heldFromTier}` : "applied";
+  return (
+    `COMPLEXITY: ${effectiveTier}\n\n` +
+    `Second rating: ${secondDecision.complexityTier} — ${secondRatingState}\n` +
+    ratingReportLines(secondDecision) +
+    `\n${firstOnlyRecordText.replace(/^COMPLEXITY:/m, "First rating:").trimEnd()}\n`
+  );
+}
+
+// Once a second rating is recorded — applied or held — or the tier was pinned, no router call
+// may happen on this folder again; deleting complexity.md is how a human asks for one.
+export function complexityRecordSettlesRouting(recordText: string): boolean {
+  return /^Second rating:/m.test(recordText) || new RegExp(`^${pinnedSourceLine}$`, "m").test(recordText);
+}
+
+export function heldSecondRatingTier(recordText: string): string | undefined {
+  return /^Second rating: (\S+) — held\b/m.exec(recordText)?.[1];
+}
+
+export function recordedFirstRatingTier(recordText: string): string | undefined {
+  return /^First rating: (\S+)$/m.exec(recordText)?.[1];
+}
+
+// --route-tier (specs/0032 AC6a) answers a held halt: line 1 takes the named tier and the
+// approval is appended, so the file alone explains the tier on every later resume.
+export function approvedRouteTierRecordText(recordText: string, approvedTier: ComplexityTier): string {
+  const withoutEarlierApproval = recordText.replace(/^Approved tier: .*\n?/gm, "").trimEnd();
+  return `${withoutEarlierApproval.replace(/^COMPLEXITY:.*$/m, `COMPLEXITY: ${approvedTier}`)}\nApproved tier: ${approvedTier} (--route-tier)\n`;
 }
