@@ -174,7 +174,7 @@ let oneRungDowngradePromise;
 const oneRungDowngradeRun = () =>
   (oneRungDowngradePromise ??= runDevpipe({ checkoutDirectory: committedCheckout(), firstTier: "deep", secondAnswer: secondRating("standard") }));
 
-test("the first pass rates the task text before plan; the second rates once, after plan's gate and before research (AC1, AC2)", { todo: true }, async () => {
+test("the first pass rates the task text before plan; the second rates once, after plan's gate and before research (AC1, AC2)", async () => {
   const run = await oneRungDowngradeRun();
   assert.equal(run.firstCalls.length, 1, describeRun(run));
   assert.deepEqual(run.firstCalls[0].stageCallsBefore, [], "the first pass runs before plan");
@@ -186,14 +186,14 @@ test("the first pass rates the task text before plan; the second rates once, aft
   assert.match(run.outcome, tddEntryHaltPattern);
 });
 
-test("the first tier sets plan's model; the second sets research's and solution's (AC1, AC7)", { todo: true }, async () => {
+test("the first tier sets plan's model; the second sets research's and solution's (AC1, AC7)", async () => {
   const run = await oneRungDowngradeRun();
   assert.deepEqual(stageModels(run, "plan"), ["claude-opus-5-5"], describeRun(run));
   assert.deepEqual(stageModels(run, "research"), ["claude-sonnet-5-5"]);
   assert.deepEqual(stageModels(run, "solution"), ["claude-sonnet-5-5"], "standard's solution model, not deep's");
 });
 
-test("complexity.md puts the effective second tier on line 1, then the second rating's block, then the first's (AC10)", { todo: true }, async () => {
+test("complexity.md puts the effective second tier on line 1, then the second rating's block, then the first's (AC10)", async () => {
   const run = await oneRungDowngradeRun();
   const record = run.complexityRecord;
   assert.match(record, /^COMPLEXITY: standard\n/, record);
@@ -213,7 +213,7 @@ test("complexity.md puts the effective second tier on line 1, then the second ra
   assert.doesNotMatch(firstBlock, /^Rated file:/m, "a level-1 rating read no file");
 });
 
-test("the console prints one route line per pass, the second naming itself, tier, cost and first tier; the end report names both tiers (AC15)", { todo: true }, async () => {
+test("the console prints one route line per pass, the second naming itself, tier, cost and first tier; the end report names both tiers (AC15)", async () => {
   const run = await oneRungDowngradeRun();
   assert.equal(run.consoleLines.filter((line) => /^route: deep \(router \$0\.0011/.test(line)).length, 1, describeRun(run));
   assert.equal(
@@ -223,7 +223,7 @@ test("the console prints one route line per pass, the second naming itself, tier
   assert.ok(run.consoleLines.some((line) => /^route: tier standard \(first deep\); escalations: none$/.test(line)));
 });
 
-test("the run log keeps the first rating in routing, adds requirementsRouting and a route-requirements entry, and logs the effective tier (AC16)", { todo: true }, async () => {
+test("the run log keeps the first rating in routing, adds requirementsRouting and a route-requirements entry, and logs the effective tier (AC16)", async () => {
   const { runLogLine } = await oneRungDowngradeRun();
   assert.ok(runLogLine, "one run-log line");
   assert.equal(runLogLine.schemaVersion, 1);
@@ -247,7 +247,7 @@ test("the run log keeps the first rating in routing, adds requirementsRouting an
   assert.equal(secondEntry.costUsd, 0.0021);
 });
 
-test("the second pass waits for plan's NEEDS-WEB round: plan, web-research, plan, then the rating (AC2)", { todo: true }, async () => {
+test("the second pass waits for plan's NEEDS-WEB round: plan, web-research, plan, then the rating (AC2)", async () => {
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(),
     stages: {
@@ -261,7 +261,7 @@ test("the second pass waits for plan's NEEDS-WEB round: plan, web-research, plan
   assert.deepEqual(stageNames(run), ["plan", "web-research", "plan", "research", "solution"]);
 });
 
-test("a plan OPEN halt makes no second call; resumed --from research it rates first, and an upgrade from trivial runs solution and tdd (AC2, AC3, AC6a, AC8)", { todo: true }, async () => {
+test("a plan OPEN halt makes no second call; resumed --from research it rates first, and an upgrade from trivial runs solution and tdd (AC2, AC3, AC6a, AC8)", async () => {
   const checkoutDirectory = committedCheckout();
   const halted = await runDevpipe({ checkoutDirectory, firstTier: "trivial", stages: { plan: { write: { "requirements.md": openRequirements } } } });
   assert.match(halted.outcome, /^halt: open questions in requirements\.md/, describeRun(halted));
@@ -286,7 +286,7 @@ test("a plan OPEN halt makes no second call; resumed --from research it rates fi
   assert.match(resumed.complexityRecord, /^COMPLEXITY: standard\n/);
 });
 
-test("a resume --from solution on a folder holding only a first rating rates requirements.md before solution (AC3a)", { todo: true }, async () => {
+test("a resume --from solution on a folder holding only a first rating rates requirements.md before solution (AC3a)", async () => {
   const folder = await firstRatedFolder({
     files: {
       "requirements.md": resolvedRequirements,
@@ -303,7 +303,7 @@ test("a resume --from solution on a folder holding only a first rating rates req
   assert.match(resumed.complexityRecord, /^COMPLEXITY: standard\n/);
 });
 
-test("a resume on a folder without requirements.md keeps the first rating and makes no second call (AC3a)", { todo: true }, async () => {
+test("a resume on a folder without requirements.md keeps the first rating and makes no second call (AC3a)", async () => {
   const checkoutDirectory = committedCheckout();
   const crashed = await runDevpipe({ checkoutDirectory, firstTier: "deep", stages: { plan: { crash: true } } });
   assert.ok(crashed.specDirectory && !existsSync(join(crashed.specDirectory, "requirements.md")), describeRun(crashed));
@@ -314,7 +314,7 @@ test("a resume on a folder without requirements.md keeps the first rating and ma
   assert.equal(crashed.firstCalls.length, 1);
 });
 
-test("a one-rung downgrade to trivial skips solution with the status-quo stub and tdd; implement and review run on trivial's models (AC7, AC8)", { todo: true }, async () => {
+test("a one-rung downgrade to trivial skips solution with the status-quo stub and tdd; implement and review run on trivial's models (AC7, AC8)", async () => {
   const run = await runDevpipe({ checkoutDirectory: committedCheckout(), firstTier: "standard", secondAnswer: secondRating("trivial") });
   assert.deepEqual(stageNames(run), ["plan", "research", "implement", "review"], describeRun(run));
   assert.match(readFileSync(join(run.specDirectory, "solution.md"), "utf8"), /DECIDED: solution status-quo/);
@@ -323,7 +323,7 @@ test("a one-rung downgrade to trivial skips solution with the status-quo stub an
   assert.match(run.outcome, reviewHaltPattern);
 });
 
-test("--implement-model overrides implement's model over the second tier, and the rest follow the second tier (AC9)", { todo: true }, async () => {
+test("--implement-model overrides implement's model over the second tier, and the rest follow the second tier (AC9)", async () => {
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(),
     firstTier: "standard",
@@ -334,7 +334,7 @@ test("--implement-model overrides implement's model over the second tier, and th
   assert.deepEqual(stageModels(run, "review"), ["claude-sonnet-5-5"]);
 });
 
-test("implement's escalation ladder starts at the second tier's model (AC7)", { todo: true }, async () => {
+test("implement's escalation ladder starts at the second tier's model (AC7)", async () => {
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout({ ".devpipe.json": JSON.stringify({ validationCommands: ["exit 1"] }) }),
     firstTier: "standard",
@@ -344,7 +344,7 @@ test("implement's escalation ladder starts at the second tier's model (AC7)", { 
   assert.equal(run.runLogLine.escalations[0], "implement claude-sonnet-5-5 → claude-opus-5-5 (validation retry 1)");
 });
 
-test("a two-rung downgrade halts before research naming both tiers, with approve and keep commands, and holds line 1 at the first tier (AC6a, AC16)", { todo: true }, async () => {
+test("a two-rung downgrade halts before research naming both tiers, with approve and keep commands, and holds line 1 at the first tier (AC6a, AC16)", async () => {
   const { held } = await heldFolder();
   assert.match(held.outcome, /^halt: route tier jump deep → trivial/, describeRun(held));
   assert.deepEqual(stageNames(held), ["plan"]);
@@ -361,13 +361,13 @@ test("a two-rung downgrade halts before research naming both tiers, with approve
   assert.equal(held.runLogLine.requirementsRouting.complexityTier, "trivial");
 });
 
-test("a two-rung upgrade halts too (AC6a)", { todo: true }, async () => {
+test("a two-rung upgrade halts too (AC6a)", async () => {
   const run = await runDevpipe({ checkoutDirectory: committedCheckout(), firstTier: "trivial", secondAnswer: secondRating("deep") });
   assert.match(run.outcome, /^halt: route tier jump trivial → deep/, describeRun(run));
   assert.deepEqual(stageNames(run), ["plan"]);
 });
 
-test("resuming a held halt unchanged keeps the first tier and makes no router call (AC6a)", { todo: true }, async () => {
+test("resuming a held halt unchanged keeps the first tier and makes no router call (AC6a)", async () => {
   const { checkoutDirectory, specDirectoryName } = await heldFolder();
   const resumed = await runDevpipe({ checkoutDirectory, resumeSpecDirectoryName: specDirectoryName, startNode: "research" });
   assert.equal(resumed.firstCalls.length + resumed.secondCalls.length, 0, describeRun(resumed));
@@ -375,7 +375,7 @@ test("resuming a held halt unchanged keeps the first tier and makes no router ca
   assert.match(resumed.outcome, tddEntryHaltPattern);
 });
 
-test("--route-tier approves the held tier: line 1 rewritten, approval recorded, no router call, not threaded into later resume commands (AC6a)", { todo: true }, async () => {
+test("--route-tier approves the held tier: line 1 rewritten, approval recorded, no router call, not threaded into later resume commands (AC6a)", async () => {
   const { checkoutDirectory, specDirectoryName } = await heldFolder();
   const approved = await runDevpipe({
     checkoutDirectory,
@@ -393,7 +393,7 @@ test("--route-tier approves the held tier: line 1 rewritten, approval recorded, 
   for (const command of commands) assert.doesNotMatch(command, /--route-tier/);
 });
 
-test("--route-tier naming the first tier keeps it and records the approval (AC6a)", { todo: true }, async () => {
+test("--route-tier naming the first tier keeps it and records the approval (AC6a)", async () => {
   const { checkoutDirectory, specDirectoryName } = await heldFolder();
   const kept = await runDevpipe({
     checkoutDirectory,
@@ -407,7 +407,7 @@ test("--route-tier naming the first tier keeps it and records the approval (AC6a
   assert.deepEqual(stageModels(kept, "solution"), ["claude-opus-5-5"]);
 });
 
-test("--route-tier without a held second rating stops the run with an error naming why, before any model call (AC6a)", { todo: true }, async () => {
+test("--route-tier without a held second rating stops the run with an error naming why, before any model call (AC6a)", async () => {
   const folder = await firstRatedFolder();
   const refused = await runDevpipe({
     ...folder,
@@ -423,7 +423,7 @@ test("--route-tier without a held second rating stops the run with an error nami
   assert.equal(refused.secondCalls.length, 0);
 });
 
-test("a pinned tier skips both passes and complexity.md says pinned; a resume of that folder without the pin still makes no call (AC11)", { todo: true }, async () => {
+test("a pinned tier skips both passes and complexity.md says pinned; a resume of that folder without the pin still makes no call (AC11)", async () => {
   const checkoutDirectory = committedCheckout();
   const pinned = await runDevpipe({
     checkoutDirectory,
@@ -440,7 +440,7 @@ test("a pinned tier skips both passes and complexity.md says pinned; a resume of
   assert.deepEqual(stageModels(resumed, "solution"), ["claude-sonnet-5-5"]);
 });
 
-test("an uncommitted hand edit of a first-only complexity.md binds: its tier runs the rest and no router call happens (AC12)", { todo: true }, async () => {
+test("an uncommitted hand edit of a first-only complexity.md binds: its tier runs the rest and no router call happens (AC12)", async () => {
   const folder = await firstRatedFolder({
     files: { "requirements.md": resolvedRequirements, "research.md": researchDocument, "solution.md": decidedSolution },
   });
@@ -451,7 +451,7 @@ test("an uncommitted hand edit of a first-only complexity.md binds: its tier run
   assert.deepEqual(stageNames(resumed), ["implement", "review"], "trivial skips solution and tdd");
 });
 
-test("a committed human edit that keeps the tier still binds: no second call (AC12)", { todo: true }, async () => {
+test("a committed human edit that keeps the tier still binds: no second call (AC12)", async () => {
   const folder = await firstRatedFolder({ files: { "requirements.md": resolvedRequirements, "research.md": researchDocument } });
   const complexityPath = join(folder.specDirectory, "complexity.md");
   writeFileSync(complexityPath, `${readFileSync(complexityPath, "utf8")}Kept deep by hand: the parser rework is cross-cutting.\n`);
@@ -461,7 +461,7 @@ test("a committed human edit that keeps the tier still binds: no second call (AC
   assert.deepEqual(stageModels(resumed, "solution"), ["claude-opus-5-5"]);
 });
 
-test("an edited line 1 of a two-rating record binds, as tdd's override hint promises (AC10, AC12)", { todo: true }, async () => {
+test("an edited line 1 of a two-rating record binds, as tdd's override hint promises (AC10, AC12)", async () => {
   const checkoutDirectory = committedCheckout();
   const rated = await runDevpipe({ checkoutDirectory, firstTier: "deep", secondAnswer: secondRating("standard") });
   assert.match(rated.outcome, tddEntryHaltPattern, describeRun(rated));
@@ -472,7 +472,7 @@ test("an edited line 1 of a two-rating record binds, as tdd's override hint prom
   assert.deepEqual(stageNames(resumed), ["implement", "review"]);
 });
 
-test("a resume whose complexity.md already holds a second rating makes no router call and runs on it (AC13)", { todo: true }, async () => {
+test("a resume whose complexity.md already holds a second rating makes no router call and runs on it (AC13)", async () => {
   const checkoutDirectory = committedCheckout();
   const rated = await runDevpipe({ checkoutDirectory, firstTier: "deep", secondAnswer: secondRating("standard") });
   assert.match(rated.outcome, tddEntryHaltPattern, describeRun(rated));
@@ -482,7 +482,7 @@ test("a resume whose complexity.md already holds a second rating makes no router
   assert.equal(resumed.complexityRecord, rated.complexityRecord, "the record is not rewritten");
 });
 
-test("deleting complexity.md and resuming re-rates both passes (AC14)", { todo: true }, async () => {
+test("deleting complexity.md and resuming re-rates both passes (AC14)", async () => {
   const checkoutDirectory = committedCheckout();
   const rated = await runDevpipe({ checkoutDirectory, firstTier: "deep", secondAnswer: secondRating("standard") });
   assert.match(rated.outcome, tddEntryHaltPattern, describeRun(rated));
@@ -500,7 +500,7 @@ test("deleting complexity.md and resuming re-rates both passes (AC14)", { todo: 
   assert.match(resumed.complexityRecord, /^First rating: standard$/m);
 });
 
-test("--stages with plan and a later stage rates twice: the second pass after plan's gate sets the later stages' tier (AC3b)", { todo: true }, async () => {
+test("--stages with plan and a later stage rates twice: the second pass after plan's gate sets the later stages' tier (AC3b)", async () => {
   const run = await runDevpipe({ checkoutDirectory: committedCheckout(), options: { onlyStages: ["plan", "research", "solution"] } });
   assert.equal(run.secondCalls.length, 1, describeRun(run));
   assert.deepEqual(run.secondCalls[0].stageCallsBefore, ["plan"]);
@@ -508,7 +508,7 @@ test("--stages with plan and a later stage rates twice: the second pass after pl
   assert.equal(run.outcome, "completed (manual stages)");
 });
 
-test("--stages with plan alone, or without plan, rates once (AC3b)", { todo: true }, async () => {
+test("--stages with plan alone, or without plan, rates once (AC3b)", async () => {
   const planOnly = await runDevpipe({ checkoutDirectory: committedCheckout(), options: { onlyStages: ["plan"] } });
   assert.equal(planOnly.firstCalls.length, 1, describeRun(planOnly));
   assert.equal(planOnly.secondCalls.length, 0);
@@ -524,7 +524,7 @@ test("--stages with plan alone, or without plan, rates once (AC3b)", { todo: tru
   assert.deepEqual(stageModels(laterStages, "solution"), ["claude-opus-5-5"], "the first tier, deep");
 });
 
-test("a usage limit on the second call halts with a --from research resume and logs a route-requirements entry (AC17)", { todo: true }, async () => {
+test("a usage limit on the second call halts with a --from research resume and logs a route-requirements entry (AC17)", async () => {
   const { UsageLimitReachedError } = await import(claudeCliModulePath);
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(),
@@ -540,7 +540,7 @@ test("a usage limit on the second call halts with a --from research resume and l
   assert.deepEqual(limitEntries.map((stageEntry) => stageEntry.costUsd), [0.0004]);
 });
 
-test("a usage limit on the second call of a --stages run resumes the listed stages after plan (AC3b, AC17)", { todo: true }, async () => {
+test("a usage limit on the second call of a --stages run resumes the listed stages after plan (AC3b, AC17)", async () => {
   const { UsageLimitReachedError } = await import(claudeCliModulePath);
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(),
@@ -553,7 +553,7 @@ test("a usage limit on the second call of a --stages run resumes the listed stag
   assert.ok(resumeLines(run).some((line) => /--stages research,solution$/.test(line)), describeRun(run));
 });
 
-test("an interrupt during the second call logs the run as interrupted during route-requirements (AC17)", { todo: true }, async () => {
+test("an interrupt during the second call logs the run as interrupted during route-requirements (AC17)", async () => {
   const { RunInterruptedError } = await import(runInterruptionModulePath);
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(),
@@ -566,7 +566,7 @@ test("an interrupt during the second call logs the run as interrupted during rou
   assert.deepEqual(stageNames(run), ["plan"]);
 });
 
-test("an unparseable second answer halts --from research with no fallback tier (AC17a)", { todo: true }, async () => {
+test("an unparseable second answer halts --from research with no fallback tier (AC17a)", async () => {
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(),
     secondAnswer: { complexityTier: null, costUsd: 0.0009, durationMs: 2 },
@@ -581,7 +581,7 @@ test("an unparseable second answer halts --from research with no fallback tier (
   assert.deepEqual(secondEntries.map((stageEntry) => stageEntry.costUsd), [0.0009], "the paid call is logged");
 });
 
-test("a failed second call halts --from research naming the error, instead of erroring the run (AC17a)", { todo: true }, async () => {
+test("a failed second call halts --from research naming the error, instead of erroring the run (AC17a)", async () => {
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(),
     secondAnswer: () => {
@@ -596,7 +596,7 @@ test("a failed second call halts --from research naming the error, instead of er
 
 const fakeSecondAnswer = "COMPLEXITY: standard\nCONTEXT-LEVEL: 3 — the requirements name every file\nCONTEXT-SUFFICIENCY: enough";
 
-test("the real second call is one tool-less two-turn Haiku call on prompts/router-requirements.md, rating requirements.md beside the labelled first tier (AC4, AC5)", { todo: true }, async () => {
+test("the real second call is one tool-less two-turn Haiku call on prompts/router-requirements.md, rating requirements.md beside the labelled first tier (AC4, AC5)", async () => {
   const run = await runDevpipe({ checkoutDirectory: committedCheckout(), injectSecondClassifier: false, routerAnswer: fakeSecondAnswer });
   assert.equal(run.routerCalls.length, 1, describeRun(run));
   const [routerCall] = run.routerCalls;
@@ -614,7 +614,7 @@ test("the real second call is one tool-less two-turn Haiku call on prompts/route
   assert.equal(secondEntry?.modelIdentifier, "claude-haiku-5-5");
 });
 
-test("a real second answer without a COMPLEXITY line halts through the strict reader, never the standard fallback (AC17a)", { todo: true }, async () => {
+test("a real second answer without a COMPLEXITY line halts through the strict reader, never the standard fallback (AC17a)", async () => {
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(),
     injectSecondClassifier: false,

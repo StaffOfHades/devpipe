@@ -14,7 +14,7 @@ const routerInputModulePath = "../dist/routerInput.js";
 const commandLineModulePath = "../dist/commandLine.js";
 const specRepositoryModulePath = "../dist/specRepository.js";
 
-test("a self-report on a requirements input reads judged context level 3 (requirements decision 2026-12-10)", { todo: true }, async () => {
+test("a self-report on a requirements input reads judged context level 3 (requirements decision 2026-12-10)", async () => {
   const { isRouterSelfReportComplete, parseRouterSelfReport } = await import(routerInputModulePath);
   const selfReport = parseRouterSelfReport(
     "COMPLEXITY: standard\nCONTEXT-LEVEL: 3 — the requirements name every file\nCONTEXT-SUFFICIENCY: enough",
@@ -28,7 +28,7 @@ test("a self-report on a requirements input reads judged context level 3 (requir
   assert.equal(parseRouterSelfReport("CONTEXT-LEVEL: 4 — beyond the scale").judgedContextLevel, null);
 });
 
-test("takeRouteTierFlag takes a valid tier and removes it; anything else is a usage error (AC6a)", { todo: true }, async () => {
+test("takeRouteTierFlag takes a valid tier and removes it; anything else is a usage error (AC6a)", async () => {
   const { CommandLineUsageError, takeRouteTierFlag } = await import(commandLineModulePath);
   const commandLineArguments = ["--spec", "0001-x", "--route-tier", "trivial", "--from", "research"];
   assert.equal(takeRouteTierFlag(commandLineArguments), "trivial");
@@ -38,7 +38,7 @@ test("takeRouteTierFlag takes a valid tier and removes it; anything else is a us
   assert.throws(() => takeRouteTierFlag(["--route-tier", "huge"]), /--route-tier must be trivial, standard or deep, got huge/);
 });
 
-test("the usage text documents --route-tier <tier>", { todo: true }, async () => {
+test("the usage text documents --route-tier <tier>", async () => {
   const { devpipeUsageText } = await import(commandLineModulePath);
   assert.match(devpipeUsageText, /\[--route-tier <tier>\]/);
 });
@@ -84,14 +84,14 @@ function runDevpipeCli(checkoutDirectory, commandLineArguments) {
   return { exitCode: cliResult.status, output: `${cliResult.stdout}${cliResult.stderr}` };
 }
 
-test("devpipe refuses an invalid --route-tier value before any run starts (AC6a)", { todo: true }, async () => {
+test("devpipe refuses an invalid --route-tier value before any run starts (AC6a)", async () => {
   const checkoutDirectory = await checkoutWithFirstRatedSpec();
   const { exitCode, output } = runDevpipeCli(checkoutDirectory, ["--spec", "0001-add-clamp", "--from", "research", "--route-tier", "huge", "--no-worktree"]);
   assert.notEqual(exitCode, 0, output);
   assert.match(output, /--route-tier must be trivial, standard or deep, got huge/);
 });
 
-test("devpipe passes --route-tier to the run, which refuses it on a folder with no held second rating (AC6a)", { todo: true }, async () => {
+test("devpipe passes --route-tier to the run, which refuses it on a folder with no held second rating (AC6a)", async () => {
   const checkoutDirectory = await checkoutWithFirstRatedSpec();
   const { exitCode, output } = runDevpipeCli(checkoutDirectory, [
     "--spec",
@@ -109,7 +109,7 @@ test("devpipe passes --route-tier to the run, which refuses it on a folder with 
   assert.match(output, /held/);
 });
 
-test("the second pass's prompt keeps the upward bias, allows a downgrade only on clearly smaller requirements, and leaves router.md alone (AC1, AC6)", { todo: true }, () => {
+test("the second pass's prompt keeps the upward bias, allows a downgrade only on clearly smaller requirements, and leaves router.md alone (AC1, AC6)", () => {
   const requirementsPrompt = readFileSync(join(repositoryRoot, "prompts", "router-requirements.md"), "utf8");
   assert.match(requirementsPrompt, /First rating/, "names the first-rating input");
   assert.match(requirementsPrompt, /Requirements/, "names the requirements input");
