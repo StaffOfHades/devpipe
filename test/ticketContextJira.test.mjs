@@ -9,6 +9,8 @@ import {
   trackerRepository,
 } from "./helpers/fakeTrackerCli.mjs";
 
+import { maximumRecordedComments } from "../dist/trackers/ticketContext.js";
+
 const trackerModulePath = "../dist/tracker.js";
 const jiraBaseUrl = "https://jira.example.com";
 const browseUrl = (issueKey) => `${jiraBaseUrl}/browse/${issueKey}`;
@@ -158,11 +160,11 @@ test("jira: remote links are recorded as URL with their title, deduplicated agai
   assert.deepEqual(calls.filter(({ args }) => args.some((argument) => /confluence\.example|wiki\.example/.test(argument))), []);
 });
 
-test("jira: 60 comments behind a 50-per-page endpoint and a 20-comment embedded page yield the newest 50, oldest first, with 10 omitted (AC8d, R5a)", async () => {
+test("jira: comments 10 over the cap behind a cap-sized page endpoint and a 20-comment embedded page yield the newest up to the cap, oldest first, with 10 omitted (AC8d, R5a)", async () => {
   const fixture = richJiraFixture();
-  fixture.jira.commentPageLimit = 50;
+  fixture.jira.commentPageLimit = maximumRecordedComments;
   fixture.jira.embeddedCommentLimit = 20;
-  fixture.jira.issues["PROJ-27"].comments = Array.from({ length: 60 }, (_, index) => ({
+  fixture.jira.issues["PROJ-27"].comments = Array.from({ length: maximumRecordedComments + 10 }, (_, index) => ({
     id: 1000 + index,
     author: "Ana Ruiz",
     created: new Date(Date.UTC(2026, 9, 1) + index * 3600_000).toISOString().replace("Z", "+0000"),
@@ -172,10 +174,10 @@ test("jira: 60 comments behind a 50-per-page endpoint and a 20-comment embedded 
   const commentsSection = markdownSection(issueText, "Comments");
   assert.ok(commentsSection, issueText);
   for (let commentNumber = 1; commentNumber <= 10; commentNumber++) {
-    assert.ok(!commentsSection.includes(`n${String(commentNumber).padStart(3, "0")}`), `comment ${commentNumber} is older than the newest 50`);
+    assert.ok(!commentsSection.includes(`n${String(commentNumber).padStart(3, "0")}`), `comment ${commentNumber} is older than the newest ${maximumRecordedComments}`);
   }
-  const keptPositions = Array.from({ length: 50 }, (_, index) => commentsSection.indexOf(`n${String(index + 11).padStart(3, "0")}`));
-  assert.ok(keptPositions.every((position) => position !== -1), "the newest 50 are all kept");
+  const keptPositions = Array.from({ length: maximumRecordedComments }, (_, index) => commentsSection.indexOf(`n${String(index + 11).padStart(3, "0")}`));
+  assert.ok(keptPositions.every((position) => position !== -1), "the newest up to the cap are all kept");
   assert.deepEqual([...keptPositions].sort((left, right) => left - right), keptPositions, "oldest first");
   assert.match(commentsSection, /10 earlier comments omitted/);
 });

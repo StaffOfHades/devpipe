@@ -83,8 +83,9 @@ test("--kind summary selects only summary evals, and the other kinds exclude the
   assert.equal(takeEvalKindFlag(["--kind", "summary"]), "summary");
 });
 
-test("summary scoring passes only with every required phrase kept, no forbidden phrase, non-blank text and at most 66% of the input (AC4, AC4c)", async () => {
+test("summary scoring passes only with every required phrase kept, no forbidden phrase, non-blank text and at most the percent limit of the input (AC4, AC4c)", async () => {
   const { scoreTicketSummary } = await import(evalsModulePath);
+  const { ticketSummaryPercentLimit } = await import(ticketSummaryModulePath);
   const expectations = { requiredPhrases: ["Cap of 20", "open: who owns it"], forbiddenPhrases: ["cap of 50"] };
   const keptText = wellShapedSummary({ Goal: "The cap of 20 stands.", "Open questions": "- open: who owns it?" });
   assert.deepEqual(scoreTicketSummary(keptText, 1000, expectations), {
@@ -100,9 +101,9 @@ test("summary scoring passes only with every required phrase kept, no forbidden 
   const invented = scoreTicketSummary(`${keptText}\nA cap of 50 too.`, 1000, expectations);
   assert.equal(invented.passed, false);
   assert.deepEqual(invented.forbiddenPhrasesFound, ["cap of 50"]);
-  const atLimitText = `${keptText}${" ".repeat(660 - keptText.length)}`;
-  assert.equal(scoreTicketSummary(atLimitText, 1000, expectations).passed, true, "exactly 66% passes");
-  assert.equal(scoreTicketSummary(`${atLimitText} `, 1000, expectations).passed, false, "over 66% of the input fails");
+  const atLimitText = `${keptText}${" ".repeat(ticketSummaryPercentLimit * 10 - keptText.length)}`;
+  assert.equal(scoreTicketSummary(atLimitText, 1000, expectations).passed, true, "exactly at the limit passes");
+  assert.equal(scoreTicketSummary(`${atLimitText} `, 1000, expectations).passed, false, "over the limit fails");
   assert.equal(scoreTicketSummary("   ", 100, { requiredPhrases: [" "] }).passed, false, "blank text fails");
 });
 

@@ -3,7 +3,21 @@ import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { WriteScope } from "./guardrails.js";
 import { loadPromptFile } from "./prompts.js";
-import { observationsFileName, reviewMapFileNames, specDocumentLineCap } from "./specFormat.js";
+import {
+  implementationNotesFileName,
+  mergeRequestFileName,
+  observationsFileName,
+  requirementsFileName,
+  researchFileName,
+  reviewCoverageFileName,
+  reviewFileName,
+  reviewTierFileNames,
+  solutionFileName,
+  specDocumentLineCap,
+  tddPlanFileName,
+  ticketsFileName,
+  webResearchFileName,
+} from "./specFormat.js";
 import { tddStubToken, type TestFramework } from "./tdd.js";
 
 // What code knows about the tdd stage's work, computed by the pipeline from the worktree;
@@ -15,8 +29,22 @@ export interface TddPromptContext {
   existingTestFilesChangedByTdd?: string[];
 }
 
+export const stageNames = [
+  "plan",
+  "research",
+  "web-research",
+  "solution",
+  "tdd",
+  "implement",
+  "review",
+  "merge-request",
+  "tickets",
+] as const;
+
+export type StageName = (typeof stageNames)[number];
+
 export interface PipelineStageDefinition {
-  stageName: string;
+  stageName: StageName;
   allowedTools: string[];
   disallowedTools?: string[];
   mcpServers?: Options["mcpServers"];
@@ -50,10 +78,11 @@ const specAuthoringInstruction =
 // One instruction for both review modes, built from the file list code checks, so the files
 // the reviewer is asked for and the files the map check and halts read cannot disagree.
 export function reviewMapInstruction(reviewDirectory: string): string {
-  const mapFilePaths = reviewMapFileNames.map((fileName) => `${reviewDirectory}/${fileName}`);
+  const tierFilePaths = reviewTierFileNames.map((fileName) => `${reviewDirectory}/${fileName}`);
   return (
-    `Also write the review map, every file even when it has no entries: ${mapFilePaths.slice(0, 4).join(", ")} ` +
-    `(tiers 1 to 4) and ${mapFilePaths[4]} (coverage map), each under ${specDocumentLineCap} lines.`
+    `Also write the review map, every file even when it has no entries: ${tierFilePaths.join(", ")} ` +
+    `(tiers 1 to ${tierFilePaths.length}) and ${reviewDirectory}/${reviewCoverageFileName} (coverage map), ` +
+    `each under ${specDocumentLineCap} lines.`
   );
 }
 
@@ -83,8 +112,6 @@ function implementationNotesInstruction(specDirectory: string): string {
     `account of steps, checks, or test runs. ${specAuthoringInstruction}`
   );
 }
-
-export const tddPlanFileName = "plan.md";
 
 function tddWorkInstruction(specDirectory: string, tddPromptContext: TddPromptContext | undefined): string {
   const detectedTestFrameworks = tddPromptContext?.detectedTestFrameworks ?? [];
@@ -185,7 +212,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `Anything decided in this conversation must land in the file — the transcript is ` +
       `discarded. ${openQuestionsInFileInstruction} ${observationsInstruction(specDirectory)} Iterate until I approve.`,
     interactive: true,
-    outputArtifact: "requirements.md",
+    outputArtifact: requirementsFileName,
   },
   {
     stageName: "research",
@@ -204,7 +231,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `${specDirectory}/${retryContextFileName}. The web research in ${retryContextFileName} ` +
       `answers your NEEDS-WEB: questions. Resolve each NEEDS-WEB: line in research.md with a ` +
       `DECIDED: line grounded in those findings, editing in place. ${specAuthoringInstruction} ${observationsInstruction(specDirectory)}`,
-    outputArtifact: "research.md",
+    outputArtifact: researchFileName,
   },
   {
     stageName: "web-research",
@@ -217,7 +244,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `Questions to research:\n${needsWebQuestions}\n\n` +
       `Answer each using web search. Write ${specDirectory}/web-research.md: one section per ` +
       `question with findings and source URLs. ${specAuthoringInstruction} ${observationsInstruction(specDirectory)}`,
-    outputArtifact: "web-research.md",
+    outputArtifact: webResearchFileName,
   },
   {
     stageName: "solution",
@@ -248,7 +275,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `Anything decided in this conversation must land in the file — the transcript is ` +
       `discarded. ${openQuestionsInFileInstruction} ${observationsInstruction(specDirectory)} Iterate until I approve.`,
     interactive: true,
-    outputArtifact: "solution.md",
+    outputArtifact: solutionFileName,
   },
   {
     stageName: "tdd",
@@ -292,7 +319,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `${implementationNotesInstruction(specDirectory)} Update the notes in place: a decision ` +
       `this attempt changes gets a new DECIDED: line superseding the old one, never a history ` +
       `of attempts. ${observationsInstruction(specDirectory)} Run tests before declaring completion.`,
-    outputArtifact: "implementation-notes.md",
+    outputArtifact: implementationNotesFileName,
   },
   {
     stageName: "review",
@@ -312,7 +339,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `${specDirectory}/review.md with findings and a verdict line: VERDICT: APPROVE or ` +
       `VERDICT: REQUEST_CHANGES. ${reviewMapInstruction(specDirectory)} ${specAuthoringInstruction} ` +
       `Cite command output by what it showed, never by pasting it. ${observationsInstruction(specDirectory)}`,
-    outputArtifact: "review.md",
+    outputArtifact: reviewFileName,
   },
   {
     stageName: "merge-request",
@@ -337,7 +364,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `${specDirectory}/ticket-note.md: a 3-6 sentence update for the ticket's watchers — ` +
       `what was built and any issues surfaced in review.md; no pipeline internals. Do not ` +
       `post anything anywhere. ${observationsInstruction(specDirectory)}`,
-    outputArtifact: "merge-request.md",
+    outputArtifact: mergeRequestFileName,
   },
   {
     stageName: "tickets",
@@ -360,6 +387,6 @@ export const pipelineStages: PipelineStageDefinition[] = [
       `re-scope, or drop tickets; fold every adjustment into the file. ${editInPlaceInstruction}` +
       `The transcript is discarded. ${observationsInstruction(documentDirectory)} Iterate until I approve.`,
     interactive: true,
-    outputArtifact: "tickets.md",
+    outputArtifact: ticketsFileName,
   },
 ];

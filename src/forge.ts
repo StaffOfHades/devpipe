@@ -4,10 +4,11 @@ import { BitbucketForge } from "./forges/bitbucket.js";
 import { originRemoteUrl, runForgeCommand } from "./forges/forgeCommand.js";
 import { GithubForge } from "./forges/github.js";
 import { GitlabForge } from "./forges/gitlab.js";
+import { devpipeConfigFileName } from "./worktree.js";
 
-export type ForgeName = "github" | "gitlab" | "bitbucket";
+export const forgeNames = ["github", "gitlab", "bitbucket"] as const;
 
-const forgeNames: ForgeName[] = ["github", "gitlab", "bitbucket"];
+export type ForgeName = (typeof forgeNames)[number];
 
 export interface ForgeIssue {
   forgeName: ForgeName;
@@ -72,7 +73,7 @@ const undetectableForgeMessage =
   'cannot detect forge: origin remote host matches no known forge and .devpipe.json has no "forge" key';
 
 function configuredForgeName(repositoryDirectory: string): ForgeName | undefined {
-  const configPath = join(repositoryDirectory, ".devpipe.json");
+  const configPath = join(repositoryDirectory, devpipeConfigFileName);
   if (!existsSync(configPath)) return undefined;
   try {
     const configuredForge = JSON.parse(readFileSync(configPath, "utf8")).forge;

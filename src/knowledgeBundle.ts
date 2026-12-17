@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { commitRepositoryPaths, summaryFileRelativePath } from "./specRepository.js";
+import { commitRepositoryPaths, specsDirectoryName, summaryFileRelativePath } from "./specRepository.js";
 
 // The committed summaries form an Open Knowledge Format bundle rooted at specs/
 // (GoogleCloudPlatform/knowledge-catalog, okf/SPEC.md): one markdown concept per
@@ -130,7 +130,7 @@ export function finalizeKnowledgeBundle(
   const summaryStamped = stampedText !== summaryText;
   if (summaryStamped) writeFileSync(summaryPath, stampedText);
 
-  const specsRoot = join(repositoryDirectory, "specs");
+  const specsRoot = join(repositoryDirectory, specsDirectoryName);
   const entries = readdirSync(specsRoot)
     .filter((entry) => summaryFileNamePattern.test(entry))
     .map((entry) => summaryIndexEntry(entry, readFileSync(join(specsRoot, entry), "utf8")));
@@ -141,7 +141,7 @@ export function finalizeKnowledgeBundle(
 
   const committed = commitRepositoryPaths(
     repositoryDirectory,
-    [summaryRelativePath, join("specs", specsIndexFileName)],
+    [summaryRelativePath, join(specsDirectoryName, specsIndexFileName)],
     "devpipe: stamp summary frontmatter, refresh specs index",
   );
   return { summaryStamped, indexRefreshed, committed };
