@@ -113,7 +113,8 @@ test("the interactive prompt follows the document: no approval while OPEN: lines
 });
 
 test("stage token usage sums the result's per-model usage and lands in the run-log entry", async () => {
-  const { runLogStageEntries, stageTokenUsageFromResult } = await import("../dist/runLog.js");
+  const { runLogStageEntries } = await import("../dist/runLog.js");
+  const { stageTokenUsageFromResult } = await import("../dist/agentSession.js");
   assert.equal(stageTokenUsageFromResult({ type: "result" }), undefined);
   const tokenUsage = stageTokenUsageFromResult({
     modelUsage: {

@@ -1,10 +1,7 @@
-import { query } from "@anthropic-ai/claude-agent-sdk";
-import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
+import { runToolLessCall, type StageTokenUsage } from "./agentSession.js";
 import { loadPromptFile } from "./prompts.js";
 import { issueExtrasFileName, issueFileName } from "./specFormat.js";
 import { sonnetModelIdentifier } from "./router.js";
-import { stageTokenUsageFromResult, type StageTokenUsage } from "./runLog.js";
-import { StageProgress } from "./terminal.js";
 
 // The summary runs before routing and the router reads its output, so its model cannot be
 // routed: one fixed model at every tier (specs/0031, owner 2026-12-05).
@@ -82,47 +79,15 @@ export function ticketSummaryShapeProblems(summaryText: string): string[] {
   return shapeProblems;
 }
 
-// Shaped like askRouter: one tool-less query() and no MCP server. Unlike the router it reads
-// the result subtype, since a capped or errored session's text is no summary (AC3).
+// The router's call shape. Unlike the router its caller reads endedEarlySubtype, since a capped
+// or errored session's text is no summary (AC3).
 export async function askTicketSummary(summaryPrompt: string, workingDirectory: string): Promise<TicketSummaryAnswer> {
-  const summaryStartTime = Date.now();
-  let summaryText = "";
-  let costUsd = 0;
-  let endedEarlySubtype: string | undefined;
-  let tokenUsage: StageTokenUsage | undefined;
-  const usageLimitWatcher = new UsageLimitWatcher();
-  const summaryProgress = new StageProgress(ticketSummaryStepName, workingDirectory);
-  summaryProgress.start();
-
-  try {
-    for await (const message of query({
-      prompt: summaryPrompt,
-      options: {
-        ...claudeExecutableOptions(),
-        cwd: workingDirectory,
-        model: ticketSummaryModelIdentifier,
-        systemPrompt: ticketSummarySystemPrompt,
-        allowedTools: [],
-        disallowedTools: ["*"],
-        maxTurns: 2,
-      },
-    })) {
-      usageLimitWatcher.observe(message);
-      if (message.type === "result") {
-        summaryText = "result" in message ? String(message.result ?? "") : "";
-        costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
-        tokenUsage = stageTokenUsageFromResult(message);
-        if (message.subtype !== "success") endedEarlySubtype = message.subtype;
-      }
-    }
-  } catch (sessionError) {
-    if (!usageLimitWatcher.limitReached) throw sessionError;
-  } finally {
-    summaryProgress.stop();
-  }
-  if (usageLimitWatcher.limitReached) {
-    throw usageLimitWatcher.limitError(ticketSummaryStepName, ticketSummaryModelIdentifier, costUsd);
-  }
-
-  return { summaryText, costUsd, durationMs: Date.now() - summaryStartTime, endedEarlySubtype, tokenUsage };
+  const { resultText, costUsd, durationMs, endedEarlySubtype, tokenUsage } = await runToolLessCall({
+    callName: ticketSummaryStepName,
+    modelIdentifier: ticketSummaryModelIdentifier,
+    workingDirectory,
+    prompt: summaryPrompt,
+    systemPrompt: ticketSummarySystemPrompt,
+  });
+  return { summaryText: resultText, costUsd, durationMs, endedEarlySubtype, tokenUsage };
 }

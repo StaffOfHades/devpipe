@@ -1,9 +1,8 @@
-import { query } from "@anthropic-ai/claude-agent-sdk";
 import { execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import { pipelineStages, stageToolSet, type PipelineStageDefinition, type StageName, type TddPromptContext } from "./stages.js";
+import { pipelineStages, type PipelineStageDefinition, type StageName, type TddPromptContext } from "./stages.js";
 import {
   confirmTddTestsRed,
   existingTestFilesChangedByTdd,
@@ -14,7 +13,6 @@ import {
   type SuiteResult,
 } from "./tdd.js";
 import { gitOutput, gitRawOutput } from "./git.js";
-import { buildStageHooks } from "./hooks.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
 import {
   formatStageBanner,
@@ -22,10 +20,9 @@ import {
   formatReviewMapReport,
   formatStageLintReport,
   paint,
-  StageProgress,
   type StagePosition,
 } from "./terminal.js";
-import { claudeExecutableOptions, UsageLimitReachedError, UsageLimitWatcher } from "./claudeCli.js";
+import { UsageLimitReachedError } from "./claudeCli.js";
 import {
   classifyRequirementsComplexity,
   classifyTaskComplexity,
@@ -36,10 +33,10 @@ import {
   resolveRetryStep,
   parseComplexityTier,
   routerModelIdentifier,
-  stageEffortLevel,
   type ComplexityTier,
 } from "./router.js";
 import { runInteractiveStage } from "./interactive.js";
+import { runStage, type StageRunResult } from "./stageSession.js";
 import { harvestObservations } from "./observations.js";
 import type { Forge } from "./forge.js";
 import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
@@ -66,10 +63,8 @@ import {
   appendRunLogEntry,
   runLogRatedRouting,
   runLogStageEntries,
-  stageTokenUsageFromResult,
   type RunLogEntry,
   type RunLogTicketContext,
-  type StageTokenUsage,
 } from "./runLog.js";
 import {
   installRunInterruptListeners,
@@ -147,18 +142,6 @@ import {
   runBranchName,
   runWorktreeSetupCommands,
 } from "./worktree.js";
-
-export interface StageRunResult {
-  stageName: string;
-  modelIdentifier: string;
-  interactive: boolean;
-  costUsd: number;
-  durationMs: number;
-  numTurns: number;
-  resultText: string;
-  endedEarlySubtype?: string;
-  tokenUsage?: StageTokenUsage;
-}
 
 export type PipelineNodeName = Exclude<StageName, "tickets"> | "validate";
 
@@ -445,84 +428,6 @@ export function runValidationNode(workingDirectory: string, baseCommitSha?: stri
   return {
     passed: commandOutcome.passed && tddFailures.length === 0,
     failureReport: [tddFailures.join("\n"), commandOutcome.failureReport].filter((report) => report !== "").join("\n\n"),
-  };
-}
-
-export async function runStage(
-  stageDefinition: PipelineStageDefinition,
-  modelIdentifier: string,
-  stagePrompt: string,
-  specDirectory: string,
-  workingDirectory: string,
-  gitCheckpointEnabled = true,
-): Promise<StageRunResult> {
-  const stageStartTime = Date.now();
-  let costUsd = 0;
-  let numTurns = 0;
-  let resultText = "";
-  let endedEarlySubtype: string | undefined;
-  let tokenUsage: StageTokenUsage | undefined;
-  const usageLimitWatcher = new UsageLimitWatcher();
-  const stageProgress = new StageProgress(stageDefinition.stageName, workingDirectory);
-  stageProgress.start();
-
-  try {
-    for await (const message of query({
-      prompt: stagePrompt,
-      options: {
-        ...claudeExecutableOptions(),
-        cwd: workingDirectory,
-        model: modelIdentifier,
-        effort: stageEffortLevel,
-        systemPrompt: stageDefinition.systemPrompt,
-        allowedTools: stageDefinition.allowedTools,
-        disallowedTools: stageDefinition.disallowedTools,
-        mcpServers: stageDefinition.mcpServers,
-        tools: stageToolSet(stageDefinition),
-        maxTurns: stageDefinition.maximumTurns,
-        permissionMode: "acceptEdits",
-        settingSources: ["project"],
-        hooks: buildStageHooks(
-          stageDefinition.stageName,
-          workingDirectory,
-          specDirectory,
-          stageDefinition.writeScope,
-          gitCheckpointEnabled,
-        ),
-      },
-    })) {
-      usageLimitWatcher.observe(message);
-      stageProgress.observe(message);
-      if (message.type === "result") {
-        resultText = "result" in message ? String(message.result ?? "") : "";
-        costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
-        numTurns = "num_turns" in message ? Number(message.num_turns ?? 0) : 0;
-        tokenUsage = stageTokenUsageFromResult(message);
-        // A capped or errored stage still falls through to its gate, which reads the
-        // artifact it managed to write; stageOutputHaltReason stops the run when it wrote none.
-        if (message.subtype !== "success") {
-          endedEarlySubtype = message.subtype;
-          stageProgress.print(paint(`  ■ stage ended early: ${message.subtype}`, "yellow", "bold"));
-        }
-      }
-    }
-  } catch (sessionError) {
-    if (!usageLimitWatcher.limitReached) throw sessionError;
-  } finally {
-    stageProgress.stop();
-  }
-  if (usageLimitWatcher.limitReached) throw usageLimitWatcher.limitError(stageDefinition.stageName, modelIdentifier, costUsd);
-
-  return {
-    stageName: stageDefinition.stageName,
-    modelIdentifier,
-    interactive: false,
-    costUsd,
-    durationMs: Date.now() - stageStartTime,
-    numTurns,
-    resultText,
-    endedEarlySubtype,
-    tokenUsage,
   };
 }
 
