@@ -25,8 +25,10 @@ import {
   type ContextLevel,
   type ContextSufficiency,
   type RouterInput,
+  type RoutingSource,
 } from "./routerInput.js";
-import { formatSpecFormatFinding, lintSpecFolder } from "./specFormat.js";
+import { formatSpecFormatFinding, issueExtrasFileName, issueFileName, lintSpecFolder, reviewFileName, ticketSummaryFileName } from "./specFormat.js";
+import { specsDirectoryName } from "./specRepository.js";
 import type { RunLogEntry } from "./runLog.js";
 import {
   askTicketSummary,
@@ -35,15 +37,14 @@ import {
   ticketSummaryShapeProblems,
   ticketSummaryWithinLimit,
 } from "./ticketSummary.js";
-import { issueExtrasFileName } from "./tracker.js";
 
 const devpipeRoot = fileURLToPath(new URL("..", import.meta.url));
 const evalsRoot = join(devpipeRoot, "evals");
 const resultsFilePath = join(evalsRoot, "results.jsonl");
 
-export type EvalKind = "stage" | "router" | "summary";
+export const evalKinds = ["stage", "router", "summary"] as const;
 
-const evalKinds: EvalKind[] = ["stage", "router", "summary"];
+export type EvalKind = (typeof evalKinds)[number];
 
 export interface EvalDefinition {
   evalName: string;
@@ -131,7 +132,7 @@ export interface EvalResult {
   kind?: EvalKind;
   // Absent before specs/0021; null when a routed run errored before the tier was known.
   complexityTier?: ComplexityTier | null;
-  tierSource?: "pinned" | "routed";
+  tierSource?: Exclude<RoutingSource, "recorded">;
   routerEvaluation?: RouterEvaluation;
   // Summary evals only (specs/0031).
   summaryEvaluation?: SummaryEvaluation;
@@ -296,8 +297,8 @@ export function loadEvalDefinitions(
     if (!existsSync(join(fixturesDirectory, definition.fixture))) {
       throw new Error(`eval task ${taskFileName}: fixture ${JSON.stringify(definition.fixture)} not found in ${fixturesDirectory}`);
     }
-    if (definition.kind === "summary" && !existsSync(join(fixturesDirectory, definition.fixture, "issue.md"))) {
-      throw new Error(`eval task ${taskFileName}: summary fixture ${JSON.stringify(definition.fixture)} has no issue.md`);
+    if (definition.kind === "summary" && !existsSync(join(fixturesDirectory, definition.fixture, issueFileName))) {
+      throw new Error(`eval task ${taskFileName}: summary fixture ${JSON.stringify(definition.fixture)} has no ${issueFileName}`);
     }
     if (definition.requirementsFile !== undefined) {
       const evalsDirectory = dirname(tasksDirectory);
@@ -388,13 +389,13 @@ async function runSingleEval(
 
   let verdictMatched: boolean | null = null;
   if (evalDefinition.expectedVerdict && runLog) {
-    const reviewDocumentPath = join(repositoryCopyPath, "specs", runLog.specDirectoryName, "review.md");
+    const reviewDocumentPath = join(repositoryCopyPath, specsDirectoryName, runLog.specDirectoryName, reviewFileName);
     const reviewDocument = existsSync(reviewDocumentPath) ? readFileSync(reviewDocumentPath, "utf8") : "";
     verdictMatched = reviewVerdict(reviewDocument) === evalDefinition.expectedVerdict;
   }
 
   const formatLintFindings = lintExpectationFindings(
-    runLog ? join(repositoryCopyPath, "specs", runLog.specDirectoryName) : undefined,
+    runLog ? join(repositoryCopyPath, specsDirectoryName, runLog.specDirectoryName) : undefined,
     evalDefinition.expectedLintClean,
   );
 
@@ -474,7 +475,7 @@ export function evalRouterInput(evalDefinition: EvalDefinition): RouterInput {
     evalDefinition.taskDescription,
   );
   if (evalDefinition.ticketSummary !== undefined) {
-    return composeRouterInput(ticketRouterInput.taskText, evalDefinition.ticketSummary, "issue-summary.md");
+    return composeRouterInput(ticketRouterInput.taskText, evalDefinition.ticketSummary, ticketSummaryFileName);
   }
   if (evalDefinition.ticketExtras === undefined) return ticketRouterInput;
   return recordRouterInput(ticketRouterInput.taskText, ticketRouterInput.ticketMarkdown ?? "", evalDefinition.ticketExtras);
@@ -580,7 +581,7 @@ async function runSummaryEval(
   harnessDevpipeVersion: string,
 ): Promise<EvalResult> {
   const repositoryCopyPath = prepareFixtureCopy(evalDefinition.fixture);
-  const issueMarkdown = readFileSync(join(repositoryCopyPath, "issue.md"), "utf8");
+  const issueMarkdown = readFileSync(join(repositoryCopyPath, issueFileName), "utf8");
   const extrasPath = join(repositoryCopyPath, issueExtrasFileName);
   const issueExtrasMarkdown = existsSync(extrasPath) ? readFileSync(extrasPath, "utf8") : undefined;
   const inputCharacterCount = issueMarkdown.length + (issueExtrasMarkdown?.length ?? 0);

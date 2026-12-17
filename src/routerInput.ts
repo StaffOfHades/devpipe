@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { childTicketSections, issueExtrasFileName, issueTaskDescription, trackerTicketMarkdown, type TrackerTicket } from "./tracker.js";
+import { issueExtrasFileName, issueFileName, requirementsFileName, ticketSummaryFileName } from "./specFormat.js";
+import { childTicketSections, issueTaskDescription, trackerTicketMarkdown, type TrackerTicket } from "./tracker.js";
 import type { ComplexityTier } from "./router.js";
 
 // Level 1: the task text alone (runs without --issue, review, tickets). Level 2: the task
@@ -18,8 +19,9 @@ const contextWhyCharacterCap = 500;
 
 // What a level-2 rating read (specs/0031): the summary when one was written, else the record —
 // issue.md, followed by issue-extras.md's child sections when the ticket has any.
-export type TicketFileName = "issue-summary.md" | "issue.md" | "issue.md + issue-extras.md";
-export type RatedFileName = TicketFileName | "requirements.md";
+const recordWithChildTicketsRatedName = `${issueFileName} + ${issueExtrasFileName}` as const;
+export type TicketFileName = typeof ticketSummaryFileName | typeof issueFileName | typeof recordWithChildTicketsRatedName;
+export type RatedFileName = TicketFileName | typeof requirementsFileName;
 
 // Level 1 carries no ratedFileName key, so its input stays byte-identical to before 0031.
 export interface TaskRouterInput {
@@ -34,7 +36,7 @@ export interface RequirementsRouterInput {
   requirementsMarkdown: string;
   firstTier: ComplexityTier;
   givenContextLevel: 3;
-  ratedFileName: "requirements.md";
+  ratedFileName: typeof requirementsFileName;
 }
 
 export type RouterInput = TaskRouterInput | RequirementsRouterInput;
@@ -67,7 +69,7 @@ export function levelOneRouterInput(taskText: string): TaskRouterInput {
 export function composeRouterInput(
   taskText: string,
   ticketMarkdown: string,
-  ratedFileName: TicketFileName = "issue.md",
+  ratedFileName: TicketFileName = issueFileName,
 ): TaskRouterInput {
   if (ticketMarkdown.trim() === "") return levelOneRouterInput(taskText);
   return { taskText, ticketMarkdown: ticketMarkdown.slice(0, routerTicketCharacterCap), givenContextLevel: 2, ratedFileName };
@@ -85,16 +87,16 @@ function specFileText(specDirectory: string, fileName: string): string {
 export function recordRouterInput(taskText: string, issueMarkdown: string, issueExtrasMarkdown: string): TaskRouterInput {
   const childTicketsMarkdown = childTicketSections(issueExtrasMarkdown);
   if (issueMarkdown.trim() === "" || childTicketsMarkdown.trim() === "") return composeRouterInput(taskText, issueMarkdown);
-  return composeRouterInput(taskText, `${issueMarkdown.trimEnd()}\n\n${childTicketsMarkdown}`, "issue.md + issue-extras.md");
+  return composeRouterInput(taskText, `${issueMarkdown.trimEnd()}\n\n${childTicketsMarkdown}`, recordWithChildTicketsRatedName);
 }
 
 // Reads the spec folder rather than taking the fetched ticket, so a fresh --issue run and a
 // forced re-rating on resume (where nothing was fetched) rate the same text. A non-blank
 // issue-summary.md wins over the record (specs/0031 AC5b); the summary is input, issue.md the record.
 export function routerInputForRun(taskText: string, specDirectory: string): TaskRouterInput {
-  const summaryText = specFileText(specDirectory, "issue-summary.md");
-  if (summaryText.trim() !== "") return composeRouterInput(taskText, summaryText, "issue-summary.md");
-  return recordRouterInput(taskText, specFileText(specDirectory, "issue.md"), specFileText(specDirectory, issueExtrasFileName));
+  const summaryText = specFileText(specDirectory, ticketSummaryFileName);
+  if (summaryText.trim() !== "") return composeRouterInput(taskText, summaryText, ticketSummaryFileName);
+  return recordRouterInput(taskText, specFileText(specDirectory, issueFileName), specFileText(specDirectory, issueExtrasFileName));
 }
 
 export function routerInputForTicket(trackerTicket: TrackerTicket, extraInstructions: string): TaskRouterInput {
@@ -110,7 +112,7 @@ export function requirementsRouterInput(requirementsMarkdown: string, firstTier:
     requirementsMarkdown: requirementsMarkdown.slice(0, routerTicketCharacterCap),
     firstTier,
     givenContextLevel: 3,
-    ratedFileName: "requirements.md",
+    ratedFileName: requirementsFileName,
   };
 }
 
@@ -120,7 +122,7 @@ export function renderRouterPrompt(routerInput: RouterInput): string {
   }
   const taskSection = `Task: ${routerInput.taskText}`;
   if (routerInput.ticketMarkdown === undefined) return taskSection;
-  const ticketLabel = routerInput.ratedFileName === "issue-summary.md" ? "Ticket summary" : "Ticket";
+  const ticketLabel = routerInput.ratedFileName === ticketSummaryFileName ? "Ticket summary" : "Ticket";
   return `${taskSection}\n\n${ticketLabel}:\n${routerInput.ticketMarkdown}`;
 }
 

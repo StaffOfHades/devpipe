@@ -91,9 +91,12 @@ function runDevpipeIssue(ticketFields) {
   }
 }
 
-test("`devpipe --issue` on a ticket over 10000 characters calls the summary model before the router, and a failed summary continues to routing (AC1, AC3)", async () => {
-  const run = runDevpipeIssue({ body: "x".repeat(10500) });
-  assert.deepEqual(run.calledModels, ["--model=claude-sonnet-5-5", "--model=claude-haiku-5-5"], run.combinedOutput);
+test("`devpipe --issue` on a ticket over the summary trigger calls the summary model before the router, and a failed summary continues to routing (AC1, AC3)", async () => {
+  const { summaryTriggerCharacterCount } = await import("../dist/tracker.js");
+  const { ticketSummaryModelIdentifier } = await import("../dist/ticketSummary.js");
+  const { routerModelIdentifier } = await import("../dist/router.js");
+  const run = runDevpipeIssue({ body: "x".repeat(summaryTriggerCharacterCount + 500) });
+  assert.deepEqual(run.calledModels, [`--model=${ticketSummaryModelIdentifier}`, `--model=${routerModelIdentifier}`], run.combinedOutput);
   const summaryLines = run.combinedOutput.split("\n").filter((line) => line.startsWith("issue-summary:"));
   assert.equal(summaryLines.length, 1, run.combinedOutput);
   assert.match(summaryLines[0], /continuing with issue\.md alone$/);
@@ -104,8 +107,9 @@ test("`devpipe --issue` on a ticket over 10000 characters calls the summary mode
 });
 
 test("`devpipe --issue` on a ticket with no context makes no summary call; the router is the only model call (AC1b)", async () => {
+  const { routerModelIdentifier } = await import("../dist/router.js");
   const run = runDevpipeIssue({});
-  assert.deepEqual(run.calledModels, ["--model=claude-haiku-5-5"], run.combinedOutput);
+  assert.deepEqual(run.calledModels, [`--model=${routerModelIdentifier}`], run.combinedOutput);
   assert.ok(!run.combinedOutput.split("\n").some((line) => line.startsWith("issue-summary:")), run.combinedOutput);
   assert.equal(run.runLogLines.length, 1);
   assert.deepEqual(run.runLogLines[0].ticketContext, {
@@ -129,7 +133,8 @@ async function waitForFile(filePath, timeoutMs) {
 }
 
 test("Ctrl+C during the summary call exits through the interrupt path with one run-log line naming issue-summary (AC3b)", async () => {
-  const fakeClis = installFakeTrackerClis(githubFixture({ body: "x".repeat(10500) }));
+  const { summaryTriggerCharacterCount } = await import("../dist/tracker.js");
+  const fakeClis = installFakeTrackerClis(githubFixture({ body: "x".repeat(summaryTriggerCharacterCount + 500) }));
   const scratchDirectory = mkdtempSync(join(tmpdir(), "devpipe-summary-interrupt-"));
   const callStartedPath = join(scratchDirectory, "call-started");
   const fakeClaudePidPath = join(scratchDirectory, "claude.pid");

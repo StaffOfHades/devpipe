@@ -1,3 +1,4 @@
+import { evalKinds, type EvalKind } from "./evals.js";
 import { isComplexityTier, type ComplexityTier } from "./router.js";
 
 export class CommandLineUsageError extends Error {}
@@ -33,10 +34,12 @@ export function takeFlagValue(commandLineArguments: string[], flagName: string):
   return flagValue;
 }
 
-export function takeEvalKindFlag(commandLineArguments: string[]): "router" | "stage" | "summary" | undefined {
+export function takeEvalKindFlag(commandLineArguments: string[]): EvalKind | undefined {
   const evalKind = takeFlagValue(commandLineArguments, "--kind");
-  if (evalKind === undefined || evalKind === "router" || evalKind === "stage" || evalKind === "summary") return evalKind;
-  throw new CommandLineUsageError(`--kind must be router, stage or summary, got ${evalKind}`);
+  if (evalKind === undefined) return undefined;
+  const namedEvalKind = evalKinds.find((candidate) => candidate === evalKind);
+  if (namedEvalKind !== undefined) return namedEvalKind;
+  throw new CommandLineUsageError(`--kind must be ${evalKinds.slice(0, -1).join(", ")} or ${evalKinds.at(-1)}, got ${evalKind}`);
 }
 
 // The answer to a held second rating (specs/0032): validated here so a typo never starts a run.

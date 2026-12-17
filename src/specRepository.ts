@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
-import { reviewMapFileNames } from "./specFormat.js";
+import { reviewFileName, reviewMapFileNames } from "./specFormat.js";
 
 const humanEditDiffCharacterCap = 4000;
 
@@ -57,12 +57,14 @@ function hasStagedChanges(specDirectory: string): boolean {
   }
 }
 
+export const specsDirectoryName = "specs";
+
 export function specDirectoryPath(repositoryDirectory: string, specDirectoryName: string): string {
-  return join(repositoryDirectory, "specs", specDirectoryName);
+  return join(repositoryDirectory, specsDirectoryName, specDirectoryName);
 }
 
 export function summaryFileRelativePath(specDirectoryName: string): string {
-  return join("specs", `${specDirectoryName}.md`);
+  return join(specsDirectoryName, `${specDirectoryName}.md`);
 }
 
 // info/exclude lives in the common git directory, so one line covers the checkout and
@@ -256,7 +258,7 @@ export function setAsideStageLeftovers(
 // a newer diff. N is the highest retired round plus one, read over every retired name: a
 // round that retired only map files must not hand its number to the next round's review.md.
 export function retirePreviousReview(specDirectory: string): string[] {
-  const roundFileNames = ["review.md", ...reviewMapFileNames].filter((fileName) => existsSync(join(specDirectory, fileName)));
+  const roundFileNames = [reviewFileName, ...reviewMapFileNames].filter((fileName) => existsSync(join(specDirectory, fileName)));
   if (roundFileNames.length === 0) return [];
   const retiredRoundNumbers = readdirSync(specDirectory)
     .map((fileName) => /^review(?:-tier-\d|-coverage)?-round-(\d+)\.md$/.exec(fileName)?.[1])
@@ -264,7 +266,7 @@ export function retirePreviousReview(specDirectory: string): string[] {
     .map(Number);
   const roundNumber = Math.max(0, ...retiredRoundNumbers) + 1;
   const retiredFileNames = roundFileNames.map((fileName) =>
-    fileName === "review.md" ? `review-round-${roundNumber}.md` : fileName.replace(/\.md$/, `-round-${roundNumber}.md`),
+    fileName.replace(/\.md$/, `-round-${roundNumber}.md`),
   );
   roundFileNames.forEach((fileName, index) => renameSync(join(specDirectory, fileName), join(specDirectory, retiredFileNames[index])));
   commitAllSpecChanges(specDirectory, `devpipe: retire review round ${roundNumber} as ${retiredFileNames.join(", ")}`);
@@ -330,7 +332,7 @@ export function migrateLegacySpecLayout(
   worktreeDirectory: string,
   specDirectoryName: string,
 ): LegacySpecMigration | undefined {
-  const specRelativePath = join("specs", specDirectoryName);
+  const specRelativePath = join(specsDirectoryName, specDirectoryName);
   const worktreeSpecDirectory = join(worktreeDirectory, specRelativePath);
   const checkoutSpecDirectory = join(checkoutDirectory, specRelativePath);
   if (!existsSync(worktreeSpecDirectory) && existsSync(checkoutSpecDirectory)) {

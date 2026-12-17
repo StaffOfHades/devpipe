@@ -9,8 +9,9 @@ import { resolveComplexityTier, runStage, type StageRunResult } from "./pipeline
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
 import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "./runLog.js";
 import { levelOneRouterInput, type RoutingDecision } from "./routerInput.js";
+import { ticketsFileName } from "./specFormat.js";
 import { pipelineStages } from "./stages.js";
-import { createTrackerTicket, linkTrackerTickets, readTrackerConfig } from "./tracker.js";
+import { projectTracker, type Tracker } from "./tracker.js";
 
 interface TicketProposalSection {
   title: string;
@@ -57,17 +58,18 @@ function normalizedTitle(title: string): string {
   return title.trim().toLowerCase();
 }
 
-export function publishTicketBreakdown(repositoryDirectory: string, documentPathArgument: string): void {
+export function publishTicketBreakdown(repositoryDirectory: string, documentPathArgument: string, injectedTracker?: Tracker): void {
   const documentPath = isAbsolute(documentPathArgument)
     ? documentPathArgument
     : resolve(repositoryDirectory, documentPathArgument);
-  const ticketsFilePath = join(dirname(documentPath), "tickets.md");
+  const ticketsFilePath = join(dirname(documentPath), ticketsFileName);
   if (!existsSync(ticketsFilePath)) {
     throw new Error(
       `no proposal found at ${ticketsFilePath} — run devpipe tickets ${documentPathArgument} first, ` +
         `read the result, then --post`,
     );
   }
+  const tracker = injectedTracker ?? projectTracker(repositoryDirectory);
   const ticketsDocument = readFileSync(ticketsFilePath, "utf8");
   const documentLines = ticketsDocument.split("\n");
   const sections = parseTicketsDocument(ticketsDocument);
@@ -103,7 +105,7 @@ export function publishTicketBreakdown(repositoryDirectory: string, documentPath
     const ticketBody =
       section.bodyLines.join("\n").trim() + (referenceLines.length > 0 ? `\n\n${referenceLines.join("\n")}` : "");
 
-    const createdTicket = createTrackerTicket(repositoryDirectory, section.title, ticketBody);
+    const createdTicket = tracker.createTicket(section.title, ticketBody);
     createdCount += 1;
     createdReferenceByTitle.set(normalizedTitle(section.title), createdTicket.ticketReference);
     console.log(`ticket created: ${createdTicket.ticketReference} ${createdTicket.url} — ${section.title}`);
@@ -112,7 +114,7 @@ export function publishTicketBreakdown(repositoryDirectory: string, documentPath
       (reference): reference is string => reference !== undefined,
     )) {
       try {
-        linkTrackerTickets(repositoryDirectory, createdTicket.ticketReference, resolveReference(linkReference));
+        tracker.linkTickets(createdTicket.ticketReference, resolveReference(linkReference));
       } catch {
         console.log(`ticket: could not link ${createdTicket.ticketReference} to ${linkReference} — continuing`);
       }
@@ -142,7 +144,8 @@ export async function runTicketBreakdown(
     ? documentPathArgument
     : resolve(repositoryDirectory, documentPathArgument);
   if (!existsSync(documentPath)) throw new Error(`document not found: ${documentPath}`);
-  readTrackerConfig(repositoryDirectory);
+  // Fails here, before any model is paid, when no tracker can be told.
+  projectTracker(repositoryDirectory);
   const documentDirectory = dirname(documentPath);
   const documentText = readFileSync(documentPath, "utf8");
 
@@ -193,7 +196,7 @@ export async function runTicketBreakdown(
     stageResults.push(stageResult);
     console.log(formatStageDone("tickets", stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
 
-    const ticketsFilePath = join(documentDirectory, "tickets.md");
+    const ticketsFilePath = join(documentDirectory, ticketsFileName);
     const proposedSections = existsSync(ticketsFilePath)
       ? parseTicketsDocument(readFileSync(ticketsFilePath, "utf8"))
       : [];

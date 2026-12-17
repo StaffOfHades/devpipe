@@ -3,80 +3,84 @@ import { loadPromptFile } from "./prompts.js";
 import { StageProgress } from "./terminal.js";
 import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
 import { parseRouterSelfReport, renderRouterPrompt, type RouterInput, type RouterSelfReport } from "./routerInput.js";
+import type { StageName } from "./stages.js";
 
-export type ComplexityTier = "trivial" | "standard" | "deep";
+export const complexityTiers = ["trivial", "standard", "deep"] as const;
 
-export const complexityTiers: ComplexityTier[] = ["trivial", "standard", "deep"];
+export type ComplexityTier = (typeof complexityTiers)[number];
 
+export const haikuModelIdentifier = "claude-haiku-5-5";
+export const sonnetModelIdentifier = "claude-sonnet-5-5";
+export const opusModelIdentifier = "claude-opus-5-5";
 // Fable is the top rung reachable only by human-approved escalation — it must
 // never appear in stageModelTable, so no tier routes to it by default.
-const fableModelIdentifier = "claude-fable-5-2";
+export const fableModelIdentifier = "claude-fable-5-2";
 
-const modelEscalationLadder = [
-  "claude-haiku-5-5",
-  "claude-sonnet-5-5",
-  "claude-opus-5-5",
+export const modelEscalationLadder = [
+  haikuModelIdentifier,
+  sonnetModelIdentifier,
+  opusModelIdentifier,
   fableModelIdentifier,
 ];
 
-export const routerModelIdentifier = "claude-haiku-5-5";
+export const routerModelIdentifier = haikuModelIdentifier;
 
 // Opus 5.5 and Haiku 5.5 default to medium effort where the 4.x models the stage
 // prompts were tuned on ran at high; pinning it keeps a model swap from silently
 // reasoning less. The router keeps the model default — a one-line rating.
 export const stageEffortLevel: EffortLevel = "high";
 
-const stageModelTable: Record<string, Record<ComplexityTier, string>> = {
+const stageModelTable: Record<StageName, Record<ComplexityTier, string>> = {
   plan: {
-    trivial: "claude-sonnet-5-5",
-    standard: "claude-sonnet-5-5",
-    deep: "claude-opus-5-5",
+    trivial: sonnetModelIdentifier,
+    standard: sonnetModelIdentifier,
+    deep: opusModelIdentifier,
   },
   research: {
-    trivial: "claude-sonnet-5-5",
-    standard: "claude-sonnet-5-5",
-    deep: "claude-sonnet-5-5",
+    trivial: sonnetModelIdentifier,
+    standard: sonnetModelIdentifier,
+    deep: sonnetModelIdentifier,
   },
   "web-research": {
-    trivial: "claude-sonnet-5-5",
-    standard: "claude-sonnet-5-5",
-    deep: "claude-sonnet-5-5",
+    trivial: sonnetModelIdentifier,
+    standard: sonnetModelIdentifier,
+    deep: sonnetModelIdentifier,
   },
   solution: {
-    trivial: "claude-sonnet-5-5",
-    standard: "claude-sonnet-5-5",
-    deep: "claude-opus-5-5",
+    trivial: sonnetModelIdentifier,
+    standard: sonnetModelIdentifier,
+    deep: opusModelIdentifier,
   },
   // Trivial runs skip tdd in code; the row exists so the table stays total. tdd writes
   // implement's gate, so it gets implement's model (upward bias, design direction 4).
   tdd: {
-    trivial: "claude-sonnet-5-5",
-    standard: "claude-opus-5-5",
-    deep: "claude-opus-5-5",
+    trivial: sonnetModelIdentifier,
+    standard: opusModelIdentifier,
+    deep: opusModelIdentifier,
   },
   implement: {
-    trivial: "claude-sonnet-5-5",
-    standard: "claude-opus-5-5",
-    deep: "claude-opus-5-5",
+    trivial: sonnetModelIdentifier,
+    standard: opusModelIdentifier,
+    deep: opusModelIdentifier,
   },
   review: {
-    trivial: "claude-sonnet-5-5",
-    standard: "claude-opus-5-5",
-    deep: "claude-opus-5-5",
+    trivial: sonnetModelIdentifier,
+    standard: opusModelIdentifier,
+    deep: opusModelIdentifier,
   },
   "merge-request": {
-    trivial: "claude-haiku-5-5",
-    standard: "claude-haiku-5-5",
-    deep: "claude-haiku-5-5",
+    trivial: haikuModelIdentifier,
+    standard: haikuModelIdentifier,
+    deep: haikuModelIdentifier,
   },
   tickets: {
-    trivial: "claude-sonnet-5-5",
-    standard: "claude-sonnet-5-5",
-    deep: "claude-opus-5-5",
+    trivial: sonnetModelIdentifier,
+    standard: sonnetModelIdentifier,
+    deep: opusModelIdentifier,
   },
 };
 
-export function modelForStageAtTier(stageName: string, complexityTier: ComplexityTier): string {
+export function modelForStageAtTier(stageName: StageName, complexityTier: ComplexityTier): string {
   const tierRow = stageModelTable[stageName];
   if (!tierRow) throw new Error(`no model routing row for stage: ${stageName}`);
   return tierRow[complexityTier];
@@ -134,9 +138,7 @@ export function parseComplexityTier(routerOutput: string): ComplexityTier {
   // Unparseable router output falls back to standard, not trivial: routing
   // is deliberately biased upward because an under-provisioned model that
   // fails a gate costs more than an over-provisioned one.
-  return complexityTiers.includes(tierCandidate as ComplexityTier)
-    ? (tierCandidate as ComplexityTier)
-    : "standard";
+  return isComplexityTier(tierCandidate) ? tierCandidate : "standard";
 }
 
 // The eval harness's strict reading of a router answer: unlike parseComplexityTier

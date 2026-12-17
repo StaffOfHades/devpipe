@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { reviewMapFileNames, specDocumentLineCap } from "../dist/specFormat.js";
 import { pipelineStages } from "../dist/stages.js";
 
 const specDirectory = "specs/0042-thing";
@@ -26,10 +27,10 @@ const specWritingPrompts = [
   ["review buildPrompt", stageByName("review").buildPrompt(specDirectory, "task", "0123abcd")],
 ];
 
-test("every spec-writing prompt names the spec-authoring skill and the 120-line cap", () => {
+test("every spec-writing prompt names the spec-authoring skill and the line cap", () => {
   for (const [promptName, promptText] of specWritingPrompts) {
     assert.match(promptText, /spec-authoring skill/, `${promptName} does not name the skill`);
-    assert.match(promptText, /under 120 lines/i, `${promptName} does not state the cap`);
+    assert.match(promptText, new RegExp(`under ${specDocumentLineCap} lines`, "i"), `${promptName} does not state the cap`);
   }
 });
 
@@ -42,7 +43,7 @@ test("no stage prompt still asks for the old 100-line cap", () => {
 test("solution prompts keep requirements.md under its cap after an amendment", () => {
   for (const promptName of ["solution buildPrompt", "solution buildInteractivePrompt"]) {
     const promptText = specWritingPrompts.find(([name]) => name === promptName)[1];
-    assert.match(promptText, /amend requirements\.md, it stays under its 120-line cap/, promptName);
+    assert.ok(promptText.includes(`amend requirements.md, it stays under its ${specDocumentLineCap}-line cap`), promptName);
   }
 });
 
@@ -69,11 +70,12 @@ test("the review asks for every map file, each under the cap, beside review.md",
   const { reviewMapInstruction } = await import("../dist/stages.js");
   const reviewPrompt = stageByName("review").buildPrompt(specDirectory, "task", "0123abcd");
   assert.ok(reviewPrompt.includes(reviewMapInstruction(specDirectory)));
-  for (const fileName of ["review-tier-1.md", "review-tier-2.md", "review-tier-3.md", "review-tier-4.md", "review-coverage.md"]) {
+  assert.equal(reviewMapFileNames.length, 5);
+  for (const fileName of reviewMapFileNames) {
     assert.ok(reviewPrompt.includes(`${specDirectory}/${fileName}`), fileName);
   }
   assert.match(reviewMapInstruction(specDirectory), /even when it has no entries/);
-  assert.match(reviewMapInstruction(specDirectory), /under 120 lines/);
+  assert.ok(reviewMapInstruction(specDirectory).includes(`under ${specDocumentLineCap} lines`));
 });
 
 test("the merge-request stage reads tiers 1 and 2 and is told to name areas, never copy entries", () => {

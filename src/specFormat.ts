@@ -6,39 +6,72 @@ import { fileURLToPath } from "node:url";
 // Bump when the spec-authoring skill's mechanical rules or a marker line's shape change:
 // archived runs carry the version they were written under, so a later reader can adapt
 // instead of guessing (specs/0019). The archive itself is never rewritten.
-export const specFormatVersion = 2;
+export const specFormatVersion = 3;
 
-export const specDocumentLineCap = 120;
+export const specDocumentLineCap = 160;
+
+// Every file code reads or writes by name: the working spec folder's, tickets.md beside the
+// document it breaks down, and the standalone review workspace's mr.md and post-body.md. The
+// stage prompts' prose names them as text.
+export const taskFileName = "task.md";
+export const baseCommitFileName = "base-commit.md";
+export const complexityFileName = "complexity.md";
+export const issueFileName = "issue.md";
+export const issueExtrasFileName = "issue-extras.md";
+export const ticketSummaryFileName = "issue-summary.md";
+export const requirementsFileName = "requirements.md";
+export const researchFileName = "research.md";
+export const webResearchFileName = "web-research.md";
+export const solutionFileName = "solution.md";
+export const tddPlanFileName = "plan.md";
+export const implementationNotesFileName = "implementation-notes.md";
+export const validationFileName = "validation.md";
+export const reviewFileName = "review.md";
+export const mergeRequestFileName = "merge-request.md";
+export const ticketNoteFileName = "ticket-note.md";
+export const publishRecordFileName = "publish.md";
+export const cleanupRecordFileName = "cleanup.md";
+export const ticketsFileName = "tickets.md";
+export const mergeRequestRecordFileName = "mr.md";
+export const reviewPostBodyFileName = "post-body.md";
 
 // The review map (specs/0024): where the human's reading time goes, one file per tier plus a
 // coverage map, each its own file so every one stays under the line cap.
+export const reviewCoverageFileName = "review-coverage.md";
 export const reviewMapFiles = [
   { fileName: "review-tier-1.md", title: "Tier 1 — Must review" },
   { fileName: "review-tier-2.md", title: "Tier 2 — Verify the assumption" },
   { fileName: "review-tier-3.md", title: "Tier 3 — Read and believed safe" },
   { fileName: "review-tier-4.md", title: "Tier 4 — Safe to skip" },
-  { fileName: "review-coverage.md", title: "Coverage map" },
+  { fileName: reviewCoverageFileName, title: "Coverage map" },
 ] as const;
 export const reviewMapFileNames: string[] = reviewMapFiles.map((mapFile) => mapFile.fileName);
-const reviewTierFileNames = reviewMapFileNames.slice(0, 4);
-const reviewTierOneFileName = reviewTierFileNames[0];
+export const reviewTierFileNames = reviewMapFileNames.filter((fileName) => fileName !== reviewCoverageFileName);
+export const reviewTierOneFileName = reviewTierFileNames[0];
 export const reviewTierOneEntryCap = 4;
 
 // Not exempt from the lint as an append-only log (specs/0028): its cap finding is print-only too.
 export const observationsFileName = "observations.md";
 
 const lintedSpecDocuments = [
-  "requirements.md",
-  "research.md",
-  "solution.md",
-  "plan.md",
-  "implementation-notes.md",
-  "review.md",
-  "web-research.md",
+  requirementsFileName,
+  researchFileName,
+  solutionFileName,
+  tddPlanFileName,
+  implementationNotesFileName,
+  reviewFileName,
+  webResearchFileName,
   observationsFileName,
   ...reviewMapFileNames,
 ];
-const gateMarkers = ["OPEN", "DECIDED", "VERDICT", "NEEDS-WEB"];
+const gateMarkers = ["OPEN", "DECIDED", "VERDICT", "NEEDS-WEB"] as const;
+
+// A marker as the parsers take it: a gate marker or a stamp line's, with its colon.
+export type SpecMarker = `${(typeof gateMarkers)[number] | "SPEC-FORMAT" | "BASE-COMMIT"}:`;
+
+// Console and lint lines quote a marker line's start, never the whole line.
+const haltDetailExcerptCharacterCap = 160;
+const lintFindingExcerptCharacterCap = 60;
 
 // Format 2: list bullets, numbering, blockquotes and emphasis in front of a marker are read
 // through. Under format 1 `- OPEN: …` was a question to the human and plain prose to the gate,
@@ -46,14 +79,14 @@ const gateMarkers = ["OPEN", "DECIDED", "VERDICT", "NEEDS-WEB"];
 const markerDecorationSource = "(?:(?:[-*+>]|\\d+[.)])\\s+)*[*_`]*";
 const markerDecorationPattern = new RegExp(`^${markerDecorationSource}`);
 
-function markerLinePattern(marker: string): RegExp {
+function markerLinePattern(marker: SpecMarker | (typeof gateMarkers)[number]): RegExp {
   const markerWord = marker.endsWith(":") ? marker.slice(0, -1) : marker;
   return new RegExp(`^${markerDecorationSource}${markerWord}(?:-\\d+)?[*_\`]*:`);
 }
 
 const decidedLinePattern = markerLinePattern("DECIDED:");
 
-export function extractMarkerLines(documentText: string, marker: string): string[] {
+export function extractMarkerLines(documentText: string, marker: SpecMarker): string[] {
   const linePattern = markerLinePattern(marker);
   return documentText.split("\n").filter((line) => linePattern.test(line.trimStart()));
 }
@@ -71,7 +104,7 @@ export interface UnresolvedMarkerLine {
 // blank line, heading, or another marker, and the DECIDED: must be the block's
 // terminator or the first content after its trailing blank gap. A DECIDED:
 // anywhere else in the document does not clear the gate.
-export function locateUnresolvedMarkerLines(documentText: string, marker: string): UnresolvedMarkerLine[] {
+export function locateUnresolvedMarkerLines(documentText: string, marker: SpecMarker): UnresolvedMarkerLine[] {
   const linePattern = markerLinePattern(marker);
   const documentLines = documentText.split("\n");
   const unresolvedQuestions: UnresolvedMarkerLine[] = [];
@@ -103,7 +136,7 @@ export function locateUnresolvedMarkerLines(documentText: string, marker: string
   return unresolvedQuestions;
 }
 
-export function extractUnresolvedMarkerLines(documentText: string, marker: string): string[] {
+export function extractUnresolvedMarkerLines(documentText: string, marker: SpecMarker): string[] {
   return locateUnresolvedMarkerLines(documentText, marker).map((unresolvedLine) => unresolvedLine.text);
 }
 
@@ -141,9 +174,9 @@ function leadingWhitespaceLength(line: string): number {
 export const wrappedMarkerHint =
   "↳ looks like a wrapped sentence, not a question: reword or join it so the line does not start with the marker";
 
-export function formatUnresolvedMarkerLines(fileName: string, documentText: string, marker: string): string[] {
+export function formatUnresolvedMarkerLines(fileName: string, documentText: string, marker: SpecMarker): string[] {
   return locateUnresolvedMarkerLines(documentText, marker).flatMap((unresolvedLine) => [
-    `${fileName}:${unresolvedLine.lineNumber}  ${unresolvedLine.text.slice(0, 160)}`,
+    `${fileName}:${unresolvedLine.lineNumber}  ${unresolvedLine.text.slice(0, haltDetailExcerptCharacterCap)}`,
     ...(unresolvedLine.startsWrappedLine ? [`  ${wrappedMarkerHint}`] : []),
   ]);
 }
@@ -160,7 +193,9 @@ function verdictLines(reviewDocument: string): string[] {
     .filter((verdict): verdict is string => verdict !== undefined);
 }
 
-export function reviewVerdict(reviewDocument: string): "APPROVE" | "REQUEST_CHANGES" | "MISSING" {
+export type ReviewVerdict = "APPROVE" | "REQUEST_CHANGES";
+
+export function reviewVerdict(reviewDocument: string): ReviewVerdict | "MISSING" {
   const verdicts = verdictLines(reviewDocument);
   if (verdicts.includes("REQUEST_CHANGES")) return "REQUEST_CHANGES";
   if (verdicts.includes("APPROVE")) return "APPROVE";
@@ -194,7 +229,7 @@ export interface SpecFormatFinding {
 
 // The gate marker word a line opens with, decoration read through; `OPENING` and `DECIDEDLY`
 // are words, not markers.
-function markerWordOpening(line: string): string | undefined {
+function markerWordOpening(line: string): (typeof gateMarkers)[number] | undefined {
   const undecoratedLineStart = line.trimStart().replace(markerDecorationPattern, "");
   const markerWord = gateMarkers.find((marker) => undecoratedLineStart.startsWith(marker));
   if (markerWord === undefined || /^[a-zA-Z]/.test(undecoratedLineStart.slice(markerWord.length))) return undefined;
@@ -212,9 +247,9 @@ function malformedMarkerFindings(documentText: string): string[] {
     const markerWord = markerWordOpening(line);
     if (markerWord === undefined) continue;
     if (startsWrappedLine(documentLines, lineIndex)) {
-      findings.push(`line ${lineIndex + 1} starts with ${markerWord} inside a wrapped sentence: ${lineStart.slice(0, 60)}`);
+      findings.push(`line ${lineIndex + 1} starts with ${markerWord} inside a wrapped sentence: ${lineStart.slice(0, lintFindingExcerptCharacterCap)}`);
     } else if (!markerLinePattern(markerWord).test(lineStart)) {
-      findings.push(`malformed marker line: ${lineStart.slice(0, 60)}`);
+      findings.push(`malformed marker line: ${lineStart.slice(0, lintFindingExcerptCharacterCap)}`);
     }
   }
   return findings;
@@ -231,10 +266,10 @@ function lintSpecDocument(fileName: string, documentText: string): string[] {
   if (lineCount > specDocumentLineCap) findings.push(`${lineCount} lines, cap is ${specDocumentLineCap}`);
   if (documentText.split("\n").some((line) => line.trimStart().startsWith("```"))) findings.push("contains a fenced code block");
   findings.push(...malformedMarkerFindings(documentText));
-  if (fileName === "requirements.md" || fileName === "solution.md" || fileName === "plan.md") {
-    for (const openLine of extractUnresolvedMarkerLines(documentText, "OPEN:")) findings.push(`unresolved ${openLine.slice(0, 60)}`);
+  if (fileName === requirementsFileName || fileName === solutionFileName || fileName === tddPlanFileName) {
+    for (const openLine of extractUnresolvedMarkerLines(documentText, "OPEN:")) findings.push(`unresolved ${openLine.slice(0, lintFindingExcerptCharacterCap)}`);
   }
-  if (fileName === "review.md") {
+  if (fileName === reviewFileName) {
     const verdictCount = verdictLines(documentText).length;
     if (verdictCount === 0) findings.push("no VERDICT: line");
     if (verdictCount > 1) findings.push(`${verdictCount} VERDICT: lines`);
@@ -246,15 +281,15 @@ function lintSpecDocument(fileName: string, documentText: string): string[] {
 // shapes the gates parse. Judgement about content stays with the reviewer.
 export function lintSpecFolder(specDirectory: string): SpecFormatFinding[] {
   const findings: SpecFormatFinding[] = [];
-  if (!existsSync(join(specDirectory, "requirements.md"))) findings.push({ fileName: "requirements.md", finding: "missing" });
+  if (!existsSync(join(specDirectory, requirementsFileName))) findings.push({ fileName: requirementsFileName, finding: "missing" });
   for (const fileName of lintedSpecDocuments) {
     const documentPath = join(specDirectory, fileName);
     if (!existsSync(documentPath)) continue;
     for (const finding of lintSpecDocument(fileName, readFileSync(documentPath, "utf8"))) findings.push({ fileName, finding });
   }
-  const mergeRequestPath = join(specDirectory, "merge-request.md");
+  const mergeRequestPath = join(specDirectory, mergeRequestFileName);
   if (existsSync(mergeRequestPath) && !readFileSync(mergeRequestPath, "utf8").split("\n").some((line) => line.startsWith("# "))) {
-    findings.push({ fileName: "merge-request.md", finding: "no '# ' title line" });
+    findings.push({ fileName: mergeRequestFileName, finding: "no '# ' title line" });
   }
   return findings;
 }
@@ -262,7 +297,7 @@ export function lintSpecFolder(specDirectory: string): SpecFormatFinding[] {
 // Every document lintSpecFolder reads, merge-request.md included. A content snapshot rather
 // than the spec repo's history attributes files to a stage: a failed checkpoint commit or an
 // uncommitted in-session human edit would hide a change from a git diff.
-const snapshottedSpecDocuments = [...lintedSpecDocuments, "merge-request.md"];
+const snapshottedSpecDocuments = [...lintedSpecDocuments, mergeRequestFileName];
 
 export type SpecDocumentSnapshot = Map<string, string | undefined>;
 

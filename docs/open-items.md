@@ -6,6 +6,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 ### Forges and trackers
 
+- Forge contract (2026-12-16): the code that uses the contracts is unit-tested with in-memory stand-ins; the forge classes in `src/forges/` have no unit tests of their own — no publish, review post, cleanup status read or ticket write has run live through it. Call shapes that changed: review bodies reach `gh pr comment` / `gh pr review` through `--body-file -` (stdin) and Bitbucket comment and issue bodies through `--data-binary @-`. No real run has written the `devpipe.forge` record yet. The `Tracker` contract (`src/trackers/`, same date) moved the ticket reads and writes without changing a call; `JiraTracker`'s writes have no unit tests of their own.
 - GitLab, Bitbucket and Jira paths everywhere (issue fetch, MR create and state lookup, review post, tracker writes, Jira transitions): code-complete, never run — no credentials.
 - `devpipe review --post --formal` (GitHub forbids formal reviews on your own PR); cross-fork PR fetch.
 - Configured `publishOnMergeRequest` (only the flag override exercised).
@@ -49,6 +50,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 - The plan.md rule behind halt-on-divergent-solutions has one passing sample.
 - TDD stage (0025): `tdd-writes-marked-failing-tests` never shown failing without the stage; the implement and review tdd prompt additions have no eval; the interactive tdd session and its halts (AC2c, AC7a, AC7b, red check) never fired live. The red check and unmark ran live only against node:test on Node 26.12 under `npm test` (the leftover check and subtest ordering are unit-tested only); jest, vitest and RSpec never run (the RSpec JSON path is unit-tested with a fake runner) — SPEC_OPTS adding vs replacing formats, `pending_message` values for marked and skipped examples (read from RSpec's source), jest-circus judged by dependencies, vitest `import()` of a missing file failing inside the test.
+- TDD changing existing tests (0034): `tdd-changes-existing-test` passed once (2026-12-17), on node:test, and failed once on master's prompt (dd209bc, same day); no real run has done it; the red check on a rewritten existing test is unit-tested only (node:test for real, RSpec with a stand-in runner), and the review sentence naming those files has no eval. That sentence is file-level: any removed line in a tdd-touched test file names it (an import, a shared helper), so review reads the diff for which tests moved. A tdd round that only deletes tests halts at the red check (no marked test), an existing test edited without a marker that still passes is caught by review alone, and an existing node:test test that already carries an options object (`{ timeout: … }`) has no canonical marker form — changing it halts at the static check.
 
 ### Observations
 
