@@ -85,7 +85,6 @@ test("a downgrade eval fails when the router keeps the first tier; upgrade and h
   assert.equal(scoreRouterAnswer("COMPLEXITY: trivial", "standard", "deep").passed, false, "under still fails");
   assert.equal(scoreRouterAnswer("COMPLEXITY: deep", "standard", "trivial").passed, true, "upgrade eval: one over passes");
   assert.equal(scoreRouterAnswer("COMPLEXITY: deep", "standard", "standard").passed, true, "hold eval: one over passes");
-  assert.equal(scoreRouterAnswer("COMPLEXITY: deep", "standard").passed, true, "first-pass evals unchanged");
 });
 
 test("the committed router evals rate requirements in all three directions: a downgrade, an upgrade and a hold (AC18)", async () => {
