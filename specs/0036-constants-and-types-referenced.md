@@ -28,6 +28,10 @@ DECIDED: `ReviewVerdict`, `SpecMarker` and `SuiteResult` name unions that were s
 DECIDED: tests import every cap they exercise and build counts as cap plus or minus N — the ticket caps and `summaryTriggerCharacterCount` are exported for that.
 DECIDED: hand-written tier 1 fixtures keep their five entries — a shape cannot be derived from a number; only the cap in the expected message is read.
 DECIDED: `test/documentedCaps.test.mjs` checks the sentences in AGENTS.md, README.md and the spec-authoring skill that restate a cap — markdown cannot import, so a mismatch fails the suite instead.
+DECIDED: `maximumValidationRetries` and `maximumReviewIterations` are exported so the same test checks the AGENTS.md sentence that caps both.
+DECIDED: the standalone review workspace's `mr.md` and `post-body.md` are constants in `src/review.ts` — they are not spec folder files.
+DECIDED: `SuiteResult` is its own pass or fail union, not the test reporter's outcome type — the two only happen to match.
+DECIDED: `pipelineNodeNames` stays a hand-written list — it is the `--from` targets in run order and leaves out web-research on purpose.
 DECIDED: the 65536 post-body cap keeps one pinned assertion — it is GitHub's limit, not a knob.
 DECIDED: `--kind` with an unknown value now lists the kinds in `evalKinds` order (stage, router or summary).
 

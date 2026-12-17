@@ -8,7 +8,6 @@ import {
   markdownSection,
   trackerRepository,
 } from "./helpers/fakeTrackerCli.mjs";
-
 import { maximumFullChildTickets } from "../dist/trackers/ticketContext.js";
 
 const trackerModulePath = "../dist/tracker.js";

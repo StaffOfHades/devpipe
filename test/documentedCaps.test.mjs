@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { maximumReviewIterations, maximumValidationRetries } from "../dist/pipeline.js";
 import { reviewTierOneEntryCap, specDocumentLineCap } from "../dist/specFormat.js";
 import { ticketSummaryPercentLimit } from "../dist/ticketSummary.js";
 import { summaryTriggerCharacterCount } from "../dist/tracker.js";
@@ -18,6 +19,8 @@ const documentedCaps = [
   [["AGENTS.md"], `a map file over ${specDocumentLineCap} lines`],
   [["AGENTS.md"], `${reviewTierOneEntryCap + 1}+ tier 1 entries`],
   [["AGENTS.md"], `exceed ${summaryTriggerCharacterCount} characters; ${ticketSummaryPercentLimit}% length limit`],
+  [["AGENTS.md"], `Validation retries and review iterations are each capped at ${maximumValidationRetries}.`],
+  [["AGENTS.md"], `Validation retries and review iterations are each capped at ${maximumReviewIterations}.`],
   [["README.md"], `a map over ${specDocumentLineCap} lines`],
   [["README.md"], `${reviewTierOneEntryCap + 1} or more tier 1 entries`],
   [["README.md"], `at most ${maximumRecordedRemoteLinks} remote links`],
