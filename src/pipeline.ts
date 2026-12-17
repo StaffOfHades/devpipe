@@ -6,6 +6,7 @@ import { basename, join, relative } from "node:path";
 import { pipelineStages, stageToolSet, tddPlanFileName, type PipelineStageDefinition, type TddPromptContext } from "./stages.js";
 import {
   confirmTddTestsRed,
+  existingTestFilesChangedByTdd,
   detectTestFrameworks,
   readTddRecord,
   tddFilesChangedSinceUnmark,
@@ -227,7 +228,10 @@ function tddPromptContextFor(stageName: string, specDirectory: string, execution
   const baseCommitSha = tddBaseCommitSha(specDirectory, executionDirectory);
   return stageName === "implement"
     ? { tddFilePaths: readTddRecord(executionDirectory, baseCommitSha)?.filePaths ?? [] }
-    : { tddFilesChangedSinceUnmark: tddFilesChangedSinceUnmark(executionDirectory, baseCommitSha) };
+    : {
+        tddFilesChangedSinceUnmark: tddFilesChangedSinceUnmark(executionDirectory, baseCommitSha),
+        existingTestFilesChangedByTdd: existingTestFilesChangedByTdd(executionDirectory, baseCommitSha),
+      };
 }
 
 function defaultStagePrompt(

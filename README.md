@@ -68,7 +68,9 @@ Two ideas drive the design:
    runs skip it with a zero-token status-quo stub.
 6. **TDD** — writes the tests first, each under its framework's
    expected-failure marker (node:test, jest, vitest, RSpec), and `plan.md`
-   mapping every acceptance criterion to its tests. Interactive in a TTY.
+   mapping every acceptance criterion to its tests. An existing test is
+   rewritten, under the same marker, when the requirements change what it
+   asserts; review is told which files. Interactive in a TTY.
    Code confirms the tests fail and strips the markers before implement
    starts. Trivial-tier runs skip it.
 7. **Implement** — makes the change, logs decisions and departures to
