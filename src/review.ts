@@ -14,7 +14,15 @@ import {
   runStage,
   type StageRunResult,
 } from "./pipeline.js";
-import { reviewMapFileNames, reviewMapFiles, reviewMapHaltCondition } from "./specFormat.js";
+import {
+  issueFileName,
+  mergeRequestRecordFileName,
+  reviewFileName,
+  reviewMapFileNames,
+  reviewMapFiles,
+  reviewMapHaltCondition,
+  reviewPostBodyFileName,
+} from "./specFormat.js";
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
 import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "./runLog.js";
 import { levelOneRouterInput, type RoutingDecision } from "./routerInput.js";
@@ -103,7 +111,7 @@ const leadingReviewMapNotesPattern = new RegExp(`^(?:${reviewMapNotePrefix}.*\\r
 // A re-run whose reviewer edits review.md in place keeps the earlier run's note, so that one is
 // dropped first: the note always describes the map as it is now, once.
 export function noteReviewMapConditionInReview(reviewWorkspace: string): boolean {
-  const reviewFilePath = join(reviewWorkspace, "review.md");
+  const reviewFilePath = join(reviewWorkspace, reviewFileName);
   if (!existsSync(reviewFilePath)) return false;
   const reviewDocument = readFileSync(reviewFilePath, "utf8");
   const reviewWithoutEarlierNote = reviewDocument.replace(leadingReviewMapNotesPattern, "");
@@ -143,9 +151,9 @@ export async function runStandaloneReview(
 
   const reviewWorkspace = reviewWorkspaceDirectory(repositoryDirectory, mergeRequest.mergeRequestNumber);
   mkdirSync(reviewWorkspace, { recursive: true });
-  writeFileSync(join(reviewWorkspace, "mr.md"), mergeRequestMarkdown(mergeRequest, diffStat));
+  writeFileSync(join(reviewWorkspace, mergeRequestRecordFileName), mergeRequestMarkdown(mergeRequest, diffStat));
   const issueMarkdown = linkedIssueMarkdown(forge, mergeRequest.body);
-  if (issueMarkdown) writeFileSync(join(reviewWorkspace, "issue.md"), issueMarkdown);
+  if (issueMarkdown) writeFileSync(join(reviewWorkspace, issueFileName), issueMarkdown);
   // Standalone keeps no rounds, so an earlier run's map would otherwise describe this diff.
   for (const mapFileName of reviewMapFileNames) rmSync(join(reviewWorkspace, mapFileName), { force: true });
 
@@ -184,11 +192,11 @@ export async function runStandaloneReview(
     console.log(formatStageDone("review", stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
 
     console.log(reviewMapReport(reviewWorkspace, () => reviewMapChangedPaths(worktreePath, `${baseReference}...HEAD`)));
-    const verdict = reviewVerdict(readFileSync(join(reviewWorkspace, "review.md"), "utf8"));
+    const verdict = reviewVerdict(readFileSync(join(reviewWorkspace, reviewFileName), "utf8"));
     const reviewOpensWithDevpipeNote = noteReviewMapConditionInReview(reviewWorkspace);
     reviewOutcome = `review: ${verdict}`;
     console.log(`\nVERDICT: ${verdict}`);
-    console.log(`Review written to ${join(reviewWorkspace, "review.md")}`);
+    console.log(`Review written to ${join(reviewWorkspace, reviewFileName)}`);
     console.log(
       `Read (and edit) it and the review-tier-*.md / review-coverage.md map beside it — --post publishes them together` +
         `${reviewOpensWithDevpipeNote ? ", the devpipe note line included unless you delete it" : ""}:\n` +
@@ -238,7 +246,7 @@ export const reviewPostBodyCapUtf16CodeUnits = 65_536;
 // review.md, then each map file present under its tier heading. A review made before the map
 // existed posts as it always did. The file's own leading heading gives way to the tier heading.
 export function assembleReviewPostBody(reviewWorkspace: string): string {
-  const bodySections = [readFileSync(join(reviewWorkspace, "review.md"), "utf8").trimEnd()];
+  const bodySections = [readFileSync(join(reviewWorkspace, reviewFileName), "utf8").trimEnd()];
   for (const { fileName, title } of reviewMapFiles) {
     const mapFilePath = join(reviewWorkspace, fileName);
     if (!existsSync(mapFilePath)) continue;
@@ -267,7 +275,7 @@ export function postStandaloneReview(
 ): void {
   const mergeRequestNumber = parseMergeRequestNumber(mergeRequestReference);
   const reviewWorkspace = reviewWorkspaceDirectory(repositoryDirectory, mergeRequestNumber);
-  const reviewFilePath = join(reviewWorkspace, "review.md");
+  const reviewFilePath = join(reviewWorkspace, reviewFileName);
   if (!existsSync(reviewFilePath)) {
     throw new Error(
       `no review found at ${reviewFilePath} — run devpipe review ${mergeRequestNumber} first, ` +
@@ -280,7 +288,7 @@ export function postStandaloneReview(
   }
   const forge = injectedForge ?? requireProjectForge(repositoryDirectory);
   const postBody = assembleReviewPostBody(reviewWorkspace);
-  const postBodyPath = join(reviewWorkspace, "post-body.md");
+  const postBodyPath = join(reviewWorkspace, reviewPostBodyFileName);
   writeFileSync(postBodyPath, postBody);
   const overCapMessage = reviewPostBodyOverCapMessage(postBody, postBodyPath);
   if (overCapMessage) throw new Error(overCapMessage);

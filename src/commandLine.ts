@@ -1,3 +1,5 @@
+import { evalKinds, type EvalKind } from "./evals.js";
+
 export class CommandLineUsageError extends Error {}
 
 export const devpipeUsageText =
@@ -31,10 +33,12 @@ export function takeFlagValue(commandLineArguments: string[], flagName: string):
   return flagValue;
 }
 
-export function takeEvalKindFlag(commandLineArguments: string[]): "router" | "stage" | "summary" | undefined {
+export function takeEvalKindFlag(commandLineArguments: string[]): EvalKind | undefined {
   const evalKind = takeFlagValue(commandLineArguments, "--kind");
-  if (evalKind === undefined || evalKind === "router" || evalKind === "stage" || evalKind === "summary") return evalKind;
-  throw new CommandLineUsageError(`--kind must be router, stage or summary, got ${evalKind}`);
+  if (evalKind === undefined) return undefined;
+  const namedEvalKind = evalKinds.find((candidate) => candidate === evalKind);
+  if (namedEvalKind !== undefined) return namedEvalKind;
+  throw new CommandLineUsageError(`--kind must be ${evalKinds.slice(0, -1).join(", ")} or ${evalKinds.at(-1)}, got ${evalKind}`);
 }
 
 // A flag followed by exactly two values (`--filed <id> <issue-ref>`); takeFlagValue takes one.

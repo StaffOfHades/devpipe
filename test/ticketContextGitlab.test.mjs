@@ -8,6 +8,7 @@ import {
   markdownSection,
   trackerRepository,
 } from "./helpers/fakeTrackerCli.mjs";
+import { maximumFullChildTickets } from "../dist/trackers/ticketContext.js";
 
 const trackerModulePath = "../dist/tracker.js";
 const projectUrl = "https://gitlab.com/group/project";
@@ -176,8 +177,8 @@ test("gitlab: an instance without a hierarchy parent or children records none, s
   assert.deepEqual(failureLines(capturedLines), []);
 });
 
-test("gitlab: 12 child work items record 9 in full and all 12 by reference, stating 3 omitted (AC8c, R5a)", async () => {
-  const childIids = Array.from({ length: 12 }, (_, index) => String(201 + index));
+test("gitlab: child work items 3 over the cap are recorded in full up to it and all by reference, stating 3 omitted (AC8c, R5a)", async () => {
+  const childIids = Array.from({ length: maximumFullChildTickets + 3 }, (_, index) => String(201 + index));
   const fixture = richGitlabFixture();
   fixture.gitlab.graphql = hierarchyResponse(
     null,
@@ -194,7 +195,7 @@ test("gitlab: 12 child work items record 9 in full and all 12 by reference, stat
   assert.ok(linkedSection, fetched.issueText);
   for (const iid of childIids) linkedLineFor(linkedSection, `${projectUrl}/-/issues/${iid}`);
   assert.match(linkedSection, /\b3\b[^\n]*child[^\n]*omitted|omitted[^\n]*\b3\b/);
-  assert.equal(childIids.filter((iid) => fetched.extrasText?.includes(`Body of child ${iid}.`)).length, 9);
+  assert.equal(childIids.filter((iid) => fetched.extrasText?.includes(`Body of child ${iid}.`)).length, maximumFullChildTickets);
 });
 
 test("gitlab: notes that keep failing print one failure line naming comments, after a retry, and links are still recorded (AC8)", async () => {
