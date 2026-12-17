@@ -1,16 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { bitbucketAuthenticationArguments, bitbucketRepositoryPath, detectForge } from "./forge.js";
+import { requireProjectForge, type Forge, type MergeRequestDocument } from "./forge.js";
 import { rethrowRunInterruption } from "./runInterruption.js";
 
 export type PublishOutcome =
   | { published: true; branchName: string; mergeRequestUrl?: string; mergeRequestSkipReason?: string }
   | { published: false; skipReason: string };
 
-export interface MergeRequestDocument {
-  title: string;
-  body: string;
-}
+export type { MergeRequestDocument };
 
 function run(command: string, commandArguments: string[], workingDirectory: string, standardInput?: string): string {
   return execFileSync(command, commandArguments, {
@@ -69,82 +66,11 @@ export function pushRunBranch(
   }
 }
 
-function openGithubMergeRequest(repositoryDirectory: string, branchName: string, document: MergeRequestDocument): string {
-  let existingUrl: string | undefined;
-  try {
-    existingUrl = JSON.parse(run("gh", ["pr", "view", branchName, "--json", "url"], repositoryDirectory)).url;
-  } catch (lookupError) {
-    rethrowRunInterruption(lookupError, "merge request lookup");
-  }
-  if (existingUrl) {
-    run("gh", ["pr", "edit", branchName, "--title", document.title, "--body-file", "-"], repositoryDirectory, document.body);
-    return existingUrl;
-  }
-  return run(
-    "gh",
-    ["pr", "create", "--head", branchName, "--title", document.title, "--body-file", "-"],
-    repositoryDirectory,
-    document.body,
-  );
-}
-
-function openGitlabMergeRequest(repositoryDirectory: string, branchName: string, document: MergeRequestDocument): string {
-  let existingUrl: string | undefined;
-  try {
-    existingUrl = JSON.parse(run("glab", ["mr", "view", branchName, "--output", "json"], repositoryDirectory)).web_url;
-  } catch (lookupError) {
-    rethrowRunInterruption(lookupError, "merge request lookup");
-  }
-  if (existingUrl) {
-    run("glab", ["mr", "update", branchName, "--title", document.title, "--description", document.body], repositoryDirectory);
-    return existingUrl;
-  }
-  const createOutput = run(
-    "glab",
-    ["mr", "create", "--source-branch", branchName, "--title", document.title, "--description", document.body, "--yes"],
-    repositoryDirectory,
-  );
-  return createOutput.split("\n").find((line) => line.startsWith("http")) ?? createOutput;
-}
-
-function openBitbucketMergeRequest(repositoryDirectory: string, branchName: string, document: MergeRequestDocument): string {
-  const pullRequestJson = JSON.parse(
-    run(
-      "curl",
-      [
-        "-sf",
-        ...bitbucketAuthenticationArguments(),
-        "-X",
-        "POST",
-        "-H",
-        "Content-Type: application/json",
-        "--data-binary",
-        "@-",
-        `https://api.bitbucket.org/2.0/repositories/${bitbucketRepositoryPath(repositoryDirectory)}/pullrequests`,
-      ],
-      repositoryDirectory,
-      JSON.stringify({ title: document.title, description: document.body, source: { branch: { name: branchName } } }),
-    ),
-  );
-  return pullRequestJson.links?.html?.href ?? "";
-}
-
-export function openOrUpdateMergeRequest(
-  repositoryDirectory: string,
-  branchName: string,
-  document: MergeRequestDocument,
-): string {
-  const forgeName = detectForge(repositoryDirectory);
-  if (forgeName === "github") return openGithubMergeRequest(repositoryDirectory, branchName, document);
-  if (forgeName === "gitlab") return openGitlabMergeRequest(repositoryDirectory, branchName, document);
-  if (forgeName === "bitbucket") return openBitbucketMergeRequest(repositoryDirectory, branchName, document);
-  throw new Error('cannot detect forge: origin remote host matches no known forge and .devpipe.json has no "forge" key');
-}
-
 export function publishMergeRequest(
   repositoryDirectory: string,
   branchName: string,
   mergeRequestFilePath: string,
+  forge?: Forge,
 ): PublishOutcome {
   const pushOutcome = pushRunBranch(repositoryDirectory, branchName);
   if (!pushOutcome.pushed) return { published: false, skipReason: pushOutcome.skipReason };
@@ -155,7 +81,7 @@ export function publishMergeRequest(
     return { published: true, branchName, mergeRequestSkipReason: "merge-request.md missing" };
   }
   try {
-    const mergeRequestUrl = openOrUpdateMergeRequest(repositoryDirectory, branchName, mergeRequestDocument);
+    const mergeRequestUrl = (forge ?? requireProjectForge(repositoryDirectory)).openOrUpdateMergeRequest(branchName, mergeRequestDocument);
     return { published: true, branchName, mergeRequestUrl };
   } catch (mergeRequestError) {
     rethrowRunInterruption(mergeRequestError, "merge request");

@@ -10,6 +10,8 @@ import {
   reviewMapFileNames,
   reviewMapFindings,
   reviewMapHaltCondition,
+  reviewTierOneEntryCap,
+  specDocumentLineCap,
 } from "../dist/specFormat.js";
 import {
   implementModelAfterPreemptedReviewEdge,
@@ -19,6 +21,7 @@ import {
   reviewMapHaltDecision,
   reviewMapReport,
 } from "../dist/pipeline.js";
+import { opusModelIdentifier, sonnetModelIdentifier } from "../dist/router.js";
 import { formatReviewMapReport } from "../dist/terminal.js";
 import {
   assembleReviewPostBody,
@@ -28,6 +31,9 @@ import {
 } from "../dist/review.js";
 
 const withoutAnsi = (text) => text.replace(/\x1b\[[0-9;]*m/g, "");
+
+const tierOneCapReason = (entryCount) => `tier 1 has ${entryCount} entries, cap is ${reviewTierOneEntryCap}`;
+const lineCapReason = (fileName, lineCount) => `${fileName} has ${lineCount} lines, cap is ${specDocumentLineCap}`;
 const temporaryDirectory = () => mkdtempSync(join(tmpdir(), "devpipe-review-map-test-"));
 
 function specFolderWithMap(tierBodies, { coverage = "# Coverage map\n\nAll criteria covered.\n", omit = [] } = {}) {
@@ -94,7 +100,7 @@ test("tier 1 written as a numbered, starred or indented list still halts at 5 en
     Array.from({ length: 5 }, (_, index) => `${bulletFor(index)}\`src/file${index}.ts:1-5\` question ${index}?`).join("\n") + "\n";
   for (const bulletFor of [(index) => `${index + 1}. `, () => "* ", () => "  - ", () => "-\t"]) {
     const haltCondition = reviewMapHaltCondition(specFolderWithMap({ 1: entryLines(bulletFor) }));
-    assert.equal(haltCondition?.haltReason, "tier 1 has 5 entries, cap is 4");
+    assert.equal(haltCondition?.haltReason, tierOneCapReason(5));
   }
 });
 
@@ -140,7 +146,7 @@ test("tier 1 written as a table, as per-entry headings or as a blockquoted list 
     fiveOf((range, index) => `> - ${range} question ${index}?`),
   ];
   for (const tierOneBody of nonListLayouts) {
-    assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: tierOneBody }))?.haltReason, "tier 1 has 5 entries, cap is 4");
+    assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: tierOneBody }))?.haltReason, tierOneCapReason(5));
   }
   const fourRowTable = "| `path:range` | Question |\n|---|---|\n" + fiveOf((range) => `| ${range} | q? |`).split("\n").slice(0, 4).join("\n") + "\n";
   assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fourRowTable })), undefined);
@@ -263,18 +269,18 @@ test("tier 1 grouped under category or file bullets still halts at 5 entries, an
   const changedPaths = Array.from({ length: 5 }, (_, index) => `src/file${index}.ts`);
   for (const tierOneBody of groupedLayouts) {
     const specDirectory = specFolderWithMap({ 1: tierOneBody });
-    assert.equal(reviewMapHaltCondition(specDirectory)?.haltReason, "tier 1 has 5 entries, cap is 4");
+    assert.equal(reviewMapHaltCondition(specDirectory)?.haltReason, tierOneCapReason(5));
     assert.deepEqual(reviewMapFindings(changedPaths, specDirectory), noFindings);
   }
   const fiveRangesInOneFile = "- `src/a.ts`\n" + Array.from({ length: 5 }, (_, index) => `  - \`${index * 10 + 1}-${index * 10 + 9}\` question?`).join("\n") + "\n";
-  assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fiveRangesInOneFile }))?.haltReason, "tier 1 has 5 entries, cap is 4");
+  assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fiveRangesInOneFile }))?.haltReason, tierOneCapReason(5));
   const fourRangedParentsEachWithANestedRange = Array.from(
     { length: 4 },
     (_, index) => `- \`src/file${index}.ts:1-9\` is the swap intended?\n  - \`:30\` and is this default intended?\n`,
   ).join("");
   assert.equal(
     reviewMapHaltCondition(specFolderWithMap({ 1: fourRangedParentsEachWithANestedRange }))?.haltReason,
-    "tier 1 has 8 entries, cap is 4",
+    tierOneCapReason(8),
   );
   const fourFileHeadingsEachOver = (firstQuestion, secondQuestion, range = "") =>
     Array.from({ length: 4 }, (_, index) => `- \`src/file${index}.ts${range}\`\n  - ${firstQuestion}\n  - ${secondQuestion}\n`).join("");
@@ -284,7 +290,7 @@ test("tier 1 grouped under category or file bullets still halts at 5 entries, an
     fourFileHeadingsEachOver("swap intended?", "default?", ":1-50"),
   ]) {
     const specDirectory = specFolderWithMap({ 1: tierOneBody });
-    assert.equal(reviewMapHaltCondition(specDirectory)?.haltReason, "tier 1 has 8 entries, cap is 4");
+    assert.equal(reviewMapHaltCondition(specDirectory)?.haltReason, tierOneCapReason(8));
     assert.deepEqual(reviewMapFindings(changedPaths.slice(0, 4), specDirectory), noFindings);
   }
   const fourFileHeadingsEachOverOneQuestion = Array.from(
@@ -389,22 +395,22 @@ test("the map check never raises: a failure prints as a line", () => {
 const tierOneEntries = (entryCount) =>
   Array.from({ length: entryCount }, (_, index) => `- \`src/file${index}.ts:1-5\` question ${index}?`).join("\n") + "\n";
 
-test("tier 1 with 4 entries, or other map files missing, does not halt", () => {
-  assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: tierOneEntries(4) })), undefined);
+test("tier 1 at its entry cap, or other map files missing, does not halt", () => {
+  assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: tierOneEntries(reviewTierOneEntryCap) })), undefined);
   assert.equal(
     reviewMapHaltCondition(specFolderWithMap({ 1: tierOneEntries(1) }, { omit: ["review-tier-3.md", "review-coverage.md"] })),
     undefined,
   );
 });
 
-test("tier 1 with 5 or more entries halts, naming the count and suggesting a split; resume follows the verdict", () => {
-  const specDirectory = specFolderWithMap({ 1: tierOneEntries(6) });
+test("tier 1 over its entry cap halts, naming the count and suggesting a split; resume follows the verdict", () => {
+  const specDirectory = specFolderWithMap({ 1: tierOneEntries(reviewTierOneEntryCap + 2) });
   const haltCondition = reviewMapHaltCondition(specDirectory);
-  assert.equal(haltCondition.haltReason, "tier 1 has 6 entries, cap is 4");
+  assert.equal(haltCondition.haltReason, tierOneCapReason(reviewTierOneEntryCap + 2));
   assert.match(haltCondition.detailLines.join(" "), /split/);
   assert.equal(haltCondition.reviewMustRerun, false);
   assert.deepEqual(reviewMapHaltDecision(specDirectory, "APPROVE"), {
-    haltReason: "tier 1 has 6 entries, cap is 4",
+    haltReason: tierOneCapReason(reviewTierOneEntryCap + 2),
     detailLines: haltCondition.detailLines,
     resumeNode: "merge-request",
   });
@@ -441,34 +447,34 @@ test("the review gate halts on a missing verdict before judging the map", () => 
 });
 
 test("a map halt pre-empts the REQUEST_CHANGES edge and resumes implement with the review as retry context once", () => {
-  const specDirectory = specFolderWithMap({ 1: tierOneEntries(5) });
+  const specDirectory = specFolderWithMap({ 1: tierOneEntries(reviewTierOneEntryCap + 1) });
   writeFileSync(join(specDirectory, "review.md"), "VERDICT: REQUEST_CHANGES\n");
   const { result, printed } = printedLinesOf(() => reviewGateBeforeVerdictEdge(specDirectory, " --issue 44"));
-  assert.deepEqual(result, { haltOutcome: "halt: tier 1 has 5 entries, cap is 4" });
+  assert.deepEqual(result, { haltOutcome: `halt: ${tierOneCapReason(reviewTierOneEntryCap + 1)}` });
   assert.match(printed, /devpipe --issue 44 --retry-context review\.md --spec \S+ --from implement$/);
   assert.equal(printed.match(/--retry-context/g).length, 1);
 });
 
 test("a map halt that pre-empts the implement edge names the model the edge would have run", () => {
-  assert.equal(implementModelAfterPreemptedReviewEdge("claude-sonnet-5-5", "claude-sonnet-5-5", false), "claude-opus-5-5");
-  assert.equal(implementModelAfterPreemptedReviewEdge("claude-opus-5-5", "claude-opus-5-5", false), "claude-opus-5-5");
-  assert.equal(implementModelAfterPreemptedReviewEdge("claude-opus-5-5", "claude-opus-5-5", true), "claude-opus-5-5");
-  assert.equal(implementModelAfterPreemptedReviewEdge("claude-opus-5-5", "claude-sonnet-5-5", true), "claude-opus-5-5");
+  assert.equal(implementModelAfterPreemptedReviewEdge(sonnetModelIdentifier, sonnetModelIdentifier, false), opusModelIdentifier);
+  assert.equal(implementModelAfterPreemptedReviewEdge(opusModelIdentifier, opusModelIdentifier, false), opusModelIdentifier);
+  assert.equal(implementModelAfterPreemptedReviewEdge(opusModelIdentifier, opusModelIdentifier, true), opusModelIdentifier);
+  assert.equal(implementModelAfterPreemptedReviewEdge(opusModelIdentifier, sonnetModelIdentifier, true), opusModelIdentifier);
   assert.equal(implementModelAfterPreemptedReviewEdge("some-custom-model", "some-custom-model", false), "some-custom-model");
 
-  const implementResumeFlags = " --issue 44 --implement-model claude-opus-5-5";
-  const requestChangesSpecDirectory = specFolderWithMap({ 1: tierOneEntries(5) });
+  const implementResumeFlags = ` --issue 44 --implement-model ${opusModelIdentifier}`;
+  const requestChangesSpecDirectory = specFolderWithMap({ 1: tierOneEntries(reviewTierOneEntryCap + 1) });
   writeFileSync(join(requestChangesSpecDirectory, "review.md"), "VERDICT: REQUEST_CHANGES\n");
   const requestChangesGate = printedLinesOf(() =>
-    reviewGateBeforeVerdictEdge(requestChangesSpecDirectory, " --issue 44 --implement-model claude-sonnet-5-5", implementResumeFlags),
+    reviewGateBeforeVerdictEdge(requestChangesSpecDirectory, ` --issue 44 --implement-model ${sonnetModelIdentifier}`, implementResumeFlags),
   );
   assert.match(
     requestChangesGate.printed,
-    /devpipe --issue 44 --implement-model claude-opus-5-5 --retry-context review\.md --spec \S+ --from implement$/,
+    new RegExp(`devpipe --issue 44 --implement-model ${opusModelIdentifier} --retry-context review\\.md --spec \\S+ --from implement$`),
   );
   assert.equal(requestChangesGate.printed.match(/--implement-model/g).length, 1);
 
-  const approvedSpecDirectory = specFolderWithMap({ 1: tierOneEntries(5) });
+  const approvedSpecDirectory = specFolderWithMap({ 1: tierOneEntries(reviewTierOneEntryCap + 1) });
   writeFileSync(join(approvedSpecDirectory, "review.md"), "VERDICT: APPROVE\n");
   const approvedGate = printedLinesOf(() => reviewGateBeforeVerdictEdge(approvedSpecDirectory, " --issue 44", implementResumeFlags));
   assert.match(approvedGate.printed, /devpipe --issue 44 --spec \S+ --from merge-request$/);
@@ -483,57 +489,57 @@ test("a map halt that pre-empts the implement edge names the model the edge woul
 
 test("the implement-resume flags of a map halt keep the issue and name exactly one implement model", () => {
   assert.equal(
-    implementResumeFlagsAfterPreemptedReviewEdge("44", "claude-sonnet-5-5", "claude-sonnet-5-5", false),
-    " --issue 44 --implement-model claude-opus-5-5",
+    implementResumeFlagsAfterPreemptedReviewEdge("44", sonnetModelIdentifier, sonnetModelIdentifier, false),
+    ` --issue 44 --implement-model ${opusModelIdentifier}`,
   );
   assert.equal(
-    implementResumeFlagsAfterPreemptedReviewEdge(undefined, "claude-opus-5-5", "claude-sonnet-5-5", true),
-    " --implement-model claude-opus-5-5",
+    implementResumeFlagsAfterPreemptedReviewEdge(undefined, opusModelIdentifier, sonnetModelIdentifier, true),
+    ` --implement-model ${opusModelIdentifier}`,
   );
 
   // After an --implement-model override the persistent flags already carry the flag.
-  const specDirectory = specFolderWithMap({ 1: tierOneEntries(5) });
+  const specDirectory = specFolderWithMap({ 1: tierOneEntries(reviewTierOneEntryCap + 1) });
   writeFileSync(join(specDirectory, "review.md"), "VERDICT: REQUEST_CHANGES\n");
   const { printed } = printedLinesOf(() =>
     reviewGateBeforeVerdictEdge(
       specDirectory,
-      " --issue 44 --implement-model claude-sonnet-5-5",
-      implementResumeFlagsAfterPreemptedReviewEdge("44", "claude-sonnet-5-5", "claude-sonnet-5-5", false),
+      ` --issue 44 --implement-model ${sonnetModelIdentifier}`,
+      implementResumeFlagsAfterPreemptedReviewEdge("44", sonnetModelIdentifier, sonnetModelIdentifier, false),
     ),
   );
-  assert.match(printed, /devpipe --issue 44 --implement-model claude-opus-5-5 --retry-context review\.md --spec \S+ --from implement$/);
+  assert.match(printed, new RegExp(`devpipe --issue 44 --implement-model ${opusModelIdentifier} --retry-context review\\.md --spec \\S+ --from implement$`));
   assert.equal(printed.match(/--implement-model/g).length, 1);
 });
 
 test("a map halt after APPROVE resumes at merge-request; a clean map passes the verdict to its edge", () => {
-  const crowdedSpecDirectory = specFolderWithMap({ 1: tierOneEntries(5) });
+  const crowdedSpecDirectory = specFolderWithMap({ 1: tierOneEntries(reviewTierOneEntryCap + 1) });
   writeFileSync(join(crowdedSpecDirectory, "review.md"), "VERDICT: APPROVE\n");
   const { printed } = printedLinesOf(() => reviewGateBeforeVerdictEdge(crowdedSpecDirectory, ""));
   assert.match(printed, /devpipe --spec \S+ --from merge-request$/);
   assert.doesNotMatch(printed, /--retry-context/);
 
-  const cleanSpecDirectory = specFolderWithMap({ 1: tierOneEntries(4) });
+  const cleanSpecDirectory = specFolderWithMap({ 1: tierOneEntries(reviewTierOneEntryCap) });
   writeFileSync(join(cleanSpecDirectory, "review.md"), "VERDICT: REQUEST_CHANGES\n");
   const cleanGate = printedLinesOf(() => reviewGateBeforeVerdictEdge(cleanSpecDirectory, ""));
   assert.deepEqual(cleanGate.result, { verdict: "REQUEST_CHANGES" });
   assert.equal(cleanGate.printed, "");
 });
 
-test("a map file over 120 lines halts; exactly 120 does not", () => {
+test("a map file over the line cap halts; exactly the cap does not", () => {
   const linesOfEntries = (lineCount) => Array.from({ length: lineCount }, (_, index) => `- \`src/f${index}.ts\` rename`).join("\n") + "\n";
-  const atCap = specFolderWithMap({}, { coverage: linesOfEntries(120) });
+  const atCap = specFolderWithMap({}, { coverage: linesOfEntries(specDocumentLineCap) });
   assert.equal(reviewMapHaltCondition(atCap), undefined);
-  const overCap = specFolderWithMap({ 4: linesOfEntries(125) });
-  assert.equal(reviewMapHaltCondition(overCap).haltReason, "review-tier-4.md has 127 lines, cap is 120");
-  const both = specFolderWithMap({ 1: tierOneEntries(5), 3: linesOfEntries(130) });
-  assert.equal(reviewMapHaltCondition(both).haltReason, "tier 1 has 5 entries, cap is 4; review-tier-3.md has 132 lines, cap is 120");
+  const overCap = specFolderWithMap({ 4: linesOfEntries(specDocumentLineCap + 5) });
+  assert.equal(reviewMapHaltCondition(overCap).haltReason, lineCapReason("review-tier-4.md", specDocumentLineCap + 7));
+  const both = specFolderWithMap({ 1: tierOneEntries(reviewTierOneEntryCap + 1), 3: linesOfEntries(specDocumentLineCap + 10) });
+  assert.equal(reviewMapHaltCondition(both).haltReason, `${tierOneCapReason(reviewTierOneEntryCap + 1)}; ${lineCapReason("review-tier-3.md", specDocumentLineCap + 12)}`);
   assert.equal(reviewMapHaltCondition(both).detailLines.length, 2);
 });
 
 test("map files are cap-linted with the spec folder; an archive without them reports nothing new", () => {
-  const specDirectory = specFolderWithMap({ 3: Array.from({ length: 130 }, () => "- `a.ts` traced").join("\n") + "\n" });
+  const specDirectory = specFolderWithMap({ 3: Array.from({ length: specDocumentLineCap + 10 }, () => "- `a.ts` traced").join("\n") + "\n" });
   writeFileSync(join(specDirectory, "requirements.md"), "# R\n");
-  assert.deepEqual(lintSpecFolder(specDirectory), [{ fileName: "review-tier-3.md", finding: "132 lines, cap is 120" }]);
+  assert.deepEqual(lintSpecFolder(specDirectory), [{ fileName: "review-tier-3.md", finding: `${specDocumentLineCap + 12} lines, cap is ${specDocumentLineCap}` }]);
   const archivedSpecDirectory = temporaryDirectory();
   writeFileSync(join(archivedSpecDirectory, "requirements.md"), "# R\n");
   writeFileSync(join(archivedSpecDirectory, "review.md"), "VERDICT: APPROVE\n");
@@ -546,19 +552,19 @@ test("standalone opens review.md with a devpipe note on an AC8 condition, and le
   assert.equal(noteReviewMapConditionInReview(cleanWorkspace), false);
   assert.equal(readFileSync(join(cleanWorkspace, "review.md"), "utf8"), "VERDICT: APPROVE\n");
 
-  const crowdedWorkspace = specFolderWithMap({ 1: tierOneEntries(5) });
+  const crowdedWorkspace = specFolderWithMap({ 1: tierOneEntries(reviewTierOneEntryCap + 1) });
   writeFileSync(join(crowdedWorkspace, "review.md"), "VERDICT: APPROVE\n");
   assert.equal(noteReviewMapConditionInReview(crowdedWorkspace), true);
   const notedReview = readFileSync(join(crowdedWorkspace, "review.md"), "utf8");
-  assert.match(notedReview, /^devpipe note: tier 1 has 5 entries, cap is 4 — .*split/);
+  assert.match(notedReview, new RegExp(`^devpipe note: ${tierOneCapReason(reviewTierOneEntryCap + 1)} — .*split`));
   assert.match(notedReview, /\nVERDICT: APPROVE\n$/);
 
   // A re-run whose reviewer edited review.md in place still carries the earlier note.
-  writeFileSync(join(crowdedWorkspace, "review-tier-1.md"), tierOneEntries(6));
+  writeFileSync(join(crowdedWorkspace, "review-tier-1.md"), tierOneEntries(reviewTierOneEntryCap + 2));
   assert.equal(noteReviewMapConditionInReview(crowdedWorkspace), true);
   const renotedReview = readFileSync(join(crowdedWorkspace, "review.md"), "utf8");
   assert.equal(renotedReview.match(/devpipe note:/g).length, 1);
-  assert.match(renotedReview, /^devpipe note: tier 1 has 6 entries, cap is 4 — .*\n\nVERDICT: APPROVE\n$/);
+  assert.match(renotedReview, new RegExp(`^devpipe note: ${tierOneCapReason(reviewTierOneEntryCap + 2)} — .*\n\nVERDICT: APPROVE\n$`));
   writeFileSync(join(crowdedWorkspace, "review-tier-1.md"), tierOneEntries(2));
   assert.equal(noteReviewMapConditionInReview(crowdedWorkspace), false);
   assert.equal(readFileSync(join(crowdedWorkspace, "review.md"), "utf8"), "VERDICT: APPROVE\n");
@@ -586,11 +592,13 @@ test("a review made before the map existed posts as review.md alone", () => {
 
 test("a post body over the cap is refused with its size, unit and cap; at the cap it passes", () => {
   assert.equal(reviewPostBodyCapUtf16CodeUnits, 65536);
-  assert.equal(reviewPostBodyOverCapMessage("x".repeat(65536), "/w/post-body.md"), undefined);
-  const overCapMessage = reviewPostBodyOverCapMessage("é".repeat(65537), "/w/post-body.md");
-  assert.match(overCapMessage, /65537 UTF-16 code units, cap is 65536/);
+  const postBodyCap = reviewPostBodyCapUtf16CodeUnits;
+  assert.equal(reviewPostBodyOverCapMessage("x".repeat(postBodyCap), "/w/post-body.md"), undefined);
+  const overCapMessage = reviewPostBodyOverCapMessage("é".repeat(postBodyCap + 1), "/w/post-body.md");
+  assert.ok(overCapMessage.includes(`${postBodyCap + 1} UTF-16 code units, cap is ${postBodyCap}`), overCapMessage);
   assert.match(overCapMessage, /\/w\/post-body\.md/);
-  assert.match(reviewPostBodyOverCapMessage("😀".repeat(32769), "/p"), /65538 UTF-16 code units/);
+  // An astral character is two code units: half the cap plus one of them is two over.
+  assert.ok(reviewPostBodyOverCapMessage("😀".repeat(postBodyCap / 2 + 1), "/p").includes(`${postBodyCap + 2} UTF-16 code units`));
 });
 
 test("the review map file list is the four tiers and the coverage map", () => {

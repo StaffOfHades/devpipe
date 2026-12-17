@@ -8,8 +8,15 @@ import {
   markdownSection,
   trackerRepository,
 } from "./helpers/fakeTrackerCli.mjs";
+import {
+  maximumFullChildTickets,
+  maximumFullLinkedTickets,
+  maximumRecordedComments,
+  maximumRecordedTextCharacters,
+} from "../dist/trackers/ticketContext.js";
 
 const trackerModulePath = "../dist/tracker.js";
+const truncationMarker = (fullTextUrl) => `[truncated at ${maximumRecordedTextCharacters} chars — full text: ${fullTextUrl}]`;
 
 const issueUrl = (repositoryAndNumber) => {
   const [repository, number] = repositoryAndNumber.split("#");
@@ -69,11 +76,11 @@ function githubFixtureWith(ticketFields, otherIssues = {}, githubOverrides = {})
 }
 
 async function fetchGithubTicket(fixture, ticketReference = "27") {
-  const { fetchTrackerTicket, trackerTicketMarkdown, issueExtrasMarkdown } = await import(trackerModulePath);
+  const { projectTracker, trackerTicketMarkdown, issueExtrasMarkdown } = await import(trackerModulePath);
   const fakeClis = installFakeTrackerClis(fixture);
   try {
     const repositoryDirectory = trackerRepository("github");
-    const { result: trackerTicket, capturedLines } = await captureConsoleLines(() => fetchTrackerTicket(repositoryDirectory, ticketReference));
+    const { result: trackerTicket, capturedLines } = await captureConsoleLines(() => projectTracker(repositoryDirectory).fetchTicket(ticketReference));
     // Read lazily: a test about issue.md alone fails on its own behavior, not on the extras export.
     return {
       trackerTicket,
@@ -243,8 +250,8 @@ test("github: a ticket with no extra context renders today's issue.md byte for b
   assert.deepEqual(failureLines(capturedLines), []);
 });
 
-test("github: 12 mentioned tickets record 9 in full and all 12 by reference, stating 3 omitted (AC8c)", async () => {
-  const mentionedNumbers = Array.from({ length: 12 }, (_, index) => 101 + index);
+test("github: mentioned tickets 3 over the cap are recorded in full up to it and all by reference, stating 3 omitted (AC8c)", async () => {
+  const mentionedNumbers = Array.from({ length: maximumFullLinkedTickets + 3 }, (_, index) => 101 + index);
   const mentionedIssues = Object.fromEntries(
     mentionedNumbers.map((number) => [`owner/repo#${number}`, { title: `Mentioned ${number}`, body: `Body of mention ${number}.` }]),
   );
@@ -256,23 +263,23 @@ test("github: 12 mentioned tickets record 9 in full and all 12 by reference, sta
   for (const number of mentionedNumbers) assert.match(linkedSection, new RegExp(`#${number}\\b`));
   assert.match(linkedSection, /\b3\b[^\n]*omitted|omitted[^\n]*\b3\b/);
   const fullBodies = mentionedNumbers.filter((number) => fetched.extrasText?.includes(`Body of mention ${number}.`));
-  assert.equal(fullBodies.length, 9, `full entries: ${fullBodies}`);
+  assert.equal(fullBodies.length, maximumFullLinkedTickets, `full entries: ${fullBodies}`);
 });
 
 test("github: the child omitted count comes from the tracker's total, not the page it returned (AC8c, R5a)", async () => {
-  const childNumbers = Array.from({ length: 10 }, (_, index) => 201 + index);
+  const childNumbers = Array.from({ length: maximumFullChildTickets + 1 }, (_, index) => 201 + index);
   const childIssues = Object.fromEntries(childNumbers.map((number) => [`owner/repo#${number}`, { title: `Child ${number}`, body: `Body of child ${number}.` }]));
   const fetched = await fetchGithubTicket(
-    githubFixtureWith({ subIssues: childNumbers.map((number) => `owner/repo#${number}`), subIssuesTotal: 12 }, childIssues),
+    githubFixtureWith({ subIssues: childNumbers.map((number) => `owner/repo#${number}`), subIssuesTotal: maximumFullChildTickets + 3 }, childIssues),
   );
   const linkedSection = markdownSection(fetched.issueText, "Linked tickets");
   assert.ok(linkedSection, fetched.issueText);
   assert.match(linkedSection, /\b3\b[^\n]*omitted|omitted[^\n]*\b3\b/);
-  assert.equal(childNumbers.filter((number) => fetched.extrasText?.includes(`Body of child ${number}.`)).length, 9);
+  assert.equal(childNumbers.filter((number) => fetched.extrasText?.includes(`Body of child ${number}.`)).length, maximumFullChildTickets);
 });
 
-test("github: 60 comments keep the newest 50, oldest first, with 10 earlier comments omitted (AC8d)", async () => {
-  const comments = Array.from({ length: 60 }, (_, index) => ({
+test("github: comments 10 over the cap keep the newest up to it, oldest first, with 10 earlier comments omitted (AC8d)", async () => {
+  const comments = Array.from({ length: maximumRecordedComments + 10 }, (_, index) => ({
     id: index + 1,
     author: "ana",
     createdAt: new Date(Date.UTC(2026, 9, 1) + index * 3600_000).toISOString(),
@@ -282,25 +289,25 @@ test("github: 60 comments keep the newest 50, oldest first, with 10 earlier comm
   const commentsSection = markdownSection(issueText, "Comments");
   assert.ok(commentsSection, issueText);
   for (let commentNumber = 1; commentNumber <= 10; commentNumber++) {
-    assert.ok(!commentsSection.includes(`c${String(commentNumber).padStart(3, "0")}`), `comment ${commentNumber} is older than the newest 50`);
+    assert.ok(!commentsSection.includes(`c${String(commentNumber).padStart(3, "0")}`), `comment ${commentNumber} is older than the newest ${maximumRecordedComments}`);
   }
-  const keptPositions = Array.from({ length: 50 }, (_, index) => commentsSection.indexOf(`c${String(index + 11).padStart(3, "0")}`));
-  assert.ok(keptPositions.every((position) => position !== -1), "the newest 50 are all kept");
+  const keptPositions = Array.from({ length: maximumRecordedComments }, (_, index) => commentsSection.indexOf(`c${String(index + 11).padStart(3, "0")}`));
+  assert.ok(keptPositions.every((position) => position !== -1), "the newest up to the cap are all kept");
   assert.deepEqual([...keptPositions].sort((left, right) => left - right), keptPositions, "oldest first");
   assert.match(commentsSection, /10 earlier comments omitted/);
 });
 
-test("github: a body or comment over 10000 chars is cut at 10000 with a marker naming its URL (AC8d)", async () => {
+test("github: a body or comment over the text cap is cut at it with a marker naming its URL (AC8d)", async () => {
   const { issueText } = await fetchGithubTicket(
     githubFixtureWith({
-      body: "A".repeat(10000) + "B".repeat(5000),
-      comments: [{ id: 1, author: "ana", createdAt: "2026-11-01T10:00:00Z", body: "C".repeat(10000) + "D".repeat(2000) }],
+      body: "A".repeat(maximumRecordedTextCharacters) + "B".repeat(5000),
+      comments: [{ id: 1, author: "ana", createdAt: "2026-11-01T10:00:00Z", body: "C".repeat(maximumRecordedTextCharacters) + "D".repeat(2000) }],
     }),
   );
-  assert.ok(issueText.includes("A".repeat(10000)) && !issueText.includes("BBBBB"));
-  assert.ok(issueText.includes("[truncated at 10000 chars — full text: https://github.com/owner/repo/issues/27]"), issueText.slice(10000, 10400));
-  assert.ok(issueText.includes("C".repeat(10000)) && !issueText.includes("DDDDD"));
-  assert.ok(issueText.includes("[truncated at 10000 chars — full text: https://github.com/owner/repo/issues/27#issuecomment-1]"));
+  assert.ok(issueText.includes("A".repeat(maximumRecordedTextCharacters)) && !issueText.includes("BBBBB"));
+  assert.ok(issueText.includes(truncationMarker("https://github.com/owner/repo/issues/27")), issueText.slice(maximumRecordedTextCharacters, maximumRecordedTextCharacters + 400));
+  assert.ok(issueText.includes("C".repeat(maximumRecordedTextCharacters)) && !issueText.includes("DDDDD"));
+  assert.ok(issueText.includes(truncationMarker("https://github.com/owner/repo/issues/27#issuecomment-1")));
 });
 
 test("github: a linked ticket that keeps failing prints one failure line naming it, is retried, and the other parts are recorded (AC8)", async () => {
@@ -335,14 +342,14 @@ test("github: the ticket's own read failing once then succeeding is retried, not
 });
 
 test("github: an interrupted linked-ticket read is never retried and propagates as a run interruption (AC8b)", async () => {
-  const { fetchTrackerTicket } = await import(trackerModulePath);
+  const { projectTracker } = await import(trackerModulePath);
   const fixture = richGithubFixture();
   fixture.failures = [{ cli: "gh", target: "^(issue:owner/repo#31|api:repos/owner/repo/issues/31)$", times: -1, kind: "interrupt" }];
   const fakeClis = installFakeTrackerClis(fixture);
   try {
     const repositoryDirectory = trackerRepository("github");
     await assert.rejects(
-      captureConsoleLines(() => fetchTrackerTicket(repositoryDirectory, "27")),
+      captureConsoleLines(() => projectTracker(repositoryDirectory).fetchTicket("27")),
       (error) => error.name === "RunInterruptedError" && error.signal === "SIGINT",
     );
     assert.equal(callsReadingIssue(fakeClis.calls(), 31).length, 1);
@@ -352,14 +359,14 @@ test("github: an interrupted linked-ticket read is never retried and propagates 
 });
 
 test("github: an interrupted read of the ticket itself is never retried and propagates as a run interruption (AC8b)", async () => {
-  const { fetchTrackerTicket } = await import(trackerModulePath);
+  const { projectTracker } = await import(trackerModulePath);
   const fixture = githubFixtureWith({});
   fixture.failures = [{ cli: "gh", target: "^issue:owner/repo#27$", times: -1, kind: "interrupt" }];
   const fakeClis = installFakeTrackerClis(fixture);
   try {
     const repositoryDirectory = trackerRepository("github");
     await assert.rejects(
-      captureConsoleLines(() => fetchTrackerTicket(repositoryDirectory, "27")),
+      captureConsoleLines(() => projectTracker(repositoryDirectory).fetchTicket("27")),
       (error) => error.name === "RunInterruptedError" && error.signal === "SIGINT",
     );
     assert.equal(callsReadingIssue(fakeClis.calls(), 27).length, 1);
@@ -387,10 +394,10 @@ test("github: a gh release that rejects parent, subIssues, blockedBy and blockin
   }
 });
 
-test("github: a ticket with no extra context but a body over 10000 chars is still cut at 10000 with the marker (R5a over R6)", async () => {
-  const fetched = await fetchGithubTicket(githubFixtureWith({ body: "A".repeat(10000) + "B".repeat(5000) }));
+test("github: a ticket with no extra context but a body over the text cap is still cut at it with the marker (R5a over R6)", async () => {
+  const fetched = await fetchGithubTicket(githubFixtureWith({ body: "A".repeat(maximumRecordedTextCharacters) + "B".repeat(5000) }));
   assert.ok(fetched.issueText.startsWith("# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\n\n"));
-  assert.ok(fetched.issueText.includes("A".repeat(10000)) && !fetched.issueText.includes("BBBBB"), "cut at 10000");
-  assert.ok(fetched.issueText.includes("[truncated at 10000 chars — full text: https://github.com/owner/repo/issues/27]"));
+  assert.ok(fetched.issueText.includes("A".repeat(maximumRecordedTextCharacters)) && !fetched.issueText.includes("BBBBB"), "cut at the cap");
+  assert.ok(fetched.issueText.includes(truncationMarker("https://github.com/owner/repo/issues/27")));
   assert.equal(fetched.extrasText, undefined);
 });

@@ -76,7 +76,9 @@ Two ideas drive the design:
    runs skip it with a zero-token status-quo stub.
 6. **TDD** — writes the tests first, each under its framework's
    expected-failure marker (node:test, jest, vitest, RSpec), and `plan.md`
-   mapping every acceptance criterion to its tests. Interactive in a TTY.
+   mapping every acceptance criterion to its tests. An existing test is
+   rewritten, under the same marker, when the requirements change what it
+   asserts; review is told which files. Interactive in a TTY.
    Code confirms the tests fail and strips the markers before implement
    starts. Trivial-tier runs skip it.
 7. **Implement** — makes the change, logs decisions and departures to
@@ -96,7 +98,7 @@ Two ideas drive the design:
    never fixes. Writes `review.md` ending
    in `VERDICT: APPROVE` or `VERDICT: REQUEST_CHANGES`; code parses the
    verdict. It also writes `review-tier-1.md`, the map of what a human must
-   read; a missing map, 5 or more tier 1 entries, or a map over 120 lines
+   read; a missing map, 5 or more tier 1 entries, or a map over 160 lines
    halts the run. REQUEST_CHANGES feeds back to implement (also escalating),
    capped at 2 iterations.
 10. **Merge request** — Haiku (Read/Write/Edit, spec folder and summary only) writes the feature summary
@@ -200,7 +202,10 @@ export EMBEDDING_PROVIDER=Ollama MILVUS_ADDRESS=http://localhost:19530
 }
 ```
 
-All keys optional: `forge` falls back to origin-host detection, `tracker`
+All keys optional: `forge` falls back to origin-host detection — done at
+the start of every run and forge-speaking subcommand, recorded as `devpipe.forge` in the repository's git
+config, which every later forge call reads (`git config devpipe.forge` shows
+or corrects it) — `tracker`
 falls back to the forge's native issues (a bare string like `"jira"` also
 works), unset `publishOnMergeRequest` means manual publish. Jira needs
 `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` in the environment;

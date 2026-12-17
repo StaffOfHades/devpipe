@@ -3,13 +3,15 @@ import { execFileSync, execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join, relative } from "node:path";
-import { pipelineStages, stageToolSet, tddPlanFileName, type PipelineStageDefinition, type TddPromptContext } from "./stages.js";
+import { pipelineStages, stageToolSet, type PipelineStageDefinition, type StageName, type TddPromptContext } from "./stages.js";
 import {
   confirmTddTestsRed,
+  existingTestFilesChangedByTdd,
   detectTestFrameworks,
   readTddRecord,
   tddFilesChangedSinceUnmark,
   tddValidationFailures,
+  type SuiteResult,
 } from "./tdd.js";
 import { buildStageHooks, checkpointCommitSubject } from "./hooks.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
@@ -38,6 +40,7 @@ import {
 } from "./router.js";
 import { runInteractiveStage } from "./interactive.js";
 import { harvestObservations } from "./observations.js";
+import type { Forge } from "./forge.js";
 import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
 import { finalizeKnowledgeBundle } from "./knowledgeBundle.js";
 import {
@@ -54,6 +57,7 @@ import {
   specFileEditedSinceCodeWrote,
   migrateLegacySpecLayout,
   specDirectoryPath,
+  specsDirectoryName,
   writeSpecFile,
 } from "./specRepository.js";
 import {
@@ -87,28 +91,44 @@ import {
   type RoutingDecision,
 } from "./routerInput.js";
 import {
+  baseCommitFileName,
   changedSpecDocuments,
+  complexityFileName,
   extractMarkerLines,
   extractUnresolvedMarkerLines,
   formatUnresolvedMarkerLines,
+  implementationNotesFileName,
+  issueExtrasFileName,
+  issueFileName,
   lintSpecFolder,
+  mergeRequestFileName,
+  publishRecordFileName,
+  requirementsFileName,
+  researchFileName,
+  reviewFileName,
   reviewMapFindings,
   reviewMapHaltCondition,
   reviewVerdict,
   snapshotSpecDocuments,
+  solutionFileName,
   specFormatStampLines,
+  taskFileName,
+  tddPlanFileName,
+  ticketSummaryFileName,
+  validationFileName,
+  webResearchFileName,
+  type ReviewVerdict,
   type SpecDocumentSnapshot,
 } from "./specFormat.js";
 export { extractMarkerLines, extractUnresolvedMarkerLines, reviewVerdict } from "./specFormat.js";
 import {
-  issueExtrasFileName,
   publishMergeRequestTicketNote,
   readTrackerConfig,
+  type RunCollaborators,
   type TicketContextRecord,
 } from "./tracker.js";
 import {
   askTicketSummary as askTicketSummaryModel,
-  ticketSummaryFileName,
   ticketSummaryModelIdentifier,
   ticketSummaryPrompt,
   ticketSummaryPercentLimit,
@@ -121,6 +141,7 @@ import {
   archiveRootForRepository,
   archivedRunNumbers,
   existingRunBranchNumbers,
+  devpipeConfigFileName,
   devpipeHomeDirectory,
   runBranchName,
   runWorktreeSetupCommands,
@@ -138,16 +159,7 @@ export interface StageRunResult {
   tokenUsage?: StageTokenUsage;
 }
 
-export type PipelineNodeName =
-  | "plan"
-  | "research"
-  | "web-research"
-  | "solution"
-  | "tdd"
-  | "implement"
-  | "validate"
-  | "review"
-  | "merge-request";
+export type PipelineNodeName = Exclude<StageName, "tickets"> | "validate";
 
 export const pipelineNodeNames: PipelineNodeName[] = [
   "plan",
@@ -160,11 +172,8 @@ export const pipelineNodeNames: PipelineNodeName[] = [
   "merge-request",
 ];
 
-const maximumValidationRetries = 2;
-const maximumReviewIterations = 2;
-
-const baseCommitFileName = "base-commit.md";
-const taskFileName = "task.md";
+export const maximumValidationRetries = 2;
+export const maximumReviewIterations = 2;
 
 // The task is part of the run's memory like every other input: recorded once, read back on
 // resume. Resume commands therefore carry no task text — pasted back into a shell, a task
@@ -241,7 +250,10 @@ function tddPromptContextFor(stageName: string, specDirectory: string, execution
   const baseCommitSha = tddBaseCommitSha(specDirectory, executionDirectory);
   return stageName === "implement"
     ? { tddFilePaths: readTddRecord(executionDirectory, baseCommitSha)?.filePaths ?? [] }
-    : { tddFilesChangedSinceUnmark: tddFilesChangedSinceUnmark(executionDirectory, baseCommitSha) };
+    : {
+        tddFilesChangedSinceUnmark: tddFilesChangedSinceUnmark(executionDirectory, baseCommitSha),
+        existingTestFilesChangedByTdd: existingTestFilesChangedByTdd(executionDirectory, baseCommitSha),
+      };
 }
 
 function defaultStagePrompt(
@@ -290,7 +302,7 @@ function readSpecArtifact(specDirectory: string, artifactFileName: string): stri
 }
 
 function nextSpecDirectoryName(workingDirectory: string, taskDescription: string): string {
-  const specsRoot = join(workingDirectory, "specs");
+  const specsRoot = join(workingDirectory, specsDirectoryName);
   const checkoutSpecNumbers = existsSync(specsRoot)
     ? readdirSync(specsRoot)
         .map((entry) => /^(\d{4})-/.exec(entry)?.[1])
@@ -338,7 +350,7 @@ function baseCommitDevpipeConfig(workingDirectory: string, baseCommitSha: string
       stdio: "pipe",
     }).toString();
     const baseConfig = JSON.parse(baseConfigText);
-    const configPath = join(workingDirectory, ".devpipe.json");
+    const configPath = join(workingDirectory, devpipeConfigFileName);
     if (!existsSync(configPath) || readFileSync(configPath, "utf8") !== baseConfigText) {
       console.log(
         `validate: .devpipe.json changed during this run — using the validation commands of the base commit ${baseCommitSha.slice(0, 8)}`,
@@ -351,7 +363,7 @@ function baseCommitDevpipeConfig(workingDirectory: string, baseCommitSha: string
 }
 
 function readValidationConfig(workingDirectory: string, baseCommitSha?: string): ValidationConfig {
-  const configPath = join(workingDirectory, ".devpipe.json");
+  const configPath = join(workingDirectory, devpipeConfigFileName);
   let parsedConfig = baseCommitDevpipeConfig(workingDirectory, baseCommitSha);
   if (parsedConfig === undefined) {
     if (!existsSync(configPath)) return { validationCommands: [], timeoutSeconds: defaultValidationTimeoutSeconds };
@@ -383,7 +395,7 @@ export function runValidationCommands(
   validationConfig: ValidationConfig,
   extraEnvironment: Record<string, string> = {},
   runLabel = "validate",
-  expectedResult: "pass" | "fail" = "pass",
+  expectedResult: SuiteResult = "pass",
 ): ValidationOutcome {
   const { validationCommands, timeoutSeconds } = validationConfig;
   // NODE_TEST_CONTEXT is node:test's own parent-to-child signal; inherited by a target's
@@ -544,7 +556,7 @@ export function stageOutputHaltReason(
 
 // Trivial runs skip the stages that pay off only on intermediate and complex work. tdd needs
 // no stub: a spec folder without plan.md is exactly today's implement (AC5).
-const stagesSkippedOnTrivialTier = new Set(["solution", "tdd"]);
+const stagesSkippedOnTrivialTier = new Set<string>(["solution", "tdd"] satisfies StageName[]);
 
 export function stageSkippedAtTier(stageName: string, complexityTier: ComplexityTier): boolean {
   return complexityTier === "trivial" && stagesSkippedOnTrivialTier.has(stageName);
@@ -552,8 +564,8 @@ export function stageSkippedAtTier(stageName: string, complexityTier: Complexity
 
 function announceTrivialTierSkip(stageName: string, specDirectory: string): void {
   if (stageName === "solution") {
-    if (!existsSync(join(specDirectory, "solution.md"))) {
-      writeSpecFile(specDirectory, "solution.md", "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n");
+    if (!existsSync(join(specDirectory, solutionFileName))) {
+      writeSpecFile(specDirectory, solutionFileName, "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n");
     }
     console.log(`\n${paint("━━ solution", "cyan")} ${paint("skipped: trivial tier — status-quo auto-selected", "dim")}`);
     return;
@@ -576,8 +588,8 @@ export interface NodeHaltDecision {
 // Answering the open questions in the file is the go-ahead, so that halt resumes past the
 // solution session, at tdd (which a trivial tier skips on its own).
 export function solutionGateHaltDecision(specDirectory: string): NodeHaltDecision | undefined {
-  const solutionDocument = readSpecArtifact(specDirectory, "solution.md");
-  const openSolutionLines = formatUnresolvedMarkerLines("solution.md", solutionDocument, "OPEN:");
+  const solutionDocument = readSpecArtifact(specDirectory, solutionFileName);
+  const openSolutionLines = formatUnresolvedMarkerLines(solutionFileName, solutionDocument, "OPEN:");
   if (openSolutionLines.length > 0) {
     return { haltReason: "open questions in solution.md", detailLines: openSolutionLines, resumeNode: "tdd" };
   }
@@ -588,7 +600,7 @@ export function solutionGateHaltDecision(specDirectory: string): NodeHaltDecisio
 }
 
 function complexityOverrideLine(specDirectory: string): string {
-  return `To run without tdd, set 'COMPLEXITY: trivial' in ${join(specDirectory, "complexity.md")} and resume --from tdd.`;
+  return `To run without tdd, set 'COMPLEXITY: trivial' in ${join(specDirectory, complexityFileName)} and resume --from tdd.`;
 }
 
 // AC2c, before any model is paid: tdd's tests need a command that runs them and a runner
@@ -660,7 +672,7 @@ export function implementEntryHaltDecision(workingDirectory: string, specDirecto
 // improvises one when blocked (a refused write, a missing tool). Any unanswered question halts,
 // tdd run or not: on a trivial run validate would otherwise fail and retry into the same block.
 export function implementExitHaltDecision(specDirectory: string): NodeHaltDecision | undefined {
-  const openNoteLines = formatUnresolvedMarkerLines("implementation-notes.md", readSpecArtifact(specDirectory, "implementation-notes.md"), "OPEN:");
+  const openNoteLines = formatUnresolvedMarkerLines(implementationNotesFileName, readSpecArtifact(specDirectory, implementationNotesFileName), "OPEN:");
   if (openNoteLines.length === 0) return undefined;
   return {
     haltReason: "implement left open questions in implementation-notes.md",
@@ -679,7 +691,7 @@ function stageRunsInteractively(stageDefinition: PipelineStageDefinition, intera
 // The issue reference is recovered from issue.md rather than threaded through every
 // caller: the manual --stages path has no other record of it.
 function issueReferenceFromSpec(specDirectory: string): string | undefined {
-  return /^# (?:Issue|Ticket) (\S+)/.exec(readSpecArtifact(specDirectory, "issue.md"))?.[1];
+  return /^# (?:Issue|Ticket) (\S+)/.exec(readSpecArtifact(specDirectory, issueFileName))?.[1];
 }
 
 export function formatEndOfRunMessage(archivePath: string): string {
@@ -706,6 +718,7 @@ export function publishAfterMergeRequest(
   specDirectory: string,
   executionDirectory: string,
   publishArchivePath: string | undefined,
+  forge?: Forge,
 ): void {
   const bundleOutcome = finalizeKnowledgeBundle(
     executionDirectory,
@@ -725,7 +738,7 @@ export function publishAfterMergeRequest(
   const publishOutcome =
     currentBranchName === "HEAD"
       ? ({ published: false, skipReason: "detached HEAD — no branch to publish" } as const)
-      : publishMergeRequest(executionDirectory, currentBranchName, join(specDirectory, "merge-request.md"));
+      : publishMergeRequest(executionDirectory, currentBranchName, join(specDirectory, mergeRequestFileName), forge);
   console.log(
     !publishOutcome.published
       ? `publish: push skipped — ${publishOutcome.skipReason}`
@@ -733,7 +746,7 @@ export function publishAfterMergeRequest(
         ? `publish: pushed ${publishOutcome.branchName}; MR ${publishOutcome.mergeRequestUrl}`
         : `publish: pushed ${publishOutcome.branchName}; MR not opened — ${publishOutcome.mergeRequestSkipReason}`,
   );
-  writeSpecFile(specDirectory, "publish.md", publishOutcomeMarkdown(publishOutcome));
+  writeSpecFile(specDirectory, publishRecordFileName, publishOutcomeMarkdown(publishOutcome));
   if (publishArchivePath === undefined) return;
   // Push and MR already happened and cleanup retries the archive, so a failure here
   // warns and never halts the run.
@@ -925,19 +938,19 @@ export interface ReviewMapHaltDecision {
 // missing tier 1 file needs the review itself rerun.
 export function reviewMapHaltDecision(
   specDirectory: string,
-  verdict: "APPROVE" | "REQUEST_CHANGES",
+  verdict: ReviewVerdict,
 ): ReviewMapHaltDecision | undefined {
   const haltCondition = reviewMapHaltCondition(specDirectory);
   if (!haltCondition) return undefined;
   const { haltReason, detailLines } = haltCondition;
   if (haltCondition.reviewMustRerun) return { haltReason, detailLines, resumeNode: "review" };
   if (verdict === "APPROVE") return { haltReason, detailLines, resumeNode: "merge-request" };
-  return { haltReason, detailLines, resumeNode: "implement", retryContextFileName: "review.md" };
+  return { haltReason, detailLines, resumeNode: "implement", retryContextFileName: reviewFileName };
 }
 
 export type ReviewGateResult =
   | { haltOutcome: string; verdict?: undefined }
-  | { haltOutcome?: undefined; verdict: "APPROVE" | "REQUEST_CHANGES" };
+  | { haltOutcome?: undefined; verdict: ReviewVerdict };
 
 // The implement model the REQUEST_CHANGES edge would run next, for a map halt that pre-empts
 // the edge: a failed review still costs the rung it would have cost. A step that needs
@@ -983,7 +996,7 @@ export function reviewGateBeforeVerdictEdge(
   persistentResumeFlags: string,
   implementResumeFlags = persistentResumeFlags,
 ): ReviewGateResult {
-  const verdict = reviewVerdict(readSpecArtifact(specDirectory, "review.md"));
+  const verdict = reviewVerdict(readSpecArtifact(specDirectory, reviewFileName));
   if (verdict === "MISSING") {
     return { haltOutcome: haltPipeline("review.md has no VERDICT line", [], specDirectory, "review", persistentResumeFlags) };
   }
@@ -1067,6 +1080,9 @@ export interface RunPipelineOptions {
   publishTicketOverride?: boolean;
   implementModelOverride?: string;
   retryContextFileName?: string;
+  // Replaced only by tests: stand-in implementations of the two contracts, in place of the
+  // project's own forge and tracker.
+  collaborators?: RunCollaborators;
   // Set only by the eval harness (specs/0021): a stage eval runs at one fixed tier so a
   // failure points at the stage, never at the router's choice that run.
   pinnedComplexityTier?: ComplexityTier;
@@ -1098,6 +1114,7 @@ export async function runPipeline(
     implementModelOverride,
     retryContextFileName: resumeRetryContextFileName,
     pinnedComplexityTier,
+    collaborators = {},
     classifyTask = classifyTaskComplexity,
     classifyRequirements = classifyRequirementsComplexity,
     approvedRouteTier,
@@ -1212,7 +1229,7 @@ export async function runPipeline(
       classifyTask,
     );
     complexityTier = routingDecision.complexityTier;
-    const recordedFirstTier = recordedFirstRatingTier(readSpecArtifact(specDirectory, "complexity.md"));
+    const recordedFirstTier = recordedFirstRatingTier(readSpecArtifact(specDirectory, complexityFileName));
     firstComplexityTier = isComplexityTier(recordedFirstTier) ? recordedFirstTier : complexityTier;
 
     // specs/0032: the second rating, once per run, before the first node after plan. Its tier
@@ -1236,7 +1253,7 @@ export async function runPipeline(
           haltReason: requirementsRouting.haltReason,
           detailLines: [
             "No fallback tier applies to the second rating. Resuming asks the router again; to keep the first " +
-              `tier without asking, edit ${join(specDirectory, "complexity.md")} (any hand edit binds) and resume.`,
+              `tier without asking, edit ${join(specDirectory, complexityFileName)} (any hand edit binds) and resume.`,
           ],
           extraResumeFlags: "",
         };
@@ -1271,6 +1288,7 @@ export async function runPipeline(
         persistentResumeFlags,
         publishArchivePath,
         runStepTracker,
+        collaborators.forge,
       );
       return stageResults;
     }
@@ -1383,7 +1401,7 @@ export async function runPipeline(
         // feed the model stale failures.
         writeSpecFile(
           specDirectory,
-          "validation.md",
+          validationFileName,
           `# Validation failures (final attempt)\n\n${validationOutcome.failureReport}\n`,
         );
         pipelineOutcome = haltPipeline(
@@ -1398,10 +1416,10 @@ export async function runPipeline(
       validationRetryCount += 1;
       writeSpecFile(
         specDirectory,
-        "validation.md",
+        validationFileName,
         `# Validation failures (attempt ${validationRetryCount})\n\n${validationOutcome.failureReport}\n`,
       );
-      retryContextFileName = "validation.md";
+      retryContextFileName = validationFileName;
       if (escalateImplementModel(`validation retry ${validationRetryCount}`)) return stageResults;
       currentNode = "implement";
       continue;
@@ -1442,7 +1460,7 @@ export async function runPipeline(
     }
 
     if (currentNode === "plan" || currentNode === "research") {
-      const emittedArtifactFileName = currentNode === "plan" ? "requirements.md" : "research.md";
+      const emittedArtifactFileName = currentNode === "plan" ? requirementsFileName : researchFileName;
       const needsWebQuestions = extractUnresolvedMarkerLines(
         readSpecArtifact(specDirectory, emittedArtifactFileName),
         "NEEDS-WEB:",
@@ -1467,14 +1485,14 @@ export async function runPipeline(
             pipelineOutcome = haltPipeline(webResearchOutputHalt, [], specDirectory, currentNode, persistentResumeFlags);
             return stageResults;
           }
-          retryContextFileName = "web-research.md";
+          retryContextFileName = webResearchFileName;
           continue;
         }
       }
     }
 
     if (currentNode === "plan") {
-      const openQuestionLines = formatUnresolvedMarkerLines("requirements.md", readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
+      const openQuestionLines = formatUnresolvedMarkerLines(requirementsFileName, readSpecArtifact(specDirectory, requirementsFileName), "OPEN:");
       if (openQuestionLines.length > 0) {
         pipelineOutcome = haltPipeline(
           "open questions in requirements.md",
@@ -1528,7 +1546,7 @@ export async function runPipeline(
         if (reviewIterationCount >= maximumReviewIterations) {
           pipelineOutcome = haltPipeline(
             `review still requesting changes after ${maximumReviewIterations} implement iterations`,
-            extractMarkerLines(readSpecArtifact(specDirectory, "review.md"), "VERDICT:"),
+            extractMarkerLines(readSpecArtifact(specDirectory, reviewFileName), "VERDICT:"),
             specDirectory,
             "implement",
             `${persistentResumeFlags} --retry-context review.md`,
@@ -1536,12 +1554,12 @@ export async function runPipeline(
           return stageResults;
         }
         reviewIterationCount += 1;
-        retryContextFileName = "review.md";
+        retryContextFileName = reviewFileName;
         if (escalateImplementModel(`review iteration ${reviewIterationCount}`)) return stageResults;
         currentNode = "implement";
       }
     } else if (currentNode === "merge-request") {
-      publishAfterMergeRequest(specDirectory, executionDirectory, publishArchivePath);
+      publishAfterMergeRequest(specDirectory, executionDirectory, publishArchivePath, collaborators.forge);
       if (issueReference) {
         publishOrDeferTicketNote(
           issueReference,
@@ -1549,6 +1567,7 @@ export async function runPipeline(
           executionDirectory,
           specDirectory,
           specDirectoryName,
+          collaborators,
         );
       }
       pipelineOutcome = "completed";
@@ -1681,7 +1700,7 @@ function startRun(
   if (!resumed) {
     if (issueMarkdown) {
       runStepTracker.currentStep = "ticket context";
-      writeSpecFile(specDirectory, "issue.md", issueMarkdown);
+      writeSpecFile(specDirectory, issueFileName, issueMarkdown);
       if (issueExtrasMarkdown) writeSpecFile(specDirectory, issueExtrasFileName, issueExtrasMarkdown);
     }
     runStepTracker.currentStep = "base commit";
@@ -1825,6 +1844,7 @@ export function publishOrDeferTicketNote(
   executionDirectory: string,
   specDirectory: string,
   specDirectoryName: string,
+  collaborators: RunCollaborators = {},
 ): void {
   let publishTicketDecision = false;
   try {
@@ -1842,6 +1862,7 @@ export function publishOrDeferTicketNote(
       issueReference,
       specDirectory,
       runBranchName(specDirectoryName),
+      collaborators,
     );
   } catch (ticketError) {
     rethrowRunInterruption(ticketError, "ticket note");
@@ -1858,7 +1879,7 @@ export async function resolveComplexityTier(
   pinnedComplexityTier?: ComplexityTier,
   classifyTask: typeof classifyTaskComplexity = classifyTaskComplexity,
 ): Promise<RoutingDecision> {
-  const complexityFilePath = join(specDirectory, "complexity.md");
+  const complexityFilePath = join(specDirectory, complexityFileName);
   // The pin beats a recorded complexity.md, or a stale file in a resumed spec folder
   // would silently defeat it; complexity.md is rewritten so the folder tells the truth.
   if (pinnedComplexityTier !== undefined) {
@@ -1869,7 +1890,7 @@ export async function resolveComplexityTier(
       ratedFileName: null,
       selfReport: null,
     };
-    writeSpecFile(specDirectory, "complexity.md", complexityRecordText(pinnedDecision));
+    writeSpecFile(specDirectory, complexityFileName, complexityRecordText(pinnedDecision));
     console.log(`route: ${pinnedComplexityTier} (pinned)`);
     return pinnedDecision;
   }
@@ -1890,7 +1911,7 @@ export async function resolveComplexityTier(
       contextWhy: null,
     },
   };
-  writeSpecFile(specDirectory, "complexity.md", complexityRecordText(routedDecision));
+  writeSpecFile(specDirectory, complexityFileName, complexityRecordText(routedDecision));
   stageResults.push({
     stageName: "route",
     modelIdentifier: routerModelIdentifier,
@@ -1923,22 +1944,22 @@ type RequirementsRouting =
 // The record is the idempotence check (AC13): a second rating applied or held, or a pin, means
 // no call; so does a hand-edited complexity.md (AC12), whose tier binds as written.
 function requirementsRoutingDue(specDirectory: string, pinnedThisRun: boolean): boolean {
-  if (pinnedThisRun || !existsSync(join(specDirectory, "requirements.md"))) return false;
-  const complexityRecord = readSpecArtifact(specDirectory, "complexity.md");
+  if (pinnedThisRun || !existsSync(join(specDirectory, requirementsFileName))) return false;
+  const complexityRecord = readSpecArtifact(specDirectory, complexityFileName);
   if (complexityRecord === "" || complexityRecordSettlesRouting(complexityRecord)) return false;
-  return !specFileEditedSinceCodeWrote(specDirectory, "complexity.md");
+  return !specFileEditedSinceCodeWrote(specDirectory, complexityFileName);
 }
 
 function applyApprovedRouteTier(specDirectory: string, approvedTier: ComplexityTier): void {
-  const complexityRecord = readSpecArtifact(specDirectory, "complexity.md");
+  const complexityRecord = readSpecArtifact(specDirectory, complexityFileName);
   const heldTier = heldSecondRatingTier(complexityRecord);
   if (heldTier === undefined) {
     throw new Error(
-      `--route-tier answers a held second rating, and ${join(specDirectory, "complexity.md")} holds none: ` +
+      `--route-tier answers a held second rating, and ${join(specDirectory, complexityFileName)} holds none: ` +
         "resume without --route-tier, or set the tier on line 1 of complexity.md",
     );
   }
-  writeSpecFile(specDirectory, "complexity.md", approvedRouteTierRecordText(complexityRecord, approvedTier));
+  writeSpecFile(specDirectory, complexityFileName, approvedRouteTierRecordText(complexityRecord, approvedTier));
   console.log(`route: ${approvedTier} approved with --route-tier (second rating ${heldTier} was held)`);
 }
 
@@ -1952,7 +1973,7 @@ export async function resolveRequirementsTier(
   stageResults: StageRunResult[],
   classifyRequirements: typeof classifyRequirementsComplexity = classifyRequirementsComplexity,
 ): Promise<RequirementsRouting> {
-  const routerInput = requirementsRouterInput(readSpecArtifact(specDirectory, "requirements.md"), firstTier);
+  const routerInput = requirementsRouterInput(readSpecArtifact(specDirectory, requirementsFileName), firstTier);
   const routerStartTime = Date.now();
   const routeStageEntry = (costUsd: number, durationMs: number, resultText: string): StageRunResult => ({
     stageName: requirementsRoutingStepName,
@@ -1989,8 +2010,8 @@ export async function resolveRequirementsTier(
   const held = Math.abs(complexityTierRungDistance(firstTier, secondTier)) >= 2;
   writeSpecFile(
     specDirectory,
-    "complexity.md",
-    twoRatingRecordText(decision, readSpecArtifact(specDirectory, "complexity.md"), held ? firstTier : undefined),
+    complexityFileName,
+    twoRatingRecordText(decision, readSpecArtifact(specDirectory, complexityFileName), held ? firstTier : undefined),
   );
   console.log(
     `route (second pass, requirements.md): ${secondTier} (router $${classification.costUsd.toFixed(4)}, ` +
@@ -2012,6 +2033,7 @@ async function runManualStageSequence(
   persistentResumeFlags: string,
   publishArchivePath: string | undefined,
   runStepTracker: RunStepTracker,
+  forge: Forge | undefined,
 ): Promise<string> {
   const { specDirectory, workingDirectory } = stageLocation;
   const requestedStageNames = pipelineStages
@@ -2081,7 +2103,7 @@ async function runManualStageSequence(
           (await runAgentNode(
             stageDefinition.stageName as PipelineNodeName,
             modelForStageAtTier(stageDefinition.stageName, complexityTier),
-            stageDefinition.buildRetryPrompt(specDirectory, "web-research.md"),
+            stageDefinition.buildRetryPrompt(specDirectory, webResearchFileName),
             stageLocation,
             stageResults,
           ));
@@ -2098,7 +2120,7 @@ async function runManualStageSequence(
     }
 
     if (stageDefinition.stageName === "plan") {
-      const openQuestionLines = formatUnresolvedMarkerLines("requirements.md", readSpecArtifact(specDirectory, "requirements.md"), "OPEN:");
+      const openQuestionLines = formatUnresolvedMarkerLines(requirementsFileName, readSpecArtifact(specDirectory, requirementsFileName), "OPEN:");
       if (openQuestionLines.length > 0) {
         return haltPipeline("open questions in requirements.md", openQuestionLines, specDirectory, "research", persistentResumeFlags);
       }
@@ -2135,7 +2157,7 @@ async function runManualStageSequence(
       console.log(formatStageBanner("validate", "code gate", "code"));
       const validationOutcome = runValidationNode(workingDirectory, recordedBaseCommitSha(specDirectory));
       if (!validationOutcome.passed) {
-        writeSpecFile(specDirectory, "validation.md", `# Validation failures\n\n${validationOutcome.failureReport}\n`);
+        writeSpecFile(specDirectory, validationFileName, `# Validation failures\n\n${validationOutcome.failureReport}\n`);
         return haltPipeline(
           "validation failed",
           [validationOutcome.failureReport],
@@ -2159,6 +2181,6 @@ async function runManualStageSequence(
       }
     }
   }
-  if (onlyStages.includes("merge-request")) publishAfterMergeRequest(specDirectory, workingDirectory, publishArchivePath);
+  if (onlyStages.includes("merge-request")) publishAfterMergeRequest(specDirectory, workingDirectory, publishArchivePath, forge);
   return "completed (manual stages)";
 }

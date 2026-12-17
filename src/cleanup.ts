@@ -1,19 +1,22 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { bitbucketAuthenticationArguments, bitbucketRepositoryPath, detectForge } from "./forge.js";
+import { findProjectForge, type Forge, type ForgeMergeRequestState } from "./forge.js";
 import { parseMergeRequestNumber } from "./review.js";
 import {
+  baseCommitFileName,
+  cleanupRecordFileName,
   devpipeCommit,
   formatSpecFormatFinding,
   lintSpecFolder,
   parseSpecFormatVersion,
+  publishRecordFileName,
   type SpecFormatFinding,
 } from "./specFormat.js";
 import { archiveSpecFolder, canonicalPath, specDirectoryPath, writeSpecFile } from "./specRepository.js";
 import { archiveRootForRepository, specDirectoryNameFromRunBranch, worktreesRootForRepository } from "./worktree.js";
 
-export type MergeRequestState = "merged" | "open" | "closed" | "unknown";
+export type MergeRequestState = ForgeMergeRequestState | "unknown";
 
 export interface MergeRequestStatus {
   url: string;
@@ -73,48 +76,13 @@ export function mergeRequestUrlFromPublish(publishMarkdown: string): string | un
     .find((url): url is string => url !== undefined);
 }
 
-export function fetchMergeRequestStatus(repositoryDirectory: string, mergeRequestUrl: string): MergeRequestStatus {
-  const forgeName = detectForge(repositoryDirectory);
-  const mergeRequestNumber = parseMergeRequestNumber(mergeRequestUrl);
-  if (forgeName === "github") {
-    const pullRequest = JSON.parse(
-      execFileSync("gh", ["pr", "view", mergeRequestNumber, "--json", "state,mergedAt"], {
-        cwd: repositoryDirectory,
-        stdio: "pipe",
-      }).toString(),
-    );
-    const state: MergeRequestState =
-      pullRequest.state === "MERGED" ? "merged" : pullRequest.state === "OPEN" ? "open" : "closed";
-    return { url: mergeRequestUrl, state, mergedAt: pullRequest.mergedAt ?? undefined };
-  }
-  if (forgeName === "gitlab") {
-    const mergeRequest = JSON.parse(
-      execFileSync("glab", ["mr", "view", mergeRequestNumber, "--output", "json"], {
-        cwd: repositoryDirectory,
-        stdio: "pipe",
-      }).toString(),
-    );
-    const state: MergeRequestState =
-      mergeRequest.state === "merged" ? "merged" : mergeRequest.state === "opened" ? "open" : "closed";
-    return { url: mergeRequestUrl, state, mergedAt: mergeRequest.merged_at ?? undefined };
-  }
-  if (forgeName === "bitbucket") {
-    const pullRequest = JSON.parse(
-      execFileSync(
-        "curl",
-        [
-          "-sf",
-          ...bitbucketAuthenticationArguments(),
-          `https://api.bitbucket.org/2.0/repositories/${bitbucketRepositoryPath(repositoryDirectory)}/pullrequests/${mergeRequestNumber}`,
-        ],
-        { stdio: "pipe" },
-      ).toString(),
-    );
-    const state: MergeRequestState =
-      pullRequest.state === "MERGED" ? "merged" : pullRequest.state === "OPEN" ? "open" : "closed";
-    return { url: mergeRequestUrl, state, mergedAt: pullRequest.updated_on ?? undefined };
-  }
-  return { url: mergeRequestUrl, state: "unknown" };
+export function fetchMergeRequestStatus(
+  repositoryDirectory: string,
+  mergeRequestUrl: string,
+  forge: Forge | undefined = findProjectForge(repositoryDirectory),
+): MergeRequestStatus {
+  if (!forge) return { url: mergeRequestUrl, state: "unknown" };
+  return { url: mergeRequestUrl, ...forge.fetchMergeRequestStatus(parseMergeRequestNumber(mergeRequestUrl)) };
 }
 
 function worktreeIsDirty(worktreePath: string): boolean {
@@ -159,7 +127,7 @@ function keepReason(
 
 // Pre-0019 runs wrote no stamp; "unknown" tells the reader to fall back to inspection.
 function recordedSpecFormatVersion(specDirectory: string): string {
-  const baseCommitPath = join(specDirectory, "base-commit.md");
+  const baseCommitPath = join(specDirectory, baseCommitFileName);
   const recordedVersion = existsSync(baseCommitPath)
     ? parseSpecFormatVersion(readFileSync(baseCommitPath, "utf8"))
     : undefined;
@@ -246,13 +214,13 @@ function archiveAndRemove(
     const branchHead = git(workspace.worktreePath, ["rev-parse", "HEAD"]);
     writeSpecFile(
       archivePath,
-      "cleanup.md",
+      cleanupRecordFileName,
       cleanupMarkdown(workspace, specDirectory, mergeRequestStatus, branchHead, archivedAt, forced, formatFindings),
     );
   } else if (!existsSync(archivePath)) {
     mkdirSync(archivePath, { recursive: true });
     const branchHead = git(workspace.worktreePath, ["rev-parse", "HEAD"]);
-    writeFileSync(join(archivePath, "cleanup.md"), speclessCleanupMarkdown(workspace, branchHead, archivedAt));
+    writeFileSync(join(archivePath, cleanupRecordFileName), speclessCleanupMarkdown(workspace, branchHead, archivedAt));
   }
   git(repositoryDirectory, ["worktree", "remove", "--force", workspace.worktreePath]);
   git(repositoryDirectory, ["branch", "-D", workspace.branchName]);
@@ -286,7 +254,7 @@ export function cleanupRuns(repositoryDirectory: string, cleanupOptions: Cleanup
     const archivePath = join(archiveRootForRepository(repositoryDirectory), workspace.specDirectoryName);
     // An interrupted cleanup leaves no spec folder; the archive's publish.md is then the
     // run's only record that it published and which MR to check.
-    const publishRecordPath = join(existsSync(specDirectory) ? specDirectory : archivePath, "publish.md");
+    const publishRecordPath = join(existsSync(specDirectory) ? specDirectory : archivePath, publishRecordFileName);
     const mergeRequestUrl = existsSync(publishRecordPath)
       ? mergeRequestUrlFromPublish(readFileSync(publishRecordPath, "utf8"))
       : undefined;
