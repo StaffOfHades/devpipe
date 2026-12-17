@@ -1,15 +1,13 @@
-import { query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { createInterface } from "node:readline/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { locateUnresolvedMarkerLines, wrappedMarkerHint, type UnresolvedMarkerLine } from "./specFormat.js";
-import { stageToolSet, type PipelineStageDefinition } from "./stages.js";
-import type { StageRunResult } from "./pipeline.js";
-import { buildStageHooks } from "./hooks.js";
+import type { PipelineStageDefinition } from "./stages.js";
+import { stageSessionOptions, type StageRunResult } from "./stageSession.js";
 import { paint, StageProgress } from "./terminal.js";
-import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
-import { stageEffortLevel } from "./router.js";
-import { stageTokenUsageFromResult, type StageTokenUsage } from "./runLog.js";
+import { UsageLimitWatcher } from "./claudeCli.js";
+import { openAgentSession, stageTokenUsageFromResult, type StageTokenUsage } from "./agentSession.js";
 
 const approvalKeyword = "approve";
 const stopKeyword = "stop";
@@ -164,29 +162,12 @@ export async function runInteractiveStage(
   }
 
   try {
-    for await (const message of query({
-      prompt: humanConversation(),
-      options: {
-        ...claudeExecutableOptions(),
-        cwd: workingDirectory,
-        model: modelIdentifier,
-        effort: stageEffortLevel,
-        systemPrompt: stageDefinition.systemPrompt,
-        allowedTools: stageDefinition.allowedTools,
-        disallowedTools: stageDefinition.disallowedTools,
-        mcpServers: stageDefinition.mcpServers,
-        tools: stageToolSet(stageDefinition),
-        permissionMode: "acceptEdits",
-        settingSources: ["project"],
-        hooks: buildStageHooks(
-          stageDefinition.stageName,
-          workingDirectory,
-          specDirectory,
-          stageDefinition.writeScope,
-          gitCheckpointEnabled,
-        ),
-      },
-    })) {
+    for await (const message of openAgentSession(
+      humanConversation(),
+      modelIdentifier,
+      workingDirectory,
+      stageSessionOptions(stageDefinition, specDirectory, workingDirectory, gitCheckpointEnabled),
+    )) {
       usageLimitWatcher.observe(message);
       stageProgress.observe(message);
       if (message.type === "assistant") {
