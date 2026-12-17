@@ -87,7 +87,7 @@ Models are routed per run: a tool-less Haiku call rates the task (`COMPLEXITY: t
 - **Escalation.** Failed gates escalate the implement model one rung (haiku → sonnet → opus → fable), monotonic within a run. Auto-escalation is capped at one rung above the run's starting model and never enters fable on its own (fable-5-2 is escalation-only, never in the table). Crossing either limit first spends the run's one same-model retry; the next failure halts, and the printed resume command's `--implement-model <model>` is the approval (also a manual override). `--retry-context <spec-file>` feeds the failure report to a resumed implement. Validation retries and review iterations are each capped at 2.
 - **web-research** runs only when plan or research emits `NEEDS-WEB: <question>` (one re-entry per emitting stage per run) or via `--stages web-research`.
 - **solution** writes a build verdict, then up to four archetypes (quick-and-dirty / robust / cheap-and-efficient / status-quo, defined in prompts/solution.md), and ends with `DECIDED: solution <slug-or-hybrid>` or halts on a divergence `OPEN:`. Trivial-tier runs skip it: code writes a status-quo stub. No NEEDS-WEB edge.
-- **tdd** writes tests under each framework's expected-failure marker (node:test, jest-circus, vitest, RSpec) and plan.md; code confirms them red and strips the markers at implement's entry; validate also fails on a tdd marker or placeholder left. Its checkpoint commits are its file record.
+- **tdd** writes tests — new ones, and existing ones rewritten where the requirements change what they assert (review is told which files) — under each framework's expected-failure marker (node:test, jest-circus, vitest, RSpec) and plan.md; code confirms them red and strips the markers at implement's entry; validate also fails on a tdd marker or placeholder left. Its checkpoint commits are its file record.
 - **validate**, between implement and review, is plain code, not a stage.
 - **Target repos** must provide `.claude/settings.json` allowlisting Bash/Read/Edit/Write/Glob/Grep — `permissionMode: "acceptEdits"` covers edits only, and headless Bash denials degrade implement.
 
@@ -107,7 +107,7 @@ Deferred by choice (2026-10-29): OpenTelemetry GenAI conventions for the run log
 
 devpipe runs on itself like on any target: a worktree under `~/.devpipe/worktrees/`, `npm ci` on creation, `npm test` as the validate gate (`.devpipe.json`), stage tools allowed by `.claude/settings.json`. The installed `dist/` keeps running from the global install, so a run never edits its own running code; changes land as an MR the owner merges.
 
-- `npm test` builds then runs the unit suite; it is free and must stay green. `devpipe eval` costs money (about $3.40 for the nine stage tasks, 2026-11-29; the seven router tasks add under a cent) and is the owner's call.
+- `npm test` builds then runs the unit suite; it is free and must stay green. `devpipe eval` costs money (about $3.40 for nine stage tasks, 2026-11-29; a tenth was added since; the router tasks add under a cent) and is the owner's call.
 - A change to `prompts/` or `.claude/skills/` is a behavior change: add or extend a regression eval in `evals/tasks/` that would have failed before it, and say so in implementation-notes.md. Never edit `evals/results.jsonl` by hand — the harness appends to it.
 - Every stage runs at `effort: "high"`; prompt wording tuned at another effort does not transfer.
 - Deterministic gates stay in TypeScript (principle 4). Do not move a gate, cap, or transition into a prompt to make a test pass.

@@ -12,6 +12,7 @@ export interface TddPromptContext {
   detectedTestFrameworks?: TestFramework[];
   tddFilePaths?: string[];
   tddFilesChangedSinceUnmark?: string[];
+  existingTestFilesChangedByTdd?: string[];
 }
 
 export interface PipelineStageDefinition {
@@ -92,7 +93,8 @@ function tddWorkInstruction(specDirectory: string, tddPromptContext: TddPromptCo
   return (
     `Read ${specDirectory}/requirements.md, ${specDirectory}/research.md and ${specDirectory}/solution.md. ` +
     frameworkSentence +
-    `Write the failing tests for the DECIDED solution into the repository, each under its framework's ` +
+    `Write the failing tests for the DECIDED solution into the repository — new ones, and existing ones ` +
+    `changed where the requirements change what they assert — each under its framework's ` +
     `expected-failure marker, and ${specDirectory}/${tddPlanFileName}: every acceptance criterion in ` +
     `requirements.md mapped to at least one test (file and test name) or to a one-line reason it is not ` +
     `unit-testable, then the implementation outline, each test mapped to an outline step. ${specAuthoringInstruction} ` +
@@ -125,9 +127,16 @@ function reviewTddInstruction(specDirectory: string, tddPromptContext: TddPrompt
         `line in implementation-notes.md naming it, why the test was wrong and the fix; a changed file without ` +
         `one is a finding.`
       : `Implement changed no tdd-written test file.`;
+  const existingTestFiles = tddPromptContext?.existingTestFilesChangedByTdd ?? [];
+  const existingTestsSentence =
+    existingTestFiles.length > 0
+      ? ` The tdd stage changed or deleted existing tests in: ${existingTestFiles.join(", ")}. Each such test is ` +
+        `named in ${specDirectory}/${tddPlanFileName} with the acceptance criterion that requires it; one that is ` +
+        `not, or that only loosens what the test asserted, is a finding.`
+      : "";
   return (
     ` The tests mapped in ${specDirectory}/${tddPlanFileName} were written before the code by the tdd stage; ` +
-    `check the work against that file's acceptance-criteria map and outline. ${changedFilesSentence}`
+    `check the work against that file's acceptance-criteria map and outline. ${changedFilesSentence}${existingTestsSentence}`
   );
 }
 
