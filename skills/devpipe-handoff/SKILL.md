@@ -54,7 +54,7 @@ A ticket that already exists is never rewritten by you: pass what it lacks as th
 - `--stages plan,research` — the user wants to hand-edit specs before implementation; later resume with `--spec NNNN-slug --from implement`.
 - `--publish-ticket` / `--no-publish-ticket` — only on `--issue` runs, only if the user states a preference.
 - `--no-worktree` — only if the user explicitly asks; the default isolates the run on branch `devpipe/NNNN-slug`.
-- Never set `--implement-model`, `--retry-context`, or model flags unprompted; they are halt-time approval mechanisms. The router picks models.
+- Never set `--implement-model`, `--retry-context`, `--route-tier`, or model flags unprompted; they are halt-time approval mechanisms. The router picks models.
 
 ## Preflight in the target repo (check, don't assume)
 

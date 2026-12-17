@@ -182,6 +182,9 @@ test("every committed eval task loads; stage evals carry their pins and router e
     "router-exact-decimal-arithmetic": "router:deep",
     "router-halt-on-divergent-solutions": "router:standard",
     "router-halt-on-open-question": "router:trivial",
+    "router-requirements-downgrade": "router:trivial",
+    "router-requirements-hold": "router:standard",
+    "router-requirements-upgrade": "router:deep",
     "router-ticket-summary-understates": "router:standard",
     "router-ticket-title-understates": "router:standard",
     "router-ticket-work-in-children": "router:trivial",
@@ -222,7 +225,7 @@ test("a pinned tier never reaches the router, even over a stale complexity.md", 
     selfReport: null,
   });
   assert.deepEqual(stageResults, []);
-  assert.equal(readFileSync(join(specDirectory, "complexity.md"), "utf8"), "COMPLEXITY: trivial\n");
+  assert.equal(readFileSync(join(specDirectory, "complexity.md"), "utf8"), "COMPLEXITY: trivial\nSource: pinned\n");
 });
 
 test("an unpinned tier still asks the router and records a route entry", async () => {
