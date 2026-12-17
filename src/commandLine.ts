@@ -1,4 +1,5 @@
 import { evalKinds, type EvalKind } from "./evals.js";
+import { complexityTiers, isComplexityTier, type ComplexityTier } from "./router.js";
 
 export class CommandLineUsageError extends Error {}
 
@@ -6,7 +7,7 @@ export const devpipeUsageText =
   'usage: devpipe "<task description>" [--issue <ref>] [--stages plan,research,...]\n' +
   "               [--spec NNNN-slug] [--from <node>] [--no-interactive] [--no-worktree]\n" +
   "               [--publish-ticket | --no-publish-ticket] [--implement-model <model>]\n" +
-  "               [--retry-context <spec-file>]\n" +
+  "               [--retry-context <spec-file>] [--route-tier <tier>]\n" +
   "       devpipe --spec NNNN-slug --from <node>    resume; the task is read from the run's task.md\n" +
   "       devpipe review <MR-ref> [--post [--formal]]\n" +
   "       devpipe tickets <doc-path> [--post]\n" +
@@ -33,12 +34,23 @@ export function takeFlagValue(commandLineArguments: string[], flagName: string):
   return flagValue;
 }
 
+function namesJoinedWithOr(names: readonly string[]): string {
+  return `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
+}
+
 export function takeEvalKindFlag(commandLineArguments: string[]): EvalKind | undefined {
   const evalKind = takeFlagValue(commandLineArguments, "--kind");
   if (evalKind === undefined) return undefined;
   const namedEvalKind = evalKinds.find((candidate) => candidate === evalKind);
   if (namedEvalKind !== undefined) return namedEvalKind;
-  throw new CommandLineUsageError(`--kind must be ${evalKinds.slice(0, -1).join(", ")} or ${evalKinds.at(-1)}, got ${evalKind}`);
+  throw new CommandLineUsageError(`--kind must be ${namesJoinedWithOr(evalKinds)}, got ${evalKind}`);
+}
+
+// The answer to a held second rating (specs/0032): validated here so a typo never starts a run.
+export function takeRouteTierFlag(commandLineArguments: string[]): ComplexityTier | undefined {
+  const routeTier = takeFlagValue(commandLineArguments, "--route-tier");
+  if (routeTier === undefined || isComplexityTier(routeTier)) return routeTier;
+  throw new CommandLineUsageError(`--route-tier must be ${namesJoinedWithOr(complexityTiers)}, got ${routeTier}`);
 }
 
 // A flag followed by exactly two values (`--filed <id> <issue-ref>`); takeFlagValue takes one.

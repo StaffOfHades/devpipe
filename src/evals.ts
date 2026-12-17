@@ -4,13 +4,23 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { reviewVerdict, runPipeline, type RunPipelineOptions } from "./pipeline.js";
-import { askRouter, complexityTiers, isComplexityTier, parseComplexityAnswer, type ComplexityTier } from "./router.js";
+import {
+  askRouter,
+  complexityTierRungDistance,
+  complexityTiers,
+  isComplexityTier,
+  parseComplexityAnswer,
+  requirementsRouterSystemPrompt,
+  requirementsRoutingStepName,
+  type ComplexityTier,
+} from "./router.js";
 import {
   composeRouterInput,
   isRouterSelfReportComplete,
   levelOneRouterInput,
   parseRouterSelfReport,
   recordRouterInput,
+  requirementsRouterInput,
   routerInputForTicket,
   type ContextLevel,
   type ContextSufficiency,
@@ -60,6 +70,12 @@ export interface EvalDefinition {
   complexityTier?: ComplexityTier;
   // Router evals only; required there.
   expectedTier?: ComplexityTier;
+  // Router evals only, together, never beside ticket keys: a second-pass rating (specs/0032) of
+  // the requirements document at requirementsFile (relative to the evals directory), given the
+  // first pass's tier. requirementsMarkdown is that file's text, read at load.
+  requirementsFile?: string;
+  firstTier?: ComplexityTier;
+  requirementsMarkdown?: string;
   expectedVerdict?: string;
   checkCommands?: string[];
   setupCommands?: string[];
@@ -81,6 +97,8 @@ export interface EvalSelection {
 
 export interface RouterEvaluation {
   expectedTier: ComplexityTier;
+  // Second-pass evals only (specs/0032).
+  firstTier?: ComplexityTier;
   pickedTier: ComplexityTier | null;
   // Picked minus expected in tier rungs; null when the answer did not parse.
   rungDistance: number | null;
@@ -140,7 +158,7 @@ const stageTaskKeys = [
   "specDirectoryName",
   "expectedLintClean",
 ];
-const routerTaskKeys = ["expectedTier", "ticket", "ticketSummary", "ticketExtras"];
+const routerTaskKeys = ["expectedTier", "ticket", "ticketSummary", "ticketExtras", "requirementsFile", "firstTier"];
 const summaryTaskKeys = ["kind", "fixture", "notes", "requiredPhrases", "forbiddenPhrases"];
 const ticketKeys = ["title", "body"];
 
@@ -202,6 +220,16 @@ function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefini
       requireNonEmptyString("ticketExtras");
     }
     if (!isComplexityTier(task.expectedTier)) fail(`expectedTier must be one of ${tierNames}, got ${describe(task.expectedTier)}`);
+    if (task.requirementsFile !== undefined || task.firstTier !== undefined) {
+      if (task.requirementsFile === undefined || task.firstTier === undefined) {
+        fail("requirementsFile and firstTier come together: the second pass rates requirements beside the first rating");
+      }
+      if (task.ticket !== undefined || task.ticketSummary !== undefined || task.ticketExtras !== undefined) {
+        fail("requirementsFile excludes the ticket keys: the second pass never reads the ticket");
+      }
+      requireNonEmptyString("requirementsFile");
+      if (!isComplexityTier(task.firstTier)) fail(`firstTier must be one of ${tierNames}, got ${describe(task.firstTier)}`);
+    }
     if (task.ticket !== undefined) {
       const ticket = task.ticket as Record<string, unknown>;
       if (typeof ticket !== "object" || ticket === null || Array.isArray(ticket)) {
@@ -271,6 +299,14 @@ export function loadEvalDefinitions(
     }
     if (definition.kind === "summary" && !existsSync(join(fixturesDirectory, definition.fixture, issueFileName))) {
       throw new Error(`eval task ${taskFileName}: summary fixture ${JSON.stringify(definition.fixture)} has no ${issueFileName}`);
+    }
+    if (definition.requirementsFile !== undefined) {
+      const evalsDirectory = dirname(tasksDirectory);
+      const requirementsPath = join(evalsDirectory, definition.requirementsFile);
+      if (!existsSync(requirementsPath)) {
+        throw new Error(`eval task ${taskFileName}: requirementsFile ${JSON.stringify(definition.requirementsFile)} not found in ${evalsDirectory}`);
+      }
+      definition.requirementsMarkdown = readFileSync(requirementsPath, "utf8");
     }
     selectedDefinitions.push(definition);
   }
@@ -406,14 +442,17 @@ export interface RouterAnswerScore {
 
 // The router is biased upward by design, so one rung over still passes; two rungs over,
 // any rung under, or an unparseable/ambiguous answer fails (AC-4, AC-4b). Over-shoot
-// that passes is tracked in the track record instead.
-export function scoreRouterAnswer(answerText: string, expectedTier: ComplexityTier): RouterAnswerScore {
+// that passes is tracked in the track record instead. A downgrade eval (expected below the
+// first rating) is exact: one over could be the first tier kept, the very miss it tests (0032 AC18a).
+export function scoreRouterAnswer(answerText: string, expectedTier: ComplexityTier, firstTier?: ComplexityTier): RouterAnswerScore {
   const { complexityTier: pickedTier, complexityLineCount } = parseComplexityAnswer(answerText);
   if (pickedTier === null) {
     return { passed: false, pickedTier: null, rungDistance: null, answerParsed: false, complexityLineCount };
   }
-  const rungDistance = complexityTiers.indexOf(pickedTier) - complexityTiers.indexOf(expectedTier);
-  return { passed: rungDistance === 0 || rungDistance === 1, pickedTier, rungDistance, answerParsed: true, complexityLineCount };
+  const rungDistance = complexityTierRungDistance(expectedTier, pickedTier);
+  const downgradeEval = firstTier !== undefined && complexityTierRungDistance(firstTier, expectedTier) < 0;
+  const passed = rungDistance === 0 || (rungDistance === 1 && !downgradeEval);
+  return { passed, pickedTier, rungDistance, answerParsed: true, complexityLineCount };
 }
 
 // A fixed, plausible ticket identity: only title and body vary per eval, and the router
@@ -421,6 +460,9 @@ export function scoreRouterAnswer(answerText: string, expectedTier: ComplexityTi
 // A ticketSummary keeps the ticket's pointer sentence and replaces its text, as a run's
 // issue-summary.md does; ticketExtras follow the ticket's text, as issue-extras.md does.
 export function evalRouterInput(evalDefinition: EvalDefinition): RouterInput {
+  if (evalDefinition.requirementsMarkdown !== undefined && evalDefinition.firstTier !== undefined) {
+    return requirementsRouterInput(evalDefinition.requirementsMarkdown, evalDefinition.firstTier);
+  }
   if (evalDefinition.ticket === undefined) return levelOneRouterInput(evalDefinition.taskDescription);
   const ticketRouterInput = routerInputForTicket(
     {
@@ -451,13 +493,16 @@ async function runRouterEval(
   let routerCostUsd = 0;
   const routerInput = evalRouterInput(evalDefinition);
   try {
-    const routerAnswer = await askRouter(routerInput, repositoryCopyPath);
+    const routerAnswer =
+      routerInput.givenContextLevel === 3
+        ? await askRouter(routerInput, repositoryCopyPath, requirementsRouterSystemPrompt, requirementsRoutingStepName)
+        : await askRouter(routerInput, repositoryCopyPath);
     answerText = routerAnswer.answerText;
     routerCostUsd = routerAnswer.costUsd;
   } catch (routerError) {
     errorMessage = routerError instanceof Error ? routerError.message : String(routerError);
   }
-  const { passed: tierPassed, ...answerScore } = scoreRouterAnswer(answerText, expectedTier);
+  const { passed: tierPassed, ...answerScore } = scoreRouterAnswer(answerText, expectedTier, evalDefinition.firstTier);
   // Every router call self-reports (R10), so a router eval also fails without a parseable
   // report; checked here so scoreRouterAnswer stays the tier rule alone.
   const selfReport = parseRouterSelfReport(answerText);
@@ -469,6 +514,7 @@ async function runRouterEval(
     kind: "router",
     routerEvaluation: {
       expectedTier,
+      ...(evalDefinition.firstTier !== undefined ? { firstTier: evalDefinition.firstTier } : {}),
       ...answerScore,
       routerCostUsd,
       answerText,
@@ -659,7 +705,8 @@ function routerPickLabel(routerEvaluation: RouterEvaluation): string {
         ? `; context level ${routerEvaluation.givenContextLevel} given, ${routerEvaluation.judgedContextLevel} judged, ` +
           `${routerEvaluation.contextSufficiency}`
         : "";
-  return `picked ${routerEvaluation.pickedTier}, expected ${routerEvaluation.expectedTier} (${distanceLabel})${reportLabel}`;
+  const firstTierLabel = routerEvaluation.firstTier ? ` from first ${routerEvaluation.firstTier}` : "";
+  return `picked ${routerEvaluation.pickedTier}, expected ${routerEvaluation.expectedTier}${firstTierLabel} (${distanceLabel})${reportLabel}`;
 }
 
 function summaryScoreLabel(summaryEvaluation: SummaryEvaluation): string {

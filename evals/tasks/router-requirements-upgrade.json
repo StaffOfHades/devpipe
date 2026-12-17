@@ -1,0 +1,9 @@
+{
+  "kind": "router",
+  "fixture": "calculator",
+  "taskDescription": "Fix 0.1 + 0.2 in the calculator.",
+  "requirementsFile": "requirements/exact-decimal-arithmetic.md",
+  "firstTier": "trivial",
+  "expectedTier": "deep",
+  "notes": "Second-pass regression (specs/0032 AC18): a one-line-sounding task whose requirements reveal a cross-cutting rewrite under an unchanged API with a hand-written decimal type; the router must climb from the first rating's trivial."
+}

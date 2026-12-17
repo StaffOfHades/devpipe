@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ContextLevel, ContextSufficiency, RatedFileName, RoutingDecision, RoutingSource } from "./routerInput.js";
+import type { ComplexityTier } from "./router.js";
 
 // Cost blends four differently priced quantities; these are the quantities. Summed over
 // every model the stage's session used. thinkingTokens are already inside outputTokens.
@@ -55,6 +56,10 @@ export interface RunLogRouting {
   judgedContextLevel: ContextLevel | null;
   contextSufficiency: ContextSufficiency | null;
   contextWhy: string | null;
+  // Absent on lines written before specs/0032 and on review and tickets lines: the tier this
+  // rating picked. Under source "recorded" (a resume) no rating happened: it is the tier read
+  // from complexity.md line 1, the one in force.
+  complexityTier?: ComplexityTier;
 }
 
 export type TicketSummaryOutcome = "written" | "over-limit" | "failed" | "usage-limit" | "interrupted" | "not-triggered";
@@ -82,6 +87,9 @@ export interface RunLogEntry {
   complexityTier: string | null;
   // Absent on lines written before specs/0022; null when the run ended before routing resolved.
   routing: RunLogRouting | null;
+  // Absent on lines written before specs/0032 and on review and tickets lines; null when no
+  // second rating was asked this invocation. A held rating appears here, never in complexityTier.
+  requirementsRouting?: RunLogRouting | null;
   // Absent on lines written before specs/0031; null when nothing was fetched this invocation
   // (no --issue, or a resume).
   ticketContext?: RunLogTicketContext | null;
@@ -124,6 +132,12 @@ export function runLogRouting(routingDecision: RoutingDecision | undefined): Run
     contextSufficiency: routingDecision.selfReport?.contextSufficiency ?? null,
     contextWhy: routingDecision.selfReport?.contextWhy ?? null,
   };
+}
+
+// The pipeline's two ratings name their tier: the top-level complexityTier is only the one in force.
+export function runLogRatedRouting(routingDecision: RoutingDecision | undefined): RunLogRouting | null {
+  const routing = runLogRouting(routingDecision);
+  return routing === null || routingDecision === undefined ? null : { ...routing, complexityTier: routingDecision.complexityTier };
 }
 
 export function runLogFilePath(): string {
