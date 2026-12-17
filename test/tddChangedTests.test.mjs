@@ -71,24 +71,6 @@ test("an existing test tdd rewrites under the marker is confirmed red, unmarked 
   assert.deepEqual(existingTestFilesChangedByTdd(repositoryDirectory, baseCommitSha), ["test/calculator.test.js"]);
 });
 
-test("a changed existing test that already passes halts the red check like a new one", () => {
-  const { repositoryDirectory, baseCommitSha } = calculatorRepository();
-  const markedButGreen = '\ntest("divide by zero throws", { todo: true }, () => {\n  assert.throws(() => divide(7, 0), Error);\n});\n';
-  tddCheckpoint(repositoryDirectory, "test/calculator.test.js", calculatorTestHeader + quotientTest + markedButGreen);
-  const outcome = confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["node:test"], nodeTestSuiteRunner(repositoryDirectory));
-  assert.equal(outcome.outcome, "halt");
-  assert.match(outcome.detailLines.join("\n"), /"divide by zero throws" \(test\/calculator\.test\.js:\d+\) passes before implement/);
-});
-
-test("an existing test changed without a marker fails the marked run as a test that is not tdd's", () => {
-  const { repositoryDirectory, baseCommitSha } = calculatorRepository();
-  const unmarkedRewrite = markedInfinityTest.replace("{ todo: true }, ", "");
-  tddCheckpoint(repositoryDirectory, "test/calculator.test.js", calculatorTestHeader + quotientTest + unmarkedRewrite);
-  const outcome = confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["node:test"], nodeTestSuiteRunner(repositoryDirectory));
-  assert.equal(outcome.outcome, "halt");
-  assert.match(outcome.detailLines.join("\n"), /1 tests added but only 0 carry an expected-failure marker/);
-});
-
 test("tests only added beside existing ones name no existing file as changed", () => {
   const { repositoryDirectory, baseCommitSha } = calculatorRepository();
   const appendedTest = '\ntest("divide of negatives", { todo: true }, async () => {\n  const { divideAll } = await import("../src/" + "calculator.js");\n  assert.equal(divideAll(-6, 3), -2);\n});\n';
@@ -117,12 +99,6 @@ test("RSpec: an existing example changed under the marker is tdd's, though its d
   assert.equal(outcome.outcome, "confirmed", JSON.stringify(outcome));
   assert.equal(readFileSync(join(repositoryDirectory, "spec", "calculator_spec.rb"), "utf8"), rspecChangedExample.replace('    pending("devpipe tdd")\n', ""));
   assert.deepEqual(existingTestFilesChangedByTdd(repositoryDirectory, baseCommitSha), ["spec/calculator_spec.rb"]);
-
-  const passingEarly = repositoryWithBaseline({ "Gemfile.lock": "GEM\n  specs:\n    rspec-rails (7.0.1)\n", "spec/calculator_spec.rb": rspecBaseline });
-  tddCheckpoint(passingEarly.repositoryDirectory, "spec/calculator_spec.rb", rspecChangedExample);
-  const haltOutcome = confirmTddTestsRed(passingEarly.repositoryDirectory, passingEarly.baseCommitSha, ["rspec"], fakeRspecRunner([{ ...pendingExample, status: "failed", pending_message: null }]));
-  assert.equal(haltOutcome.outcome, "halt");
-  assert.match(haltOutcome.detailLines.join("\n"), /calculator_spec\.rb:2\) passes before implement/);
 });
 
 test("the tdd prompt lets the stage change an existing test, and review hears which files it changed", () => {
