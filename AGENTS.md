@@ -41,7 +41,8 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 - `src/worktree.ts` — run branch + worktree under `~/.devpipe/worktrees/` (`DEVPIPE_HOME` relocates), `setupCommands`, spec numbering inputs
 - `src/cleanup.ts` — `devpipe cleanup`: refresh merged runs' spec archives and add `cleanup.md`, remove worktree and local branch; exit 1 when no run worktree exists
 - `src/publish.ts`, `src/knowledgeBundle.ts` — after merge-request: stamp summary frontmatter, refresh `specs/index.md`, push, create or update the MR
-- `src/forge.ts`, `src/tracker.ts` — where code lives vs where tickets live; gh / glab / Bitbucket REST / Jira REST ladders
+- `src/forge.ts`, `src/forges/` — the `Forge` contract (issues, merge requests, reviews) every code-host call goes through, and the project's forge: detected at run start, recorded as `devpipe.forge` in the repository's git config, read from there after; one class per forge (gh / glab / Bitbucket REST) plus the shared command runner
+- `src/tracker.ts`, `src/trackers/` — the `Tracker` contract (fetch with context, create, comment, transition, link) every ticket call goes through, tracker config, and the issue.md / issue-extras.md rendering; one class per tracker (GitHub and GitLab extend the plain forge-issue tracker Bitbucket uses, Jira REST stands alone) plus `ticketContext.ts`, the shared retried reads and the one assembly that applies the caps
 - `src/ticketSummary.ts` — `issue-summary.md`: one tool-less call over issue.md and issue-extras.md, run by pipeline before routing when the two exceed 10000 characters; 66% length limit
 - `src/tickets.ts`, `src/review.ts` — `devpipe tickets <doc>` breakdown and `devpipe review <MR-ref>` standalone review, each with a separate `--post`
 - `src/evals.ts`, `evals/` — eval harness, task definitions, fixtures, committed `evals/results.jsonl`

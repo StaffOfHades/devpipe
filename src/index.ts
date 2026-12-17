@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { recordProjectForge } from "./forge.js";
 import {
   CommandLineUsageError,
   devpipeUsageText,
@@ -26,9 +27,9 @@ import { postStandaloneReview, runStandaloneReview } from "./review.js";
 import { interruptExitCode, RunInterruptedError } from "./runInterruption.js";
 import { publishTicketBreakdown, runTicketBreakdown } from "./tickets.js";
 import {
-  fetchTrackerTicket,
   issueExtrasMarkdown,
   issueTaskDescription,
+  projectTracker,
   publishMergeRequestTicketNote,
   ticketContextRecord,
   trackerTicketMarkdown,
@@ -149,13 +150,18 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
+  const forgeRecord = recordProjectForge(process.cwd());
+  if (forgeRecord.previousForgeName !== undefined && forgeRecord.forgeName !== forgeRecord.previousForgeName) {
+    console.log(`forge: ${forgeRecord.forgeName} recorded (was ${forgeRecord.previousForgeName})`);
+  }
+
   let taskDescription = commandLineArguments.join(" ").trim();
   let issueMarkdown: string | undefined;
   let ticketExtrasMarkdown: string | undefined;
   let fetchedTicketContextRecord: TicketContextRecord | undefined;
   let issueReference: string | undefined;
   if (issueFlagValue && !specFlagValue) {
-    const trackerTicket = fetchTrackerTicket(process.cwd(), issueFlagValue);
+    const trackerTicket = projectTracker(process.cwd()).fetchTicket(issueFlagValue);
     issueMarkdown = trackerTicketMarkdown(trackerTicket);
     ticketExtrasMarkdown = issueExtrasMarkdown(trackerTicket);
     fetchedTicketContextRecord = ticketContextRecord(trackerTicket);

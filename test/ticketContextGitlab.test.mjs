@@ -82,11 +82,11 @@ function richGitlabFixture() {
 }
 
 async function fetchGitlabTicket(fixture) {
-  const { fetchTrackerTicket, trackerTicketMarkdown, issueExtrasMarkdown } = await import(trackerModulePath);
+  const { projectTracker, trackerTicketMarkdown, issueExtrasMarkdown } = await import(trackerModulePath);
   const fakeClis = installFakeTrackerClis(fixture);
   try {
     const repositoryDirectory = trackerRepository("gitlab");
-    const { result: trackerTicket, capturedLines } = await captureConsoleLines(() => fetchTrackerTicket(repositoryDirectory, "27"));
+    const { result: trackerTicket, capturedLines } = await captureConsoleLines(() => projectTracker(repositoryDirectory).fetchTicket("27"));
     return {
       trackerTicket,
       issueText: trackerTicketMarkdown(trackerTicket),
