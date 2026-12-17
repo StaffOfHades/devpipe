@@ -56,8 +56,9 @@ export interface RunLogRouting {
   judgedContextLevel: ContextLevel | null;
   contextSufficiency: ContextSufficiency | null;
   contextWhy: string | null;
-  // Absent on lines written before specs/0032 and on review and tickets lines: which tier this
-  // rating picked, since a run's top-level complexityTier is the effective one.
+  // Absent on lines written before specs/0032 and on review and tickets lines: the tier this
+  // rating picked. Under source "recorded" (a resume) no rating happened: it is the tier read
+  // from complexity.md line 1, the one in force.
   complexityTier?: ComplexityTier;
 }
 

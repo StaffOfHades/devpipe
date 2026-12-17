@@ -40,7 +40,8 @@ Status-quo layout plus a `--route-tier <tier>` flag as the approval path for a t
 
 ## Deferred and follow-ups
 
-- Review follow-ups, not addressed in this change: resume run-log lines show the effective tier under source `recorded`, which reads like a first rating; `--route-tier` on a fresh run is refused only after the run has started; a hand-edited complexity.md skips the second pass with no console line; no test covers a two-rung halt under `--stages` or the halt's resume command on a `--from solution` resume.
+- Review follow-ups, addressed 2026-12-17: `--route-tier` without `--spec` is a usage error before any run starts; a hand-edited complexity.md prints one route line, and an edit made while plan runs sets the tier for the rest of that run; a test covers the two-rung halt under `--stages`.
+- Review follow-ups, not addressed: resume run-log lines show the effective tier under source `recorded` (the field's comment now says so); no test covers the halt's resume command on a `--from solution` resume.
 - Not taken: a typed complexity-record module, the routing module split, re-halting on resume without the flag.
 - Out of scope: routing on research.md or later, more than two ratings, changing the (stage, tier) table or escalation ladder, comparing one versus two ratings on cost or quality.
 - Pre-0017 spec folders carry a complexity.md committed by adoption; it reads as hand-edited and binds.

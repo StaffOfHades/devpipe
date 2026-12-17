@@ -439,6 +439,19 @@ test("an uncommitted hand edit of a first-only complexity.md binds: its tier run
   assert.deepEqual(stageNames(resumed), ["implement", "review"], "trivial skips solution and tdd");
 });
 
+test("a hand edit of complexity.md made while plan runs binds in the same run: its tier sets the later stages and a console line says so (AC12)", async () => {
+  const run = await runDevpipe({
+    checkoutDirectory: committedCheckout(),
+    firstTier: "deep",
+    stages: { ...throughSolution, plan: { write: { "requirements.md": resolvedRequirements, "complexity.md": "COMPLEXITY: standard\n" } } },
+  });
+  assert.equal(run.secondCalls.length, 0, describeRun(run));
+  assert.deepEqual(stageModels(run, "plan"), [opusModelIdentifier], "plan ran on the first tier, before the edit");
+  assert.deepEqual(stageModels(run, "solution"), [sonnetModelIdentifier], "the edited tier, standard");
+  assert.ok(run.consoleLines.some((line) => /^route: standard binds — complexity\.md was edited by hand/.test(line)), describeRun(run));
+  assert.equal(run.runLogLine.complexityTier, "standard");
+});
+
 test("a committed human edit that keeps the tier still binds: no second call (AC12)", async () => {
   const folder = await firstRatedFolder({ files: { "requirements.md": resolvedRequirements, "research.md": researchDocument } });
   const complexityPath = join(folder.specDirectory, "complexity.md");
@@ -483,6 +496,25 @@ test("--stages with plan and a later stage rates twice: the second pass after pl
   assert.deepEqual(run.secondCalls[0].stageCallsBefore, ["plan"]);
   assert.deepEqual(stageModels(run, "solution"), [sonnetModelIdentifier]);
   assert.equal(run.outcome, "completed (manual stages)");
+});
+
+test("a two-rung jump in a --stages run halts after plan with approve and keep commands that resume the listed stages after plan (AC3b, AC6a)", async () => {
+  const run = await runDevpipe({
+    checkoutDirectory: committedCheckout(),
+    firstTier: "deep",
+    secondAnswer: secondRating("trivial"),
+    options: { onlyStages: ["plan", "research", "solution"] },
+  });
+  assert.match(run.outcome, /^halt: route tier jump deep → trivial/, describeRun(run));
+  assert.deepEqual(stageNames(run), ["plan"]);
+  const commands = resumeLines(run);
+  for (const tier of ["trivial", "deep"]) {
+    assert.ok(
+      commands.some((line) => line.includes(`--route-tier ${tier}`) && /--stages research,solution$/.test(line)),
+      `a --stages resume command with --route-tier ${tier}:\n${commands.join("\n")}`,
+    );
+  }
+  assert.match(run.complexityRecord, /^COMPLEXITY: deep\n/);
 });
 
 test("--stages with plan alone, or without plan, rates once (AC3b)", async () => {

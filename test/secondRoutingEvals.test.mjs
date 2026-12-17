@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const evalsModulePath = "../dist/evals.js";
 const routerInputModulePath = "../dist/routerInput.js";
 const committedTasksDirectory = join(dirname(fileURLToPath(import.meta.url)), "..", "evals", "tasks");
-const tierOrder = ["trivial", "standard", "deep"];
+const { complexityTiers } = await import("../dist/router.js");
 
 const requirementsText = "# 0001 — Add clamp\n\n## Acceptance criteria\n\n1. clamp(value, low, high) bounds value to [low, high].\n";
 
@@ -93,7 +93,7 @@ test("the committed router evals rate requirements in all three directions: a do
     (definition) => definition.kind === "router" && definition.firstTier !== undefined,
   );
   const directions = new Set(
-    requirementsDefinitions.map((definition) => Math.sign(tierOrder.indexOf(definition.expectedTier) - tierOrder.indexOf(definition.firstTier))),
+    requirementsDefinitions.map((definition) => Math.sign(complexityTiers.indexOf(definition.expectedTier) - complexityTiers.indexOf(definition.firstTier))),
   );
   assert.deepEqual([...directions].sort(), [-1, 0, 1]);
 });

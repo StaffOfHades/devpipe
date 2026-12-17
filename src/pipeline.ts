@@ -1238,8 +1238,15 @@ export async function runPipeline(
       resumeFlags: string,
       resumeTarget: string,
     ): Promise<RequirementsRoutingHalt | undefined> => {
+      if (complexityTier === undefined) return undefined;
+      const routingState = requirementsRoutingState(specDirectory, pinnedComplexityTier !== undefined);
+      if (routingState === "hand-edited") {
+        // complexityTier was read before plan ran, so an edit made during plan is applied here.
+        complexityTier = parseComplexityTier(readSpecArtifact(specDirectory, complexityFileName));
+        console.log(`route: ${complexityTier} binds — complexity.md was edited by hand, so no second rating is asked`);
+      }
+      if (routingState !== "due") return undefined;
       const firstTier = complexityTier;
-      if (firstTier === undefined || !requirementsRoutingDue(specDirectory, pinnedComplexityTier !== undefined)) return undefined;
       runStepTracker.currentStep = requirementsRoutingStepName;
       const requirementsRouting = await resolveRequirementsTier(
         specDirectory,
@@ -1943,11 +1950,11 @@ type RequirementsRouting =
 
 // The record is the idempotence check (AC13): a second rating applied or held, or a pin, means
 // no call; so does a hand-edited complexity.md (AC12), whose tier binds as written.
-function requirementsRoutingDue(specDirectory: string, pinnedThisRun: boolean): boolean {
-  if (pinnedThisRun || !existsSync(join(specDirectory, requirementsFileName))) return false;
+function requirementsRoutingState(specDirectory: string, pinnedThisRun: boolean): "due" | "settled" | "hand-edited" {
+  if (pinnedThisRun || !existsSync(join(specDirectory, requirementsFileName))) return "settled";
   const complexityRecord = readSpecArtifact(specDirectory, complexityFileName);
-  if (complexityRecord === "" || complexityRecordSettlesRouting(complexityRecord)) return false;
-  return !specFileEditedSinceCodeWrote(specDirectory, complexityFileName);
+  if (complexityRecord === "" || complexityRecordSettlesRouting(complexityRecord)) return "settled";
+  return specFileEditedSinceCodeWrote(specDirectory, complexityFileName) ? "hand-edited" : "due";
 }
 
 function applyApprovedRouteTier(specDirectory: string, approvedTier: ComplexityTier): void {
