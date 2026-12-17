@@ -2,21 +2,32 @@ import { query, type Options, type SDKUserMessage } from "@anthropic-ai/claude-a
 import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
 import { paint, StageProgress } from "./terminal.js";
 
+const tokenUsageKinds = [
+  "inputTokens",
+  "outputTokens",
+  "thinkingTokens",
+  "cacheReadInputTokens",
+  "cacheCreationInputTokens",
+] as const;
+
 // Cost blends four differently priced quantities; these are the quantities. Summed over
 // every model the stage's session used. thinkingTokens are already inside outputTokens.
-export interface StageTokenUsage {
-  inputTokens: number;
-  outputTokens: number;
-  thinkingTokens: number;
-  cacheReadInputTokens: number;
-  cacheCreationInputTokens: number;
+export type StageTokenUsage = Record<(typeof tokenUsageKinds)[number], number>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function carriesModelUsage(resultMessage: unknown): resultMessage is { modelUsage: Record<string, unknown> } {
+  return isRecord(resultMessage) && isRecord(resultMessage.modelUsage);
 }
 
 // Reads the SDK result message's per-model usage. In a streaming-input (interactive)
 // session each result carries the running total, so the latest result is the stage's total.
 export function stageTokenUsageFromResult(resultMessage: unknown): StageTokenUsage | undefined {
-  const modelUsage = (resultMessage as { modelUsage?: Record<string, Partial<StageTokenUsage>> }).modelUsage;
-  if (!modelUsage || Object.keys(modelUsage).length === 0) return undefined;
+  if (!carriesModelUsage(resultMessage)) return undefined;
+  const usageOfEachModel = Object.values(resultMessage.modelUsage).filter(isRecord);
+  if (usageOfEachModel.length === 0) return undefined;
   const totalUsage: StageTokenUsage = {
     inputTokens: 0,
     outputTokens: 0,
@@ -24,10 +35,8 @@ export function stageTokenUsageFromResult(resultMessage: unknown): StageTokenUsa
     cacheReadInputTokens: 0,
     cacheCreationInputTokens: 0,
   };
-  for (const usageOfOneModel of Object.values(modelUsage)) {
-    for (const tokenKind of Object.keys(totalUsage) as Array<keyof StageTokenUsage>) {
-      totalUsage[tokenKind] += Number(usageOfOneModel[tokenKind] ?? 0);
-    }
+  for (const usageOfOneModel of usageOfEachModel) {
+    for (const tokenKind of tokenUsageKinds) totalUsage[tokenKind] += Number(usageOfOneModel[tokenKind] ?? 0);
   }
   return totalUsage;
 }
