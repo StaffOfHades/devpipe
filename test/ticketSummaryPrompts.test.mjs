@@ -8,13 +8,14 @@ import { fileURLToPath } from "node:url";
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 const promptText = (promptFileName) => readFileSync(join(repositoryRoot, "prompts", promptFileName), "utf8");
 
-test("the summary's system prompt lives in prompts/issue-summary.md and defines its section template and the 66% limit (AC2, AC4c)", () => {
+test("the summary's system prompt lives in prompts/issue-summary.md and defines its section template and the percent limit (AC2, AC4c)", async () => {
+  const { ticketSummaryPercentLimit } = await import("../dist/ticketSummary.js");
   assert.ok(existsSync(join(repositoryRoot, "prompts", "issue-summary.md")), "prompts/issue-summary.md exists");
   const summaryPrompt = promptText("issue-summary.md").toLowerCase();
   for (const sectionName of ["goal", "decisions", "constraints", "open questions"]) {
     assert.ok(summaryPrompt.includes(sectionName), `the template names a ${sectionName} section`);
   }
-  assert.ok(summaryPrompt.includes("66%"), "the prompt states the length limit");
+  assert.ok(summaryPrompt.includes(`${ticketSummaryPercentLimit}%`), "the prompt states the length limit");
 });
 
 test("the summary prompt names every section the shape check expects, in order, and the exact empty-section text (owner, 2026-12-07)", async () => {

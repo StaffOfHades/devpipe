@@ -9,6 +9,7 @@ import { resolveComplexityTier, runStage, type StageRunResult } from "./pipeline
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
 import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "./runLog.js";
 import { levelOneRouterInput, type RoutingDecision } from "./routerInput.js";
+import { ticketsFileName } from "./specFormat.js";
 import { pipelineStages } from "./stages.js";
 import { projectTracker, type Tracker } from "./tracker.js";
 
@@ -61,7 +62,7 @@ export function publishTicketBreakdown(repositoryDirectory: string, documentPath
   const documentPath = isAbsolute(documentPathArgument)
     ? documentPathArgument
     : resolve(repositoryDirectory, documentPathArgument);
-  const ticketsFilePath = join(dirname(documentPath), "tickets.md");
+  const ticketsFilePath = join(dirname(documentPath), ticketsFileName);
   if (!existsSync(ticketsFilePath)) {
     throw new Error(
       `no proposal found at ${ticketsFilePath} — run devpipe tickets ${documentPathArgument} first, ` +
@@ -195,7 +196,7 @@ export async function runTicketBreakdown(
     stageResults.push(stageResult);
     console.log(formatStageDone("tickets", stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
 
-    const ticketsFilePath = join(documentDirectory, "tickets.md");
+    const ticketsFilePath = join(documentDirectory, ticketsFileName);
     const proposedSections = existsSync(ticketsFilePath)
       ? parseTicketsDocument(readFileSync(ticketsFilePath, "utf8"))
       : [];

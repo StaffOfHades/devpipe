@@ -312,16 +312,16 @@ test("the reader folds filed marks over entries: unfiled entries carry no issue-
 });
 
 test("observations.md is linted like any working spec document: over the line cap is a finding", async () => {
-  const { lintSpecFolder } = await import(specFormatModulePath);
+  const { lintSpecFolder, specDocumentLineCap } = await import(specFormatModulePath);
   const specDirectory = mkdtempSync(join(tmpdir(), "devpipe-observations-lint-"));
   writeFileSync(join(specDirectory, "requirements.md"), "# r\n");
-  const observationLines = Array.from({ length: 161 }, (_, index) => `friction ${index + 1}`);
+  const observationLines = Array.from({ length: specDocumentLineCap + 1 }, (_, index) => `friction ${index + 1}`);
   writeFileSync(join(specDirectory, "observations.md"), `${observationLines.join("\n")}\n`);
 
   const findings = lintSpecFolder(specDirectory);
 
   assert.ok(
-    findings.some((finding) => finding.fileName === "observations.md" && /161 lines, cap is 160/.test(finding.finding)),
+    findings.some((finding) => finding.fileName === "observations.md" && finding.finding === `${specDocumentLineCap + 1} lines, cap is ${specDocumentLineCap}`),
     JSON.stringify(findings),
   );
 });

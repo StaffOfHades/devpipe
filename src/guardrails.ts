@@ -3,7 +3,8 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { HookCallback } from "@anthropic-ai/claude-agent-sdk";
 import { canonicalPath, summaryFileRelativePath } from "./specRepository.js";
-import { observationsFileName } from "./specFormat.js";
+import { implementationNotesFileName, observationsFileName, tddPlanFileName } from "./specFormat.js";
+import { devpipeConfigFileName } from "./worktree.js";
 import { isTddWritablePath, tddStubToken } from "./tdd.js";
 
 // What a stage may write with Write/Edit. Bash writes are bounded only by the
@@ -66,7 +67,7 @@ function protectedPathReason(absoluteFilePath: string, workingDirectory: string)
   ) {
     return ".claude/settings*.json and .claude/hooks are read-only for stages";
   }
-  if (isSamePath(absoluteFilePath, join(workingDirectory, ".devpipe.json"))) {
+  if (isSamePath(absoluteFilePath, join(workingDirectory, devpipeConfigFileName))) {
     return ".devpipe.json (validation commands, tracker config) is read-only for stages";
   }
   const gitEntry = join(workingDirectory, ".git");
@@ -97,9 +98,9 @@ export function fileWriteDenialReason(filePath: string, context: GuardrailContex
     }
     case "spec-folder-and-tests": {
       if (insideSpecFolder) {
-        return basename(absoluteFilePath) === "plan.md" || isObservationsFile(absoluteFilePath, context.specDirectory)
+        return basename(absoluteFilePath) === tddPlanFileName || isObservationsFile(absoluteFilePath, context.specDirectory)
           ? undefined
-          : `the ${context.stageName} stage may write only plan.md and ${observationsFileName} inside ${context.specDirectory}`;
+          : `the ${context.stageName} stage may write only ${tddPlanFileName} and ${observationsFileName} inside ${context.specDirectory}`;
       }
       if (!isWithin(absoluteFilePath, context.workingDirectory)) {
         return `the ${context.stageName} stage writes only inside ${context.workingDirectory}`;
@@ -113,9 +114,9 @@ export function fileWriteDenialReason(filePath: string, context: GuardrailContex
     }
     case "repository": {
       if (insideSpecFolder) {
-        return basename(absoluteFilePath) === "implementation-notes.md" || isObservationsFile(absoluteFilePath, context.specDirectory)
+        return basename(absoluteFilePath) === implementationNotesFileName || isObservationsFile(absoluteFilePath, context.specDirectory)
           ? undefined
-          : `the ${context.stageName} stage may write only implementation-notes.md and ${observationsFileName} inside ${context.specDirectory}`;
+          : `the ${context.stageName} stage may write only ${implementationNotesFileName} and ${observationsFileName} inside ${context.specDirectory}`;
       }
       if (isWithin(absoluteFilePath, context.workingDirectory)) return undefined;
       return `the ${context.stageName} stage writes only inside ${context.workingDirectory}`;

@@ -271,25 +271,27 @@ test("a summary over 66% of its input is written and committed, then the run hal
   assert.equal(run.runLogLine.ticketContext.summaryRatio, 0.9);
 });
 
-test("the 66% limit is inclusive and counts issue-extras.md: 660 of 1000 characters continues, 661 halts (AC4c, AC4d)", async () => {
+test("the percent limit is inclusive and counts issue-extras.md: exactly at it of 1000 characters continues, one over halts (AC4c, AC4d)", async () => {
+  const { ticketSummaryPercentLimit } = await import(ticketSummaryModulePath);
+  const charactersAtLimit = ticketSummaryPercentLimit * 10;
   const issueOfSixHundred = issueMarkdownOfLength(600);
   const extrasOfFourHundred = "e".repeat(399) + "\n";
   const atLimit = await runIssuePipeline({
     issueMarkdown: issueOfSixHundred,
     issueExtrasMarkdown: extrasOfFourHundred,
-    askTicketSummary: answer("s".repeat(660)),
+    askTicketSummary: answer("s".repeat(charactersAtLimit)),
   });
-  assert.equal(atLimit.claudeCalls, 1, "at 66% the run continues to routing");
+  assert.equal(atLimit.claudeCalls, 1, "at the limit the run continues to routing");
   assert.equal(atLimit.runLogLine.ticketContext.summaryOutcome, "written");
-  assert.equal(atLimit.runLogLine.ticketContext.summaryRatio, 0.66);
+  assert.equal(atLimit.runLogLine.ticketContext.summaryRatio, charactersAtLimit / 1000);
   const overLimit = await runIssuePipeline({
     issueMarkdown: issueOfSixHundred,
     issueExtrasMarkdown: extrasOfFourHundred,
-    askTicketSummary: answer("s".repeat(661)),
+    askTicketSummary: answer("s".repeat(charactersAtLimit + 1)),
   });
   assert.equal(overLimit.claudeCalls, 0, "one character over halts");
   assert.match(overLimit.runLogLine.outcome, /^halt: /);
-  assert.ok(overLimit.consoleLines.some((line) => line.includes("66.1%")), overLimit.consoleLines.join("\n"));
+  assert.ok(overLimit.consoleLines.some((line) => line.includes(`${ticketSummaryPercentLimit}.1%`)), overLimit.consoleLines.join("\n"));
 });
 
 test("the run log records the cap counts, the summary's outcome and ratio, and its stage entry, schema 1 (AC6c, AC2b)", async () => {
@@ -349,7 +351,8 @@ test("an owner's trim of a halted summary is committed as `human: edit issue-sum
 
 test("askTicketSummary makes one query() on the summary model with no tools and no MCP server (AC2)", async () => {
   const { askTicketSummary, ticketSummaryModelIdentifier } = await import(ticketSummaryModulePath);
-  assert.equal(ticketSummaryModelIdentifier, "claude-sonnet-5-5");
+  const { sonnetModelIdentifier } = await import("../dist/router.js");
+  assert.equal(ticketSummaryModelIdentifier, sonnetModelIdentifier);
   writeFileSync(claudeArgumentLogPath, "");
   const workingDirectory = mkdtempSync(join(tmpdir(), "devpipe-summary-ask-"));
   await assert.rejects(askTicketSummary(`${issueMarkdownText}`, workingDirectory));

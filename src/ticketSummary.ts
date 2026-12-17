@@ -1,14 +1,15 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
 import { loadPromptFile } from "./prompts.js";
+import { issueExtrasFileName, issueFileName } from "./specFormat.js";
+import { sonnetModelIdentifier } from "./router.js";
 import { stageTokenUsageFromResult, type StageTokenUsage } from "./runLog.js";
 import { StageProgress } from "./terminal.js";
 
 // The summary runs before routing and the router reads its output, so its model cannot be
 // routed: one fixed model at every tier (specs/0031, owner 2026-12-05).
-export const ticketSummaryModelIdentifier = "claude-sonnet-5-5";
+export const ticketSummaryModelIdentifier = sonnetModelIdentifier;
 export const ticketSummaryStepName = "issue-summary";
-export const ticketSummaryFileName = "issue-summary.md";
 export const ticketSummaryPercentLimit = 66;
 export const ticketSummarySectionHeadings = [
   "Goal",
@@ -32,8 +33,8 @@ export interface TicketSummaryAnswer {
 
 // The input is the record as written, verbatim (AC4b): nothing refetched, no URL followed.
 export function ticketSummaryPrompt(issueMarkdown: string, issueExtrasMarkdown: string | undefined): string {
-  const extrasSection = issueExtrasMarkdown === undefined ? "" : `\n\nissue-extras.md:\n\n${issueExtrasMarkdown}`;
-  return `issue.md:\n\n${issueMarkdown}${extrasSection}`;
+  const extrasSection = issueExtrasMarkdown === undefined ? "" : `\n\n${issueExtrasFileName}:\n\n${issueExtrasMarkdown}`;
+  return `${issueFileName}:\n\n${issueMarkdown}${extrasSection}`;
 }
 
 export function ticketSummaryRatio(summaryText: string, inputCharacterCount: number): number {

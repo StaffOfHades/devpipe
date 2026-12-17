@@ -33,7 +33,7 @@ test("takeEvalKindFlag accepts router, stage and summary, rejects anything else"
   assert.deepEqual(evalArguments, ["--only", "x"]);
   assert.equal(takeEvalKindFlag(["--kind", "stage"]), "stage");
   assert.equal(takeEvalKindFlag([]), undefined);
-  assert.throws(() => takeEvalKindFlag(["--kind", "routers"]), /--kind must be router, stage or summary, got routers/);
+  assert.throws(() => takeEvalKindFlag(["--kind", "routers"]), /--kind must be stage, router or summary, got routers/);
 });
 
 test("takeBooleanFlag removes only the named flag", () => {
