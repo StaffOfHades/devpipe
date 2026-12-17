@@ -6,7 +6,8 @@ tags: [refactor, modules, sdk, portability]
 generated:
   by: claude-code
   at: "2026-12-17T00:00:00.000Z"
-sources: []
+sources:
+  - "https://github.com/StaffOfHades/devpipe/pull/71"
 ---
 
 # One agent session seam
