@@ -4,7 +4,15 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { detectForge, forgeNamed, projectForgeName, recordProjectForge, recordedForgeName, requireProjectForge } from "../dist/forge.js";
+import {
+  detectForge,
+  forgeNamed,
+  parseMergeRequestNumber,
+  projectForgeName,
+  recordProjectForge,
+  recordedForgeName,
+  requireProjectForge,
+} from "../dist/forge.js";
 import { fetchMergeRequestStatus } from "../dist/cleanup.js";
 
 function gitIn(directory, ...gitArguments) {
@@ -90,4 +98,21 @@ test("a worktree reads the record its repository holds", () => {
   const worktreePath = join(mkdtempSync(join(tmpdir(), "devpipe-forge-worktree-")), "run");
   gitIn(repositoryDirectory, "worktree", "add", "--quiet", "-b", "devpipe/0001-x", worktreePath);
   assert.equal(projectForgeName(worktreePath), "gitlab");
+});
+
+test("parses MR numbers from all three forge URL shapes", () => {
+  assert.equal(parseMergeRequestNumber("https://github.com/owner/repo/pull/6"), "6");
+  assert.equal(parseMergeRequestNumber("https://gitlab.com/owner/repo/-/merge_requests/12"), "12");
+  assert.equal(parseMergeRequestNumber("https://bitbucket.org/owner/repo/pull-requests/3"), "3");
+});
+
+test("parses bare and hash-prefixed numbers", () => {
+  assert.equal(parseMergeRequestNumber("7"), "7");
+  assert.equal(parseMergeRequestNumber("#7"), "7");
+  assert.equal(parseMergeRequestNumber("  #7  "), "7");
+});
+
+test("rejects references with no number", () => {
+  assert.throws(() => parseMergeRequestNumber("main"), /cannot parse/);
+  assert.throws(() => parseMergeRequestNumber(""), /cannot parse/);
 });
