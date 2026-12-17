@@ -47,6 +47,6 @@ Status-quo layout plus a `--route-tier <tier>` flag as the approval path for a t
 
 ## Verification
 
-Unit, 2026-12-16: `npm test` passed, 444 tests, 0 failing. The routing tests use injected classifiers and a fake stage CLI, so they spend no tokens; they cover ordering, overrides, resume, skips, the record and the run log. Review probed the two-rung halt and its approve and keep commands by hand with the same fake CLI.
+Unit, 2026-12-17: `npm test` passed, 459 tests, 0 failing, on the branch merged with master. The routing tests use injected classifiers and a fake stage CLI, so they spend no tokens; they cover ordering, overrides, resume, skips, the record and the run log. Review probed the two-rung halt and its approve and keep commands by hand with the same fake CLI.
 
 Untested live: no `devpipe eval` run (paid, owner's call), so the three new requirements router evals (downgrade, upgrade, hold) have not been shown to pass, and Haiku's movement on the requirements prompt is unmeasured. No live run has reached a two-rung halt or `--route-tier`.

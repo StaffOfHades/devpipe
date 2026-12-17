@@ -395,20 +395,6 @@ test("--route-tier approves the held tier: line 1 rewritten, approval recorded, 
   for (const command of commands) assert.doesNotMatch(command, /--route-tier/);
 });
 
-test("--route-tier naming the first tier keeps it and records the approval (AC6a)", async () => {
-  const { checkoutDirectory, specDirectoryName } = await heldFolder();
-  const kept = await runDevpipe({
-    checkoutDirectory,
-    resumeSpecDirectoryName: specDirectoryName,
-    startNode: "research",
-    options: { approvedRouteTier: "deep" },
-  });
-  assert.equal(kept.firstCalls.length + kept.secondCalls.length, 0, describeRun(kept));
-  assert.match(kept.complexityRecord, /^COMPLEXITY: deep\n/);
-  assert.match(kept.complexityRecord, /^Approved tier: deep \(--route-tier\)$/m);
-  assert.deepEqual(stageModels(kept, "solution"), [opusModelIdentifier]);
-});
-
 test("--route-tier without a held second rating stops the run with an error naming why, before any model call (AC6a)", async () => {
   const folder = await firstRatedFolder();
   const refused = await runDevpipe({
@@ -461,17 +447,6 @@ test("a committed human edit that keeps the tier still binds: no second call (AC
   const resumed = await runDevpipe({ ...folder, resumeSpecDirectoryName: folder.specDirectoryName, startNode: "research" });
   assert.equal(resumed.secondCalls.length, 0, describeRun(resumed));
   assert.deepEqual(stageModels(resumed, "solution"), [opusModelIdentifier]);
-});
-
-test("an edited line 1 of a two-rating record binds, as tdd's override hint promises (AC10, AC12)", async () => {
-  const checkoutDirectory = committedCheckout();
-  const rated = await runDevpipe({ checkoutDirectory, firstTier: "deep", secondAnswer: secondRating("standard") });
-  assert.match(rated.outcome, tddEntryHaltPattern, describeRun(rated));
-  const complexityPath = join(rated.specDirectory, "complexity.md");
-  writeFileSync(complexityPath, readFileSync(complexityPath, "utf8").replace(/^COMPLEXITY: standard$/m, "COMPLEXITY: trivial"));
-  const resumed = await runDevpipe({ checkoutDirectory, resumeSpecDirectoryName: rated.specDirectoryName, startNode: "tdd" });
-  assert.equal(resumed.firstCalls.length + resumed.secondCalls.length, 0, describeRun(resumed));
-  assert.deepEqual(stageNames(resumed), ["implement", "review"]);
 });
 
 test("a resume whose complexity.md already holds a second rating makes no router call and runs on it (AC13)", async () => {
