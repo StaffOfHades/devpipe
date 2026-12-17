@@ -6,7 +6,8 @@ tags: [refactor, pipeline, gates]
 generated:
   by: claude-code
   at: "2026-12-17T00:00:00.000Z"
-sources: []
+sources:
+  - "https://github.com/StaffOfHades/devpipe/pull/72"
 ---
 
 # One gate table for both loops
