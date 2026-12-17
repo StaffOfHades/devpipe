@@ -90,7 +90,7 @@ Two ideas drive the design:
    never fixes. Writes `review.md` ending
    in `VERDICT: APPROVE` or `VERDICT: REQUEST_CHANGES`; code parses the
    verdict. It also writes `review-tier-1.md`, the map of what a human must
-   read; a missing map, 5 or more tier 1 entries, or a map over 120 lines
+   read; a missing map, 5 or more tier 1 entries, or a map over 160 lines
    halts the run. REQUEST_CHANGES feeds back to implement (also escalating),
    capped at 2 iterations.
 10. **Merge request** — Haiku (Read/Write/Edit, spec folder and summary only) writes the feature summary

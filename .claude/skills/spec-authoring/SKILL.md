@@ -39,7 +39,7 @@ Each unit of work gets `specs/NNNN-slug/` containing:
 5. Reference code as `path/to/file.ts:123`. No fenced blocks of any kind in working spec documents —
    not code, not command output, not logs: summarize what output showed in a line instead.
 6. Check earlier specs in `specs/` for conflicting or related decisions before writing new ones.
-7. Hard cap 120 lines per document. If you exceed it, you are narrating instead of specifying.
+7. Hard cap 160 lines per document. If you exceed it, you are narrating instead of specifying.
 
 ## Committed summary
 
