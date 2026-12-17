@@ -1,11 +1,12 @@
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { projectTracker, publishMergeRequestTicketNote } from "../dist/tracker.js";
-import { installFakeForgeClis } from "./helpers/fakeForgeCli.mjs";
+import { projectTracker } from "../dist/tracker.js";
+import { ForgeIssueTracker } from "../dist/trackers/forgeIssueTracker.js";
+import { JiraTracker } from "../dist/trackers/jira.js";
 
 function repositoryWith(devpipeConfig, remoteUrl) {
   const repositoryDirectory = mkdtempSync(join(tmpdir(), "devpipe-tracker-test-"));
@@ -13,12 +14,6 @@ function repositoryWith(devpipeConfig, remoteUrl) {
   if (remoteUrl !== undefined) execFileSync("git", ["remote", "add", "origin", remoteUrl], { cwd: repositoryDirectory, stdio: "pipe" });
   if (devpipeConfig !== undefined) writeFileSync(join(repositoryDirectory, ".devpipe.json"), JSON.stringify(devpipeConfig));
   return repositoryDirectory;
-}
-
-function withFakeClis(testContext, responsesByCliName) {
-  const fakeClis = installFakeForgeClis(responsesByCliName);
-  testContext.after(() => fakeClis.restore());
-  return fakeClis;
 }
 
 function capturedConsoleLines(testContext) {
@@ -43,55 +38,58 @@ test("every tracker implements the whole contract; the config picks it, the forg
   assert.throws(() => projectTracker(repositoryWith(undefined)), /cannot detect tracker/);
 });
 
-test("a forge's issues as tracker: tickets are written through the forge, transitions and links are declined", (testContext) => {
-  const fakeClis = withFakeClis(testContext, { gh: { "issue create": "https://github.com/o/p/issues/13\n", "issue comment": "" } });
+test("a forge's issues as tracker: tickets go through the Forge contract, transitions and links are declined", (testContext) => {
+  const forgeIssue = { forgeName: "github", issueReference: "#13", url: "https://github.com/o/p/issues/13", title: "New", body: "Body" };
+  const forge = { forgeName: "github", fetchIssue: mock.fn(() => forgeIssue), createIssue: mock.fn(() => forgeIssue), commentOnIssue: mock.fn() };
   const capturedLines = capturedConsoleLines(testContext);
-  const tracker = projectTracker(repositoryWith({ tracker: "github" }));
-  assert.deepEqual(tracker.createTicket("New", "Body"), { trackerType: "github", ticketReference: "#13", url: "https://github.com/o/p/issues/13", title: "New", body: "Body" });
+  const tracker = new ForgeIssueTracker(forge);
+  const expectedTicket = { trackerType: "github", ticketReference: "#13", url: "https://github.com/o/p/issues/13", title: "New", body: "Body" };
+  assert.equal(tracker.trackerType, "github");
+  assert.deepEqual(tracker.fetchTicket("13"), expectedTicket);
+  assert.deepEqual(tracker.createTicket("New", "Body"), expectedTicket);
   tracker.commentOnTicket("#13", "note");
   assert.equal(tracker.transitionTicket("#13", "In Review"), false);
   tracker.linkTickets("#13", "#12");
+  assert.deepEqual(forge.fetchIssue.mock.calls[0].arguments, ["13"]);
+  assert.deepEqual(forge.createIssue.mock.calls[0].arguments, ["New", "Body"]);
+  assert.deepEqual(forge.commentOnIssue.mock.calls.map((call) => call.arguments), [["#13", "note"]]);
   assert.deepEqual(capturedLines, ['ticket: github has no workflow transitions — skipping "In Review"']);
-  assert.deepEqual(fakeClis.calls().map((call) => call.cliArguments.join(" ")), ["issue create --title New --body Body", "issue comment 13 --body note"]);
 });
 
-test("jira: create needs a project key, and the merge-request note comments then transitions by name", (testContext) => {
+test("jira: create needs a project key; writes post the documented bodies and a transition is matched by name", (testContext) => {
   for (const [name, value] of Object.entries({ JIRA_BASE_URL: "https://jira.example.com/", JIRA_EMAIL: "a@example.com", JIRA_API_TOKEN: "token" })) {
     const savedValue = process.env[name];
     process.env[name] = value;
     testContext.after(() => (savedValue === undefined ? delete process.env[name] : (process.env[name] = savedValue)));
   }
-  const fakeClis = withFakeClis(testContext, {
-    curl: {
-      "/rest/api/2/issue": { key: "PLAT-9" },
-      "/rest/api/2/issue/PLAT-9/comment": {},
-      "/rest/api/2/issue/PLAT-9/transitions": { transitions: [{ id: "31", name: "In Review" }] },
-      "/rest/api/2/issueLink": {},
-    },
-  });
+  const responseByApiPath = {
+    "/rest/api/2/issue": { key: "PLAT-9" },
+    "/rest/api/2/issue/PLAT-9/transitions": { transitions: [{ id: "31", name: "In Review" }] },
+  };
+  const runCommand = mock.fn((_command, commandArguments) =>
+    JSON.stringify(responseByApiPath[commandArguments.at(-1).replace("https://jira.example.com", "")] ?? {}),
+  );
   const capturedLines = capturedConsoleLines(testContext);
-  assert.throws(() => projectTracker(repositoryWith({ tracker: "jira" })).createTicket("New", "Body"), /requires a projectKey/);
+  assert.throws(() => new JiraTracker({ trackerType: "jira" }, runCommand).createTicket("New", "Body"), /requires a projectKey/);
+  assert.equal(runCommand.mock.callCount(), 0);
 
-  const repositoryDirectory = repositoryWith({ tracker: { type: "jira", projectKey: "PLAT", transitions: { onMergeRequestOpened: "in review" } } });
-  const tracker = projectTracker(repositoryDirectory);
+  const tracker = new JiraTracker({ trackerType: "jira", projectKey: "PLAT" }, runCommand);
   assert.deepEqual(tracker.createTicket("New", "Body"), { trackerType: "jira", ticketReference: "PLAT-9", url: "https://jira.example.com/browse/PLAT-9", title: "New", body: "Body" });
   tracker.linkTickets("PLAT-9", "PLAT-1");
+  tracker.commentOnTicket("PLAT-9", "note");
   assert.equal(tracker.transitionTicket("PLAT-9", "Done"), false);
+  assert.equal(tracker.transitionTicket("PLAT-9", "in review"), true);
+  assert.deepEqual(capturedLines, ['ticket: no transition named "Done" available on PLAT-9 — skipping']);
 
-  publishMergeRequestTicketNote(repositoryDirectory, "PLAT-9", mkdtempSync(join(tmpdir(), "devpipe-tracker-spec-")), "devpipe/0001-x");
-  assert.deepEqual(capturedLines, [
-    'ticket: no transition named "Done" available on PLAT-9 — skipping',
-    "ticket: note posted to PLAT-9",
-    'ticket: PLAT-9 transitioned to "in review"',
-  ]);
-  const postedBodies = fakeClis
-    .calls()
-    .filter((call) => call.cliArguments.includes("POST") && call.cliArguments.includes("-d"))
-    .map((call) => [call.cliArguments.at(-1).replace("https://jira.example.com", ""), JSON.parse(call.cliArguments[call.cliArguments.indexOf("-d") + 1])]);
+  const calls = runCommand.mock.calls.map((call) => call.arguments);
+  assert.ok(calls.every(([command, commandArguments]) => command === "curl" && commandArguments.includes("a@example.com:token")));
+  const postedBodies = calls
+    .filter(([, commandArguments]) => commandArguments.includes("POST"))
+    .map(([, commandArguments]) => [commandArguments.at(-1).replace("https://jira.example.com", ""), JSON.parse(commandArguments[commandArguments.indexOf("-d") + 1])]);
   assert.deepEqual(postedBodies, [
     ["/rest/api/2/issue", { fields: { project: { key: "PLAT" }, summary: "New", description: "Body", issuetype: { name: "Task" } } }],
     ["/rest/api/2/issueLink", { type: { name: "Relates" }, inwardIssue: { key: "PLAT-9" }, outwardIssue: { key: "PLAT-1" } }],
-    ["/rest/api/2/issue/PLAT-9/comment", { body: "A merge request has been opened for this ticket.\n\nBranch: devpipe/0001-x" }],
+    ["/rest/api/2/issue/PLAT-9/comment", { body: "note" }],
     ["/rest/api/2/issue/PLAT-9/transitions", { transition: { id: "31" } }],
   ]);
 });

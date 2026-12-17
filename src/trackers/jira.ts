@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { runForgeCommand, type CommandRunner } from "../forges/forgeCommand.js";
 import type { Tracker, TrackerConfig, TrackerTicket } from "../tracker.js";
 import {
   childTicketRelation,
@@ -15,7 +15,18 @@ import {
 export class JiraTracker implements Tracker {
   readonly trackerType = "jira";
 
-  constructor(private readonly trackerConfig: TrackerConfig) {}
+  constructor(
+    private readonly trackerConfig: TrackerConfig,
+    private readonly runCommand: CommandRunner = runForgeCommand,
+  ) {}
+
+  private request(apiPath: string, method: string, requestBody?: unknown): string {
+    const { jiraBaseUrl, jiraCredentials } = jiraConnection();
+    const curlArguments = ["-sf", "-u", jiraCredentials, "-X", method, "-H", "Content-Type: application/json"];
+    if (requestBody !== undefined) curlArguments.push("-d", JSON.stringify(requestBody));
+    curlArguments.push(`${jiraBaseUrl}${apiPath}`);
+    return this.runCommand("curl", curlArguments);
+  }
 
   // The ticket itself stays the gate: its read failing twice throws. Every other part degrades
   // to a console line (specs/0030).
@@ -28,7 +39,7 @@ export class JiraTracker implements Tracker {
       throw new Error("Jira tracker requires a projectKey in .devpipe.json tracker config");
     }
     const createdJson = JSON.parse(
-      jiraRequest("/rest/api/2/issue", "POST", {
+      this.request("/rest/api/2/issue", "POST", {
         fields: {
           project: { key: this.trackerConfig.projectKey },
           summary: title,
@@ -41,11 +52,11 @@ export class JiraTracker implements Tracker {
   }
 
   commentOnTicket(ticketReference: string, commentBody: string): void {
-    jiraRequest(`/rest/api/2/issue/${ticketReference}/comment`, "POST", { body: commentBody });
+    this.request(`/rest/api/2/issue/${ticketReference}/comment`, "POST", { body: commentBody });
   }
 
   transitionTicket(ticketReference: string, transitionName: string): boolean {
-    const transitionsJson = JSON.parse(jiraRequest(`/rest/api/2/issue/${ticketReference}/transitions`, "GET"));
+    const transitionsJson = JSON.parse(this.request(`/rest/api/2/issue/${ticketReference}/transitions`, "GET"));
     const matchedTransition = (transitionsJson.transitions ?? []).find(
       (candidate: { id: string; name: string }) => candidate.name.toLowerCase() === transitionName.toLowerCase(),
     );
@@ -53,12 +64,12 @@ export class JiraTracker implements Tracker {
       console.log(`ticket: no transition named "${transitionName}" available on ${ticketReference} — skipping`);
       return false;
     }
-    jiraRequest(`/rest/api/2/issue/${ticketReference}/transitions`, "POST", { transition: { id: matchedTransition.id } });
+    this.request(`/rest/api/2/issue/${ticketReference}/transitions`, "POST", { transition: { id: matchedTransition.id } });
     return true;
   }
 
   linkTickets(ticketReference: string, relatedTicketReference: string): void {
-    jiraRequest("/rest/api/2/issueLink", "POST", {
+    this.request("/rest/api/2/issueLink", "POST", {
       type: { name: "Relates" },
       inwardIssue: { key: ticketReference },
       outwardIssue: { key: relatedTicketReference },
@@ -79,19 +90,11 @@ function jiraConnection(): { jiraBaseUrl: string; jiraCredentials: string } {
   return { jiraBaseUrl: jiraBaseUrl.replace(/\/$/, ""), jiraCredentials: `${jiraEmail}:${jiraApiToken}` };
 }
 
-function jiraRequest(apiPath: string, method: string, requestBody?: unknown): string {
-  const { jiraBaseUrl, jiraCredentials } = jiraConnection();
-  const curlArguments = ["-sf", "-u", jiraCredentials, "-X", method, "-H", "Content-Type: application/json"];
-  if (requestBody !== undefined) curlArguments.push("-d", JSON.stringify(requestBody));
-  curlArguments.push(`${jiraBaseUrl}${apiPath}`);
-  return execFileSync("curl", curlArguments, { stdio: "pipe" }).toString();
-}
-
 function jiraBrowseUrl(ticketKey: string): string {
   return `${(process.env.JIRA_BASE_URL ?? "").replace(/\/$/, "")}/browse/${ticketKey}`;
 }
 
-// Status-aware twin of jiraRequest for the context reads (solution hybrid): `-f` folds a 404
+// Status-aware twin of JiraTracker.request for the context reads (solution hybrid): `-f` folds a 404
 // (absent: no remote links, a key-shaped word that names no issue) and a 5xx into one exit code.
 function jiraContextRead(apiPath: string): any {
   const { jiraBaseUrl, jiraCredentials } = jiraConnection();

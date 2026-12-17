@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { detectForge, forgeNamed, projectForgeName, recordProjectForge, recordedForgeName, requireProjectForge } from "../dist/forge.js";
 import { fetchMergeRequestStatus } from "../dist/cleanup.js";
-import { installFakeForgeClis } from "./helpers/fakeForgeCli.mjs";
 
 function gitIn(directory, ...gitArguments) {
   return execFileSync("git", gitArguments, { cwd: directory, stdio: "pipe" }).toString().trim();
@@ -19,11 +18,20 @@ function repositoryWithRemote(remoteUrl) {
   return repositoryDirectory;
 }
 
-function withFakeForgeClis(testContext, responsesByCliName) {
-  const fakeClis = installFakeForgeClis(responsesByCliName);
-  testContext.after(() => fakeClis.restore());
-  return fakeClis;
+// A spy in the command runner's place. A call is answered by the first response whose key opens
+// or closes its space-joined arguments; one with no response throws, as a CLI's non-zero exit does.
+function commandRunnerSpy(responses) {
+  return mock.fn((command, commandArguments) => {
+    const joinedArguments = commandArguments.join(" ");
+    const responseKey = Object.keys(responses).find((key) => joinedArguments.startsWith(key) || joinedArguments.endsWith(key));
+    if (responseKey === undefined) throw new Error(`${command} ${joinedArguments}: exit 1`);
+    const response = responses[responseKey];
+    return typeof response === "string" ? response.trim() : JSON.stringify(response);
+  });
 }
+
+const spiedCalls = (runCommand) =>
+  runCommand.mock.calls.map(({ arguments: [command, commandArguments, options] }) => ({ command, commandArguments, standardInput: options?.standardInput ?? "" }));
 
 const forgeContractMethodNames = [
   "fetchIssue",
@@ -93,22 +101,20 @@ test("a worktree reads the record its repository holds", () => {
   assert.equal(projectForgeName(worktreePath), "gitlab");
 });
 
-test("github: issues, merge requests and reviews map to the contract's shapes", (testContext) => {
-  const fakeClis = withFakeForgeClis(testContext, {
-    gh: {
-      "issue view 12": { number: 12, title: "Add average", body: null, url: "https://github.com/o/p/issues/12" },
-      "issue create": "https://github.com/o/p/issues/13\n",
-      "issue comment": "",
-      "pr view 7 --json state": { state: "MERGED", mergedAt: "2026-12-01T10:00:00Z" },
-      "pr view 7": { number: 7, url: "https://github.com/o/p/pull/7", title: "T", body: "B", author: { login: "ana" }, baseRefName: "main", headRefName: "f", headRefOid: "abc" },
-      "pr view devpipe/0001-existing": { url: "https://github.com/o/p/pull/7" },
-      "pr edit": "",
-      "pr create": "https://github.com/o/p/pull/8\n",
-      "pr review": "",
-      "pr comment": "",
-    },
+test("github: issues, merge requests and reviews map to the contract's shapes", () => {
+  const runCommand = commandRunnerSpy({
+    "issue view 12": { number: 12, title: "Add average", body: null, url: "https://github.com/o/p/issues/12" },
+    "issue create": "https://github.com/o/p/issues/13\n",
+    "issue comment": "",
+    "pr view 7 --json state": { state: "MERGED", mergedAt: "2026-12-01T10:00:00Z" },
+    "pr view 7": { number: 7, url: "https://github.com/o/p/pull/7", title: "T", body: "B", author: { login: "ana" }, baseRefName: "main", headRefName: "f", headRefOid: "abc" },
+    "pr view devpipe/0001-existing": { url: "https://github.com/o/p/pull/7" },
+    "pr edit": "",
+    "pr create": "https://github.com/o/p/pull/8\n",
+    "pr review": "",
+    "pr comment": "",
   });
-  const forge = forgeNamed("github", repositoryWithRemote(undefined));
+  const forge = forgeNamed("github", "/checkout", runCommand);
   assert.deepEqual(forge.fetchIssue("12"), { forgeName: "github", issueReference: "#12", url: "https://github.com/o/p/issues/12", title: "Add average", body: "" });
   assert.deepEqual(forge.createIssue("New", "Body"), { forgeName: "github", issueReference: "#13", url: "https://github.com/o/p/issues/13", title: "New", body: "Body" });
   forge.commentOnIssue("#12", "note");
@@ -132,9 +138,12 @@ test("github: issues, merge requests and reviews map to the contract's shapes", 
   assert.equal(forge.postMergeRequestReview("7", "plain review"), true);
   assert.equal(forge.postMergeRequestReview("7", "formal review", "request-changes"), true);
 
-  const writeCalls = fakeClis.calls().filter((call) => !/ view /.test(` ${call.cliArguments.join(" ")} `));
+  const calls = spiedCalls(runCommand);
+  assert.ok(calls.every((call) => call.command === "gh"));
+  assert.ok(runCommand.mock.calls.every((call) => call.arguments[2].workingDirectory === "/checkout"));
+  const writeCalls = calls.filter((call) => !/ view /.test(` ${call.commandArguments.join(" ")} `));
   assert.deepEqual(
-    writeCalls.map((call) => [call.cliArguments.join(" "), call.standardInput]),
+    writeCalls.map((call) => [call.commandArguments.join(" "), call.standardInput]),
     [
       ["issue create --title New --body Body", ""],
       ["issue comment 12 --body note", ""],
@@ -146,17 +155,15 @@ test("github: issues, merge requests and reviews map to the contract's shapes", 
   );
 });
 
-test("gitlab: a request-changes verdict is posted as a note and reported as not applied", (testContext) => {
-  const fakeClis = withFakeForgeClis(testContext, {
-    glab: {
-      "issue create": "Creating issue in o/p\nhttps://gitlab.com/o/p/-/issues/5\n",
-      "mr view 4": { iid: 4, web_url: "https://gitlab.com/o/p/-/merge_requests/4", title: "T", description: null, author: { username: "ana" }, target_branch: "main", source_branch: "f", sha: "abc", state: "opened" },
-      "mr note": "",
-      "mr approve": "",
-      "mr create": "Creating merge request\nhttps://gitlab.com/o/p/-/merge_requests/9\n",
-    },
+test("gitlab: a request-changes verdict is posted as a note and reported as not applied", () => {
+  const runCommand = commandRunnerSpy({
+    "issue create": "Creating issue in o/p\nhttps://gitlab.com/o/p/-/issues/5\n",
+    "mr view 4": { iid: 4, web_url: "https://gitlab.com/o/p/-/merge_requests/4", title: "T", description: null, author: { username: "ana" }, target_branch: "main", source_branch: "f", sha: "abc", state: "opened" },
+    "mr note": "",
+    "mr approve": "",
+    "mr create": "Creating merge request\nhttps://gitlab.com/o/p/-/merge_requests/9\n",
   });
-  const forge = forgeNamed("gitlab", repositoryWithRemote(undefined));
+  const forge = forgeNamed("gitlab", "/checkout", runCommand);
   assert.equal(forge.createIssue("New", "Body").issueReference, "#5");
   const mergeRequest = forge.fetchMergeRequest("4");
   assert.equal(mergeRequest.body, "");
@@ -166,36 +173,30 @@ test("gitlab: a request-changes verdict is posted as a note and reported as not 
   assert.equal(forge.openOrUpdateMergeRequest("devpipe/0002-new", { title: "New MR", body: "b" }), "https://gitlab.com/o/p/-/merge_requests/9");
   assert.equal(forge.postMergeRequestReview("4", "review", "request-changes"), false);
   assert.equal(forge.postMergeRequestReview("4", "review", "approve"), true);
-  const reviewCalls = fakeClis.calls().map((call) => call.cliArguments.join(" ")).filter((joined) => /^mr (note|approve)/.test(joined));
+  const reviewCalls = spiedCalls(runCommand).map((call) => call.commandArguments.join(" ")).filter((joined) => /^mr (note|approve)/.test(joined));
   assert.deepEqual(reviewCalls, ["mr note 4 --message review", "mr note 4 --message review", "mr approve 4"]);
 });
 
-test("bitbucket: the repository comes from the origin remote and bodies travel through stdin", (testContext) => {
-  const fakeClis = withFakeForgeClis(testContext, {
-    curl: {
-      "/pullrequests/3": { id: 3, state: "DECLINED", title: "T", links: { html: { href: "https://bitbucket.org/team/project/pull-requests/3" } }, source: { branch: { name: "f" }, commit: { hash: "abc" } }, destination: { branch: { name: "main" } } },
-      "/pullrequests/3/comments": {},
-      "/pullrequests/3/approve": {},
-      "/pullrequests": { links: { html: { href: "https://bitbucket.org/team/project/pull-requests/4" } } },
-    },
+test("bitbucket: the repository comes from the origin remote and bodies travel through stdin", () => {
+  const runCommand = commandRunnerSpy({
+    "/pullrequests/3": { id: 3, state: "DECLINED", title: "T", links: { html: { href: "https://bitbucket.org/team/project/pull-requests/3" } }, source: { branch: { name: "f" }, commit: { hash: "abc" } }, destination: { branch: { name: "main" } } },
+    "/pullrequests/3/comments": {},
+    "/pullrequests/3/approve": {},
+    "/pullrequests": { links: { html: { href: "https://bitbucket.org/team/project/pull-requests/4" } } },
   });
   const repositoryDirectory = repositoryWithRemote("git@bitbucket.org:team/project.git");
-  const forge = requireProjectForge(repositoryDirectory);
-  assert.equal(forge.forgeName, "bitbucket");
-  assert.deepEqual(fetchMergeRequestStatus(repositoryDirectory, "https://bitbucket.org/team/project/pull-requests/3"), {
-    url: "https://bitbucket.org/team/project/pull-requests/3",
-    state: "closed",
-    mergedAt: undefined,
-  });
+  assert.equal(requireProjectForge(repositoryDirectory).forgeName, "bitbucket");
+  const forge = forgeNamed("bitbucket", repositoryDirectory, runCommand);
+  assert.deepEqual(forge.fetchMergeRequestStatus("3"), { state: "closed", mergedAt: undefined });
   const mergeRequest = forge.fetchMergeRequest("3");
   assert.equal(forge.mergeRequestHeadFetchRef(mergeRequest), "f");
   assert.equal(forge.openOrUpdateMergeRequest("f", { title: "New", body: "b" }), "https://bitbucket.org/team/project/pull-requests/4");
   assert.equal(forge.postMergeRequestReview("3", "review body", "approve"), true);
 
-  const calls = fakeClis.calls();
+  const calls = spiedCalls(runCommand);
   const apiRoot = "https://api.bitbucket.org/2.0/repositories/team/project";
-  assert.ok(calls.every((call) => call.cliArguments.at(-1).startsWith(`${apiRoot}/`)));
-  const callTo = (resourcePath) => calls.findLast((call) => call.cliArguments.at(-1) === `${apiRoot}/${resourcePath}`);
+  assert.ok(calls.every((call) => call.commandArguments.at(-1).startsWith(`${apiRoot}/`)));
+  const callTo = (resourcePath) => calls.findLast((call) => call.commandArguments.at(-1) === `${apiRoot}/${resourcePath}`);
   assert.deepEqual(JSON.parse(callTo("pullrequests").standardInput), { title: "New", description: "b", source: { branch: { name: "f" } } });
   assert.deepEqual(JSON.parse(callTo("pullrequests/3/comments").standardInput), { content: { raw: "review body" } });
   assert.equal(callTo("pullrequests/3/approve").standardInput, "");
