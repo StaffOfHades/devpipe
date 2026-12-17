@@ -75,12 +75,13 @@ test("malformed summary tasks fail at load naming the problem (AC8)", async () =
 
 test("--kind summary selects only summary evals, and the other kinds exclude them (AC8)", async () => {
   const { loadEvalDefinitions } = await import(evalsModulePath);
-  const { takeEvalKindFlag } = await import(commandLineModulePath);
+  const { takeChoiceFlag } = await import(commandLineModulePath);
+  const { evalKinds } = await import(evalsModulePath);
   const directory = tasksDirectory({ "a-stage": stageTask, "b-router": routerTask, "c-summary": summaryTask() });
   assert.deepEqual(loadEvalDefinitions(directory, { kind: "summary" }).map((definition) => definition.evalName), ["c-summary"]);
   assert.deepEqual(loadEvalDefinitions(directory, { kind: "router" }).map((definition) => definition.evalName), ["b-router"]);
   assert.deepEqual(loadEvalDefinitions(directory, { kind: "stage" }).map((definition) => definition.evalName), ["a-stage"]);
-  assert.equal(takeEvalKindFlag(["--kind", "summary"]), "summary");
+  assert.equal(takeChoiceFlag(["--kind", "summary"], "--kind", evalKinds), "summary");
 });
 
 test("summary scoring passes only with every required phrase kept, no forbidden phrase, non-blank text and at most the percent limit of the input (AC4, AC4c)", async () => {

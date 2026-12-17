@@ -1,6 +1,3 @@
-import { evalKinds, type EvalKind } from "./evals.js";
-import { complexityTiers, isComplexityTier, type ComplexityTier } from "./router.js";
-
 export class CommandLineUsageError extends Error {}
 
 export const devpipeUsageText =
@@ -38,19 +35,18 @@ function namesJoinedWithOr(names: readonly string[]): string {
   return `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
 }
 
-export function takeEvalKindFlag(commandLineArguments: string[]): EvalKind | undefined {
-  const evalKind = takeFlagValue(commandLineArguments, "--kind");
-  if (evalKind === undefined) return undefined;
-  const namedEvalKind = evalKinds.find((candidate) => candidate === evalKind);
-  if (namedEvalKind !== undefined) return namedEvalKind;
-  throw new CommandLineUsageError(`--kind must be ${namesJoinedWithOr(evalKinds)}, got ${evalKind}`);
-}
-
-// The answer to a held second rating (specs/0032): validated here so a typo never starts a run.
-export function takeRouteTierFlag(commandLineArguments: string[]): ComplexityTier | undefined {
-  const routeTier = takeFlagValue(commandLineArguments, "--route-tier");
-  if (routeTier === undefined || isComplexityTier(routeTier)) return routeTier;
-  throw new CommandLineUsageError(`--route-tier must be ${namesJoinedWithOr(complexityTiers)}, got ${routeTier}`);
+// A flag whose value is one of a closed list (--kind, --route-tier): validated here so a typo
+// never starts a run. The caller owns the list, so this parser imports no domain module.
+export function takeChoiceFlag<Choice extends string>(
+  commandLineArguments: string[],
+  flagName: string,
+  choices: readonly Choice[],
+): Choice | undefined {
+  const flagValue = takeFlagValue(commandLineArguments, flagName);
+  if (flagValue === undefined) return undefined;
+  const namedChoice = choices.find((candidate) => candidate === flagValue);
+  if (namedChoice !== undefined) return namedChoice;
+  throw new CommandLineUsageError(`${flagName} must be ${namesJoinedWithOr(choices)}, got ${flagValue}`);
 }
 
 // A flag followed by exactly two values (`--filed <id> <issue-ref>`); takeFlagValue takes one.

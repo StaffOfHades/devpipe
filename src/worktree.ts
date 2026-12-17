@@ -1,18 +1,13 @@
-import { execFileSync, execSync } from "node:child_process";
+import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { gitOutput } from "./git.js";
 import { interruptSignalOfChildError, RunInterruptedError } from "./runInterruption.js";
 
 const runBranchPrefix = "devpipe/";
 export const devpipeConfigFileName = ".devpipe.json";
-
-function gitInRepository(repositoryDirectory: string, gitArguments: string[]): string {
-  return execFileSync("git", gitArguments, { cwd: repositoryDirectory, stdio: "pipe" })
-    .toString()
-    .trim();
-}
 
 export function runBranchName(specDirectoryName: string): string {
   return `${runBranchPrefix}${specDirectoryName}`;
@@ -51,7 +46,7 @@ function runSequenceNumber(runName: string): number | undefined {
 }
 
 export function existingRunBranchNumbers(repositoryRoot: string): number[] {
-  const branchListOutput = gitInRepository(repositoryRoot, [
+  const branchListOutput = gitOutput(repositoryRoot, [
     "branch",
     "--list",
     `${runBranchPrefix}*`,
@@ -84,14 +79,14 @@ export function ensureRunWorktree(repositoryRoot: string, specDirectoryName: str
   if (existsSync(join(worktreePath, ".git"))) return { worktreePath, worktreeAdded: false };
 
   mkdirSync(dirname(worktreePath), { recursive: true });
-  gitInRepository(repositoryRoot, ["worktree", "prune"]);
+  gitOutput(repositoryRoot, ["worktree", "prune"]);
   const branchName = runBranchName(specDirectoryName);
   const branchExists =
-    gitInRepository(repositoryRoot, ["branch", "--list", branchName, "--format=%(refname:short)"]) !== "";
+    gitOutput(repositoryRoot, ["branch", "--list", branchName, "--format=%(refname:short)"]) !== "";
   if (branchExists) {
-    gitInRepository(repositoryRoot, ["worktree", "add", worktreePath, branchName]);
+    gitOutput(repositoryRoot, ["worktree", "add", worktreePath, branchName]);
   } else {
-    gitInRepository(repositoryRoot, ["worktree", "add", "-b", branchName, worktreePath, "HEAD"]);
+    gitOutput(repositoryRoot, ["worktree", "add", "-b", branchName, worktreePath, "HEAD"]);
   }
   return { worktreePath, worktreeAdded: true };
 }
