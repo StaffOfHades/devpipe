@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BitbucketForge } from "./forges/bitbucket.js";
-import { originRemoteUrl, runForgeCommand } from "./forges/forgeCommand.js";
+import { originRemoteUrl, runForgeCommand, type CommandRunner } from "./forges/forgeCommand.js";
 import { GithubForge } from "./forges/github.js";
 import { GitlabForge } from "./forges/gitlab.js";
 
@@ -149,10 +149,10 @@ export function projectForgeName(repositoryDirectory: string): ForgeName | undef
   return forgeName;
 }
 
-export function forgeNamed(forgeName: ForgeName, repositoryDirectory: string): Forge {
-  if (forgeName === "github") return new GithubForge(repositoryDirectory);
-  if (forgeName === "gitlab") return new GitlabForge(repositoryDirectory);
-  return new BitbucketForge(repositoryDirectory);
+export function forgeNamed(forgeName: ForgeName, repositoryDirectory: string, runCommand?: CommandRunner): Forge {
+  if (forgeName === "github") return new GithubForge(repositoryDirectory, runCommand);
+  if (forgeName === "gitlab") return new GitlabForge(repositoryDirectory, runCommand);
+  return new BitbucketForge(repositoryDirectory, runCommand);
 }
 
 export function findProjectForge(repositoryDirectory: string): Forge | undefined {

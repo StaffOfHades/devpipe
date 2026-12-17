@@ -1,6 +1,6 @@
 import type { Forge, ForgeIssue, ForgeMergeRequest, ForgeMergeRequestStatus, FormalReviewAction, MergeRequestDocument } from "../forge.js";
 import { rethrowRunInterruption } from "../runInterruption.js";
-import { runForgeCommand } from "./forgeCommand.js";
+import { runForgeCommand, type CommandRunner } from "./forgeCommand.js";
 
 // glab prints progress lines around the URL of what it created.
 function urlLineOf(commandOutput: string): string | undefined {
@@ -10,10 +10,13 @@ function urlLineOf(commandOutput: string): string | undefined {
 export class GitlabForge implements Forge {
   readonly forgeName = "gitlab";
 
-  constructor(private readonly repositoryDirectory: string) {}
+  constructor(
+    private readonly repositoryDirectory: string,
+    private readonly runCommand: CommandRunner = runForgeCommand,
+  ) {}
 
   private glab(glabArguments: string[]): string {
-    return runForgeCommand("glab", glabArguments, { workingDirectory: this.repositoryDirectory });
+    return this.runCommand("glab", glabArguments, { workingDirectory: this.repositoryDirectory });
   }
 
   fetchIssue(issueReference: string): ForgeIssue {

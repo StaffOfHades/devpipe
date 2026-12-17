@@ -1,11 +1,14 @@
 import type { Forge, ForgeIssue, ForgeMergeRequest, ForgeMergeRequestStatus, FormalReviewAction, MergeRequestDocument } from "../forge.js";
-import { originRemoteUrl, runForgeCommand } from "./forgeCommand.js";
+import { originRemoteUrl, runForgeCommand, type CommandRunner } from "./forgeCommand.js";
 
 // Bitbucket Cloud REST 2.0 through curl: there is no first-party CLI to lean on.
 export class BitbucketForge implements Forge {
   readonly forgeName = "bitbucket";
 
-  constructor(private readonly repositoryDirectory: string) {}
+  constructor(
+    private readonly repositoryDirectory: string,
+    private readonly runCommand: CommandRunner = runForgeCommand,
+  ) {}
 
   private repositoryApiUrl(resourcePath: string): string {
     const remoteUrl = originRemoteUrl(this.repositoryDirectory) ?? "";
@@ -21,10 +24,10 @@ export class BitbucketForge implements Forge {
         ? ["-u", `${process.env.BITBUCKET_USERNAME}:${process.env.BITBUCKET_APP_PASSWORD}`]
         : [];
     const resourceUrl = this.repositoryApiUrl(resourcePath);
-    if (postedJson === undefined) return runForgeCommand("curl", ["-sf", ...authenticationArguments, resourceUrl]);
-    if (postedJson === null) return runForgeCommand("curl", ["-sf", ...authenticationArguments, "-X", "POST", resourceUrl]);
+    if (postedJson === undefined) return this.runCommand("curl", ["-sf", ...authenticationArguments, resourceUrl]);
+    if (postedJson === null) return this.runCommand("curl", ["-sf", ...authenticationArguments, "-X", "POST", resourceUrl]);
     // The body goes through stdin: a review can outgrow what an argument may carry.
-    return runForgeCommand(
+    return this.runCommand(
       "curl",
       ["-sf", ...authenticationArguments, "-X", "POST", "-H", "Content-Type: application/json", "--data-binary", "@-", resourceUrl],
       { standardInput: JSON.stringify(postedJson) },

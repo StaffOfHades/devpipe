@@ -1,14 +1,17 @@
 import type { Forge, ForgeIssue, ForgeMergeRequest, ForgeMergeRequestStatus, FormalReviewAction, MergeRequestDocument } from "../forge.js";
 import { rethrowRunInterruption } from "../runInterruption.js";
-import { runForgeCommand } from "./forgeCommand.js";
+import { runForgeCommand, type CommandRunner } from "./forgeCommand.js";
 
 export class GithubForge implements Forge {
   readonly forgeName = "github";
 
-  constructor(private readonly repositoryDirectory: string) {}
+  constructor(
+    private readonly repositoryDirectory: string,
+    private readonly runCommand: CommandRunner = runForgeCommand,
+  ) {}
 
   private gh(ghArguments: string[], standardInput?: string): string {
-    return runForgeCommand("gh", ghArguments, { workingDirectory: this.repositoryDirectory, standardInput });
+    return this.runCommand("gh", ghArguments, { workingDirectory: this.repositoryDirectory, standardInput });
   }
 
   fetchIssue(issueReference: string): ForgeIssue {
