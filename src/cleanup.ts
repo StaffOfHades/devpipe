@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { bitbucketAuthenticationArguments, bitbucketRepositoryPath, detectForge } from "./forge.js";
+import { findProjectForge } from "./forge.js";
 import { parseMergeRequestNumber } from "./review.js";
 import {
   devpipeCommit,
@@ -74,47 +74,9 @@ export function mergeRequestUrlFromPublish(publishMarkdown: string): string | un
 }
 
 export function fetchMergeRequestStatus(repositoryDirectory: string, mergeRequestUrl: string): MergeRequestStatus {
-  const forgeName = detectForge(repositoryDirectory);
-  const mergeRequestNumber = parseMergeRequestNumber(mergeRequestUrl);
-  if (forgeName === "github") {
-    const pullRequest = JSON.parse(
-      execFileSync("gh", ["pr", "view", mergeRequestNumber, "--json", "state,mergedAt"], {
-        cwd: repositoryDirectory,
-        stdio: "pipe",
-      }).toString(),
-    );
-    const state: MergeRequestState =
-      pullRequest.state === "MERGED" ? "merged" : pullRequest.state === "OPEN" ? "open" : "closed";
-    return { url: mergeRequestUrl, state, mergedAt: pullRequest.mergedAt ?? undefined };
-  }
-  if (forgeName === "gitlab") {
-    const mergeRequest = JSON.parse(
-      execFileSync("glab", ["mr", "view", mergeRequestNumber, "--output", "json"], {
-        cwd: repositoryDirectory,
-        stdio: "pipe",
-      }).toString(),
-    );
-    const state: MergeRequestState =
-      mergeRequest.state === "merged" ? "merged" : mergeRequest.state === "opened" ? "open" : "closed";
-    return { url: mergeRequestUrl, state, mergedAt: mergeRequest.merged_at ?? undefined };
-  }
-  if (forgeName === "bitbucket") {
-    const pullRequest = JSON.parse(
-      execFileSync(
-        "curl",
-        [
-          "-sf",
-          ...bitbucketAuthenticationArguments(),
-          `https://api.bitbucket.org/2.0/repositories/${bitbucketRepositoryPath(repositoryDirectory)}/pullrequests/${mergeRequestNumber}`,
-        ],
-        { stdio: "pipe" },
-      ).toString(),
-    );
-    const state: MergeRequestState =
-      pullRequest.state === "MERGED" ? "merged" : pullRequest.state === "OPEN" ? "open" : "closed";
-    return { url: mergeRequestUrl, state, mergedAt: pullRequest.updated_on ?? undefined };
-  }
-  return { url: mergeRequestUrl, state: "unknown" };
+  const forge = findProjectForge(repositoryDirectory);
+  if (!forge) return { url: mergeRequestUrl, state: "unknown" };
+  return { url: mergeRequestUrl, ...forge.fetchMergeRequestStatus(parseMergeRequestNumber(mergeRequestUrl)) };
 }
 
 function worktreeIsDirty(worktreePath: string): boolean {
