@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fetchMergeRequestStatus } from "../dist/cleanup.js";
 import { publishMergeRequest } from "../dist/publish.js";
 import { postStandaloneReview } from "../dist/review.js";
+import { reviewPostBodyFileName } from "../dist/specFormat.js";
 import { publishTicketBreakdown } from "../dist/tickets.js";
 import { publishMergeRequestTicketNote } from "../dist/tracker.js";
 import { ForgeIssueTracker } from "../dist/trackers/forgeIssueTracker.js";
@@ -90,7 +91,7 @@ test("a review is posted through the forge; a formal verdict the forge cannot ap
   postStandaloneReview(repositoryDirectory, "7", true, forge);
   forge.appliesFormalReviews = false;
   postStandaloneReview(repositoryDirectory, "7", true, forge);
-  const postedBody = readFileSync(join(reviewWorkspace, "post-body.md"), "utf8");
+  const postedBody = readFileSync(join(reviewWorkspace, reviewPostBodyFileName), "utf8");
   assert.deepEqual(forge.calls, [
     ["postMergeRequestReview", "7", postedBody, undefined],
     ["postMergeRequestReview", "7", postedBody, "request-changes"],

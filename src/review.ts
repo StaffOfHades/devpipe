@@ -14,7 +14,15 @@ import {
   runStage,
   type StageRunResult,
 } from "./pipeline.js";
-import { issueFileName, reviewFileName, reviewMapFileNames, reviewMapFiles, reviewMapHaltCondition } from "./specFormat.js";
+import {
+  issueFileName,
+  mergeRequestRecordFileName,
+  reviewFileName,
+  reviewMapFileNames,
+  reviewMapFiles,
+  reviewMapHaltCondition,
+  reviewPostBodyFileName,
+} from "./specFormat.js";
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
 import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "./runLog.js";
 import { levelOneRouterInput, type RoutingDecision } from "./routerInput.js";
@@ -52,10 +60,6 @@ function ensureReviewWorktree(repositoryDirectory: string, forge: Forge, mergeRe
 
 const linkedIssuePattern = /(?:clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed)|refs?|references)[:\s]+#(\d+)/gi;
 const maximumLinkedIssueFetches = 3;
-
-// Written only in the standalone review workspace, never in a spec folder.
-const mergeRequestRecordFileName = "mr.md";
-const reviewPostBodyFileName = "post-body.md";
 
 function linkedIssueMarkdown(forge: Forge, mergeRequestBody: string): string | undefined {
   const issueNumbers = [...new Set([...mergeRequestBody.matchAll(linkedIssuePattern)].map((match) => match[1]))];

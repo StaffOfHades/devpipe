@@ -10,8 +10,9 @@ export const specFormatVersion = 3;
 
 export const specDocumentLineCap = 160;
 
-// Every file code reads or writes by name in a working spec folder (tickets.md sits beside the
-// document it breaks down). The stage prompts' prose names them as text.
+// Every file code reads or writes by name: the working spec folder's, tickets.md beside the
+// document it breaks down, and the standalone review workspace's mr.md and post-body.md. The
+// stage prompts' prose names them as text.
 export const taskFileName = "task.md";
 export const baseCommitFileName = "base-commit.md";
 export const complexityFileName = "complexity.md";
@@ -31,6 +32,8 @@ export const ticketNoteFileName = "ticket-note.md";
 export const publishRecordFileName = "publish.md";
 export const cleanupRecordFileName = "cleanup.md";
 export const ticketsFileName = "tickets.md";
+export const mergeRequestRecordFileName = "mr.md";
+export const reviewPostBodyFileName = "post-body.md";
 
 // The review map (specs/0024): where the human's reading time goes, one file per tier plus a
 // coverage map, each its own file so every one stays under the line cap.
