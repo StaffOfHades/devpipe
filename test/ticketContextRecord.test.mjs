@@ -8,7 +8,7 @@ import { captureConsoleLines, installFakeTrackerClis, trackerRepository } from "
 const trackerModulePath = "../dist/tracker.js";
 
 async function fetchGithubTicket(ticketFields, otherIssues = {}) {
-  const { fetchTrackerTicket, trackerTicketMarkdown } = await import(trackerModulePath);
+  const { projectTracker, trackerTicketMarkdown } = await import(trackerModulePath);
   const fakeClis = installFakeTrackerClis({
     github: {
       repository: "owner/repo",
@@ -18,7 +18,7 @@ async function fetchGithubTicket(ticketFields, otherIssues = {}) {
   });
   try {
     const repositoryDirectory = trackerRepository("github");
-    const { result: trackerTicket } = await captureConsoleLines(() => fetchTrackerTicket(repositoryDirectory, "27"));
+    const { result: trackerTicket } = await captureConsoleLines(() => projectTracker(repositoryDirectory).fetchTicket("27"));
     return { trackerTicket, issueText: trackerTicketMarkdown(trackerTicket) };
   } finally {
     fakeClis.restore();
