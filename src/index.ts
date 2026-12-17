@@ -37,6 +37,20 @@ import {
 } from "./tracker.js";
 import { runBranchName, worktreesRootForRepository } from "./worktree.js";
 
+// Every command that speaks to the forge starts here — the pipeline and the subcommands alike —
+// so none of them acts on a record the repository's remote has since contradicted.
+function recordProjectForgeAtCommandStart(): void {
+  const forgeRecord = recordProjectForge(process.cwd());
+  if (forgeRecord.previousForgeName !== undefined && forgeRecord.forgeName !== forgeRecord.previousForgeName) {
+    console.log(`forge: ${forgeRecord.forgeName} recorded (was ${forgeRecord.previousForgeName})`);
+  }
+  if (forgeRecord.recordKeptForUnrecognizedOrigin) {
+    console.log(
+      `forge: origin host matches no known forge; using the recorded ${forgeRecord.forgeName} — set "forge" in .devpipe.json to confirm or correct it`,
+    );
+  }
+}
+
 async function main(): Promise<void> {
   const commandLineArguments = process.argv.slice(2);
   if (isHelpRequested(commandLineArguments)) {
@@ -58,6 +72,7 @@ async function main(): Promise<void> {
     const dryRunFlag = takeBooleanFlag(cleanupArguments, "--dry-run");
     const forceFlag = takeBooleanFlag(cleanupArguments, "--force");
     rejectUnrecognizedFlags(cleanupArguments);
+    recordProjectForgeAtCommandStart();
     const decisions = cleanupRuns(process.cwd(), { runNames: cleanupArguments, dryRun: dryRunFlag, force: forceFlag });
     if (decisions.length === 0) console.log("cleanup: no run worktrees for this repository");
     for (const decision of decisions) console.log(formatCleanupDecision(decision));
@@ -79,6 +94,7 @@ async function main(): Promise<void> {
       console.error("--formal requires --post");
       process.exit(1);
     }
+    recordProjectForgeAtCommandStart();
     if (postFlag) postStandaloneReview(process.cwd(), mergeRequestReference, formalFlag);
     else await runStandaloneReview(process.cwd(), mergeRequestReference);
     return;
@@ -93,6 +109,7 @@ async function main(): Promise<void> {
       console.error("usage: devpipe tickets <doc-path> [--post]");
       process.exit(1);
     }
+    recordProjectForgeAtCommandStart();
     if (postFlag) publishTicketBreakdown(process.cwd(), documentPath);
     else await runTicketBreakdown(process.cwd(), documentPath);
     return;
@@ -112,6 +129,7 @@ async function main(): Promise<void> {
       console.error("usage: devpipe ticket-note <ticket-ref> --spec <NNNN-slug>");
       process.exit(1);
     }
+    recordProjectForgeAtCommandStart();
     const worktreeSpecDirectory = join(
       worktreesRootForRepository(process.cwd()),
       specDirectoryName,
@@ -150,10 +168,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const forgeRecord = recordProjectForge(process.cwd());
-  if (forgeRecord.previousForgeName !== undefined && forgeRecord.forgeName !== forgeRecord.previousForgeName) {
-    console.log(`forge: ${forgeRecord.forgeName} recorded (was ${forgeRecord.previousForgeName})`);
-  }
+  recordProjectForgeAtCommandStart();
 
   let taskDescription = commandLineArguments.join(" ").trim();
   let issueMarkdown: string | undefined;

@@ -59,19 +59,25 @@ test("the forge is detected once, recorded in the repository's git config, and r
 
 test("run initialization detects again: a moved repository gets a new record, an undetectable one keeps its record", () => {
   const repositoryDirectory = repositoryWithRemote("https://github.com/owner/project.git");
-  assert.deepEqual(recordProjectForge(repositoryDirectory), { forgeName: "github", previousForgeName: undefined });
+  assert.deepEqual(recordProjectForge(repositoryDirectory), { forgeName: "github", previousForgeName: undefined, recordKeptForUnrecognizedOrigin: false });
   gitIn(repositoryDirectory, "remote", "set-url", "origin", "https://gitlab.example.com/owner/project.git");
   assert.equal(projectForgeName(repositoryDirectory), "github");
-  assert.deepEqual(recordProjectForge(repositoryDirectory), { forgeName: "gitlab", previousForgeName: "github" });
+  assert.deepEqual(recordProjectForge(repositoryDirectory), { forgeName: "gitlab", previousForgeName: "github", recordKeptForUnrecognizedOrigin: false });
   assert.equal(projectForgeName(repositoryDirectory), "gitlab");
   assert.equal(recordedForgeName(repositoryDirectory), "gitlab");
 
   gitIn(repositoryDirectory, "remote", "remove", "origin");
   assert.equal(detectForge(repositoryDirectory), undefined);
-  assert.deepEqual(recordProjectForge(repositoryDirectory), { forgeName: "gitlab", previousForgeName: "gitlab" });
+  assert.deepEqual(recordProjectForge(repositoryDirectory), { forgeName: "gitlab", previousForgeName: "gitlab", recordKeptForUnrecognizedOrigin: false });
+
+  // An origin whose host names no forge keeps the record too, and says the record answered alone.
+  gitIn(repositoryDirectory, "remote", "add", "origin", "https://git.company.example/owner/project.git");
+  assert.deepEqual(recordProjectForge(repositoryDirectory), { forgeName: "gitlab", previousForgeName: "gitlab", recordKeptForUnrecognizedOrigin: true });
+  writeFileSync(join(repositoryDirectory, ".devpipe.json"), JSON.stringify({ forge: "gitlab" }));
+  assert.deepEqual(recordProjectForge(repositoryDirectory), { forgeName: "gitlab", previousForgeName: "gitlab", recordKeptForUnrecognizedOrigin: false });
 
   const remotelessRepository = repositoryWithRemote(undefined);
-  assert.deepEqual(recordProjectForge(remotelessRepository), { forgeName: undefined, previousForgeName: undefined });
+  assert.deepEqual(recordProjectForge(remotelessRepository), { forgeName: undefined, previousForgeName: undefined, recordKeptForUnrecognizedOrigin: false });
   assert.equal(projectForgeName(remotelessRepository), undefined);
   assert.throws(() => requireProjectForge(remotelessRepository), /cannot detect forge/);
   assert.deepEqual(fetchMergeRequestStatus(remotelessRepository, "https://example.com/pull/3"), { url: "https://example.com/pull/3", state: "unknown" });
