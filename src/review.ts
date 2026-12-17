@@ -10,9 +10,8 @@ import {
   resolveComplexityTier,
   reviewMapChangedPaths,
   reviewMapReport,
-  runStage,
-  type StageRunResult,
 } from "./pipeline.js";
+import { runStage, type StageRunResult } from "./stageSession.js";
 import {
   issueFileName,
   mergeRequestRecordFileName,

@@ -1,7 +1,6 @@
-import { query, type EffortLevel } from "@anthropic-ai/claude-agent-sdk";
+import type { EffortLevel } from "@anthropic-ai/claude-agent-sdk";
+import { runToolLessCall } from "./agentSession.js";
 import { loadPromptFile } from "./prompts.js";
-import { StageProgress } from "./terminal.js";
-import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
 import { parseRouterSelfReport, renderRouterPrompt, type RouterInput, type RouterSelfReport } from "./routerInput.js";
 import type { StageName } from "./stages.js";
 
@@ -191,46 +190,22 @@ export interface RouterAnswer {
   durationMs: number;
 }
 
+// A usage limit throws here: without that, an empty result text parses to the router's
+// upward-biased default and the run would carry on into the same limit at the plan stage.
 export async function askRouter(
   routerInput: RouterInput,
   workingDirectory: string,
   systemPrompt: string = routerSystemPrompt,
   callName = "route",
 ): Promise<RouterAnswer> {
-  const routerStartTime = Date.now();
-  let answerText = "";
-  let costUsd = 0;
-  const usageLimitWatcher = new UsageLimitWatcher();
-  const routerProgress = new StageProgress(callName, workingDirectory);
-  routerProgress.start();
-
-  try {
-    for await (const message of query({
-      prompt: renderRouterPrompt(routerInput),
-      options: {
-        ...claudeExecutableOptions(),
-        cwd: workingDirectory,
-        model: routerModelIdentifier,
-        systemPrompt,
-        allowedTools: [],
-        disallowedTools: ["*"],
-        maxTurns: 2,
-      },
-    })) {
-      usageLimitWatcher.observe(message);
-      if (message.type === "result") {
-        answerText = "result" in message ? String(message.result ?? "") : "";
-        costUsd = "total_cost_usd" in message ? Number(message.total_cost_usd ?? 0) : 0;
-      }
-    }
-  } finally {
-    routerProgress.stop();
-  }
-  // Without this, an empty result text parses to the router's upward-biased
-  // default and the run would carry on into the same limit at the plan stage.
-  if (usageLimitWatcher.limitReached) throw usageLimitWatcher.limitError(callName, routerModelIdentifier, costUsd);
-
-  return { answerText, costUsd, durationMs: Date.now() - routerStartTime };
+  const { resultText, costUsd, durationMs } = await runToolLessCall({
+    callName,
+    modelIdentifier: routerModelIdentifier,
+    workingDirectory,
+    prompt: renderRouterPrompt(routerInput),
+    systemPrompt,
+  });
+  return { answerText: resultText, costUsd, durationMs };
 }
 
 export async function classifyTaskComplexity(

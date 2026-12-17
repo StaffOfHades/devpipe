@@ -2,37 +2,8 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ContextLevel, ContextSufficiency, RatedFileName, RoutingDecision, RoutingSource } from "./routerInput.js";
+import type { StageTokenUsage } from "./agentSession.js";
 import type { ComplexityTier } from "./router.js";
-
-// Cost blends four differently priced quantities; these are the quantities. Summed over
-// every model the stage's session used. thinkingTokens are already inside outputTokens.
-export interface StageTokenUsage {
-  inputTokens: number;
-  outputTokens: number;
-  thinkingTokens: number;
-  cacheReadInputTokens: number;
-  cacheCreationInputTokens: number;
-}
-
-// Reads the SDK result message's per-model usage. In a streaming-input (interactive)
-// session each result carries the running total, so the latest result is the stage's total.
-export function stageTokenUsageFromResult(resultMessage: unknown): StageTokenUsage | undefined {
-  const modelUsage = (resultMessage as { modelUsage?: Record<string, Partial<StageTokenUsage>> }).modelUsage;
-  if (!modelUsage || Object.keys(modelUsage).length === 0) return undefined;
-  const totalUsage: StageTokenUsage = {
-    inputTokens: 0,
-    outputTokens: 0,
-    thinkingTokens: 0,
-    cacheReadInputTokens: 0,
-    cacheCreationInputTokens: 0,
-  };
-  for (const usageOfOneModel of Object.values(modelUsage)) {
-    for (const tokenKind of Object.keys(totalUsage) as Array<keyof StageTokenUsage>) {
-      totalUsage[tokenKind] += Number(usageOfOneModel[tokenKind] ?? 0);
-    }
-  }
-  return totalUsage;
-}
 
 export interface RunLogStageEntry {
   stageName: string;

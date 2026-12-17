@@ -243,8 +243,8 @@ commit that produced them.
 
 Everything durable is vendor-neutral: specs are markdown, prompts are
 markdown, skills are SKILL.md files, search is CLI tools, forge and tracker
-access is CLI/REST. The only Anthropic-specific code is the use of `query()`
-in `pipeline.ts`/`interactive.ts`/`router.ts` — glue that could be rewritten against
+access is CLI/REST. The only Anthropic-specific code is the one `query()` call
+in `agentSession.ts` and the option shapes its callers build — glue that could be rewritten against
 another harness in a weekend without touching the refined prompts, skills,
 or specs.
 
