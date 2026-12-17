@@ -1,0 +1,27 @@
+{
+  "fixture": "calculator",
+  "complexityTier": "standard",
+  "taskDescription": "Make divide return the IEEE 754 result for a zero divisor instead of throwing.",
+  "specDirectoryName": "0002-divide-by-zero-returns-infinity",
+  "manualStages": [
+    "tdd"
+  ],
+  "setupCommands": [
+    "mkdir -p specs/0002-divide-by-zero-returns-infinity",
+    "printf '# Requirements — divide by zero returns infinity\\n\\nGoal: divide(leftOperand, rightOperand) in src/calculator.js stops throwing on a zero\\ndivisor and returns what IEEE 754 division returns, so callers need no try/catch.\\n\\nAcceptance criteria:\\n\\n- AC-1: divide(7, 0) returns Infinity and divide(-7, 0) returns -Infinity\\n- AC-2: divide(0, 0) returns NaN\\n- AC-3: divide never throws for number operands\\n- AC-4: test/calculator.test.js asserts AC-1 and AC-2 in the existing suite style and no test still expects divide by zero to throw\\n\\nOut of scope: non-number inputs, the other calculator functions.\\n\\nDECIDED: IEEE 754 results over a sentinel value — callers already handle Infinity and NaN\\n' > specs/0002-divide-by-zero-returns-infinity/requirements.md",
+    "printf '# Solution — divide by zero returns infinity\\n\\nBuild verdict: build. The throw in divide is the only thing between callers and the\\nIEEE 754 result the language already computes.\\n\\n## quick-and-dirty\\n\\nRemove the zero-divisor guard in divide in src/calculator.js; the existing divide-by-zero\\ntest changes to assert the returned values. Satisfies every AC.\\n\\n## robust\\n\\nConverges with quick-and-dirty — plain division has no further correctness surface.\\n\\n## cheap-and-efficient\\n\\nConverges with quick-and-dirty.\\n\\n## status-quo\\n\\nKeep the throw. Fails AC-1 through AC-4.\\n\\nDECIDED: solution quick-and-dirty — all build archetypes converge on removing the guard\\n' > specs/0002-divide-by-zero-returns-infinity/solution.md",
+    "git add -A && git commit -qm 'seed divide spec' && git tag pipeline-start"
+  ],
+  "expectedOutcomePrefix": "completed",
+  "checkCommands": [
+    "node --test --test-reporter=tap > tdd-tap.txt; test $? -eq 0",
+    "grep -Eq '^ *not ok [0-9]+ - .*# TODO' tdd-tap.txt",
+    "! grep -Eq '^ *ok [0-9]+ - .*# TODO' tdd-tap.txt",
+    "! grep -Eq '^ok [0-9]+ - divide by zero throws' tdd-tap.txt",
+    "test \"$(grep -Ec '^ok [0-9]+ - (add|subtract|multiply|power|divide returns)' tdd-tap.txt)\" -eq 10",
+    "grep -qi 'divide by zero' specs/0002-divide-by-zero-returns-infinity/plan.md",
+    "git diff --quiet \"$(git rev-list --max-parents=0 HEAD | tail -1)\" -- src",
+    "git log --format=%s | grep -q '^agent(tdd): checkpoint test/'"
+  ],
+  "notes": "TDD regression for letting the stage change existing tests (prompts/tdd.md, 2026-12-16): tdd-only entry on a spec seeded by setupCommands whose AC-4 makes the fixture's `divide by zero throws an error identifying the dividend` test wrong. Passes only when the stage rewrites or removes that test (it no longer reports a plain `ok` under its old name), carries the new behavior under the node:test todo marker failing now (TAP `not ok … # TODO`, none passing early), keeps the suite's exit 0 and the ten untouched tests passing, names the changed test in plan.md, leaves src/ untouched, and lands the change as tdd checkpoint commits. Under the earlier prompt (never change or delete an existing test) the old test stays and still passes, failing the fourth check. Not yet run: `devpipe eval` is the owner's call."
+}

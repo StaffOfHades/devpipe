@@ -178,6 +178,7 @@ test("every committed eval task loads; stage evals carry their pins and router e
     "router-add-average-function": "router:trivial",
     "router-add-is-even-function": "router:trivial",
     "router-clamp-review": "router:trivial",
+    "router-divide-by-zero": "router:trivial",
     "router-exact-decimal-arithmetic": "router:deep",
     "router-halt-on-divergent-solutions": "router:standard",
     "router-halt-on-open-question": "router:trivial",
@@ -186,6 +187,7 @@ test("every committed eval task loads; stage evals carry their pins and router e
     "router-ticket-work-in-children": "router:trivial",
     "solution-records-devpipe-friction": "standard",
     "summary-keeps-comment-decisions": "summary",
+    "tdd-changes-existing-test": "standard",
     "tdd-writes-marked-failing-tests": "standard",
   });
   const stageTaskStrings = new Set(

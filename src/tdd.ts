@@ -326,6 +326,22 @@ export function tddValidationFailures(repositoryDirectory: string, baseCommitSha
   return failures;
 }
 
+// Existing test files in which tdd changed or removed lines that were there before it. A marker
+// added to an existing declaration and stripped again nets to nothing, so what counts here is
+// what tdd rewrote: the reviewer is told, because a loosened assertion looks like any other edit.
+export function existingTestFilesChangedByTdd(repositoryDirectory: string, baseCommitSha: string | undefined): string[] {
+  const tddRecord = readTddRecord(repositoryDirectory, baseCommitSha);
+  if (!tddRecord?.unmarkCommitSha) return [];
+  const tddTestPaths = tddRecord.filePaths.filter((relativePath) => !isTddStubPath(relativePath));
+  if (tddTestPaths.length === 0) return [];
+  return git(repositoryDirectory, ["diff", "--numstat", "--no-renames", tddRecord.preTddSha, tddRecord.unmarkCommitSha, "--", ...tddTestPaths])
+    .split("\n")
+    .flatMap((numstatLine) => {
+      const [, removedLineCount, changedPath] = numstatLine.split("\t");
+      return changedPath !== undefined && Number(removedLineCount) > 0 ? [changedPath] : [];
+    });
+}
+
 export function tddFilesChangedSinceUnmark(repositoryDirectory: string, baseCommitSha: string | undefined): string[] {
   const tddRecord = readTddRecord(repositoryDirectory, baseCommitSha);
   if (!tddRecord?.unmarkCommitSha) return [];
@@ -418,7 +434,7 @@ function staticRedCheckProblems(roundFiles: TddRoundFile[]): string[] {
       problems.push(`${roundFile.relativePath}: ${declarationCount} tests added but only ${roundFile.markerCount} carry an expected-failure marker`);
     }
   }
-  if (roundFiles.every((roundFile) => roundFile.markerCount <= 0)) problems.push("tdd added no test carrying an expected-failure marker");
+  if (roundFiles.every((roundFile) => roundFile.markerCount <= 0)) problems.push("tdd added or changed no test carrying an expected-failure marker");
   return problems;
 }
 
@@ -516,6 +532,18 @@ interface RspecExample {
   pending_message?: string | null;
 }
 
+// An existing example tdd changed keeps its declaration line, the line RSpec reports; what tdd
+// added there is the marker, the example's first statement.
+function rspecMarkerOpensExample(roundFile: TddRoundFile, declarationLineNumber: number): boolean {
+  const fileLineTexts = roundFile.currentText.split("\n");
+  const firstStatementIndex = fileLineTexts.findIndex((lineText, lineIndex) => lineIndex >= declarationLineNumber && lineText.trim() !== "");
+  return (
+    firstStatementIndex !== -1 &&
+    roundFile.addedLineNumbers.has(firstStatementIndex + 1) &&
+    new RegExp(markerPatternSources["rspec-pending"]).test(fileLineTexts[firstStatementIndex])
+  );
+}
+
 function rspecResultProblems(resultsPath: string, roundFiles: TddRoundFile[]): string[] {
   const markedExampleCount = roundFiles.reduce((markerTotal, roundFile) => markerTotal + Math.max(0, roundFile.rspecMarkerCount), 0);
   // With no RSpec marker counted, the validation commands may not run RSpec at all (a
@@ -539,7 +567,11 @@ function rspecResultProblems(resultsPath: string, roundFiles: TddRoundFile[]): s
   for (const example of examples) {
     const relativePath = (example.file_path ?? "").replace(/^\.\//, "");
     const place = `"${example.full_description}" (${relativePath}:${example.line_number})`;
-    const isTddExample = example.line_number !== undefined && roundFileByPath.get(relativePath)?.addedLineNumbers.has(example.line_number) === true;
+    const roundFile = roundFileByPath.get(relativePath);
+    const isTddExample =
+      example.line_number !== undefined &&
+      roundFile !== undefined &&
+      (roundFile.addedLineNumbers.has(example.line_number) || rspecMarkerOpensExample(roundFile, example.line_number));
     if (!isTddExample) {
       if (example.status === "failed") problems.push(`${place} fails and is not a tdd test`);
       continue;
