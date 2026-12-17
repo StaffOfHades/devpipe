@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -89,6 +89,14 @@ test("devpipe refuses an invalid --route-tier value before any run starts (AC6a)
   const { exitCode, output } = runDevpipeCli(checkoutDirectory, ["--spec", "0001-add-clamp", "--from", "research", "--route-tier", "huge", "--no-worktree"]);
   assert.notEqual(exitCode, 0, output);
   assert.match(output, /--route-tier must be trivial, standard or deep, got huge/);
+});
+
+test("devpipe refuses --route-tier without --spec before a run starts: no spec folder is created (AC6a)", async () => {
+  const checkoutDirectory = await checkoutWithFirstRatedSpec();
+  const { exitCode, output } = runDevpipeCli(checkoutDirectory, ["Add a clamp function", "--route-tier", "trivial", "--no-worktree", "--no-interactive"]);
+  assert.notEqual(exitCode, 0, output);
+  assert.match(output, /--route-tier answers a held second rating, so it requires --spec/);
+  assert.deepEqual(readdirSync(join(checkoutDirectory, "specs")), ["0001-add-clamp"]);
 });
 
 test("devpipe passes --route-tier to the run, which refuses it on a folder with no held second rating (AC6a)", async () => {

@@ -165,6 +165,10 @@ async function main(): Promise<void> {
     console.error("--from requires --spec to identify the run being resumed");
     process.exit(1);
   }
+  if (routeTierFlagValue && !specFlagValue) {
+    console.error("--route-tier answers a held second rating, so it requires --spec to identify the halted run");
+    process.exit(1);
+  }
   if (retryContextFlagValue && fromFlagValue !== "implement") {
     console.error("--retry-context only applies when resuming with --from implement");
     process.exit(1);
