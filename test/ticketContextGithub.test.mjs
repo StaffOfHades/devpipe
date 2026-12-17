@@ -69,11 +69,11 @@ function githubFixtureWith(ticketFields, otherIssues = {}, githubOverrides = {})
 }
 
 async function fetchGithubTicket(fixture, ticketReference = "27") {
-  const { fetchTrackerTicket, trackerTicketMarkdown, issueExtrasMarkdown } = await import(trackerModulePath);
+  const { projectTracker, trackerTicketMarkdown, issueExtrasMarkdown } = await import(trackerModulePath);
   const fakeClis = installFakeTrackerClis(fixture);
   try {
     const repositoryDirectory = trackerRepository("github");
-    const { result: trackerTicket, capturedLines } = await captureConsoleLines(() => fetchTrackerTicket(repositoryDirectory, ticketReference));
+    const { result: trackerTicket, capturedLines } = await captureConsoleLines(() => projectTracker(repositoryDirectory).fetchTicket(ticketReference));
     // Read lazily: a test about issue.md alone fails on its own behavior, not on the extras export.
     return {
       trackerTicket,
@@ -335,14 +335,14 @@ test("github: the ticket's own read failing once then succeeding is retried, not
 });
 
 test("github: an interrupted linked-ticket read is never retried and propagates as a run interruption (AC8b)", async () => {
-  const { fetchTrackerTicket } = await import(trackerModulePath);
+  const { projectTracker } = await import(trackerModulePath);
   const fixture = richGithubFixture();
   fixture.failures = [{ cli: "gh", target: "^(issue:owner/repo#31|api:repos/owner/repo/issues/31)$", times: -1, kind: "interrupt" }];
   const fakeClis = installFakeTrackerClis(fixture);
   try {
     const repositoryDirectory = trackerRepository("github");
     await assert.rejects(
-      captureConsoleLines(() => fetchTrackerTicket(repositoryDirectory, "27")),
+      captureConsoleLines(() => projectTracker(repositoryDirectory).fetchTicket("27")),
       (error) => error.name === "RunInterruptedError" && error.signal === "SIGINT",
     );
     assert.equal(callsReadingIssue(fakeClis.calls(), 31).length, 1);
@@ -352,14 +352,14 @@ test("github: an interrupted linked-ticket read is never retried and propagates 
 });
 
 test("github: an interrupted read of the ticket itself is never retried and propagates as a run interruption (AC8b)", async () => {
-  const { fetchTrackerTicket } = await import(trackerModulePath);
+  const { projectTracker } = await import(trackerModulePath);
   const fixture = githubFixtureWith({});
   fixture.failures = [{ cli: "gh", target: "^issue:owner/repo#27$", times: -1, kind: "interrupt" }];
   const fakeClis = installFakeTrackerClis(fixture);
   try {
     const repositoryDirectory = trackerRepository("github");
     await assert.rejects(
-      captureConsoleLines(() => fetchTrackerTicket(repositoryDirectory, "27")),
+      captureConsoleLines(() => projectTracker(repositoryDirectory).fetchTicket("27")),
       (error) => error.name === "RunInterruptedError" && error.signal === "SIGINT",
     );
     assert.equal(callsReadingIssue(fakeClis.calls(), 27).length, 1);

@@ -8,13 +8,13 @@ const trackerModulePath = "../dist/tracker.js";
 const jiraBaseUrl = "https://jira.example.com";
 
 async function fetchTicket(trackerSetting, fixture, ticketReference, environment = {}) {
-  const { fetchTrackerTicket, trackerTicketMarkdown } = await import(trackerModulePath);
+  const { projectTracker, trackerTicketMarkdown } = await import(trackerModulePath);
   const savedEnvironment = Object.fromEntries(Object.keys(environment).map((name) => [name, process.env[name]]));
   Object.assign(process.env, environment);
   const fakeClis = installFakeTrackerClis(fixture);
   try {
     const repositoryDirectory = trackerRepository(trackerSetting);
-    const { result: trackerTicket } = await captureConsoleLines(() => fetchTrackerTicket(repositoryDirectory, ticketReference));
+    const { result: trackerTicket } = await captureConsoleLines(() => projectTracker(repositoryDirectory).fetchTicket(ticketReference));
     return { trackerTicket, issueText: trackerTicketMarkdown(trackerTicket) };
   } finally {
     fakeClis.restore();
