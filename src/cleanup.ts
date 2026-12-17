@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { findProjectForge } from "./forge.js";
+import { findProjectForge, type Forge } from "./forge.js";
 import { parseMergeRequestNumber } from "./review.js";
 import {
   devpipeCommit,
@@ -73,8 +73,11 @@ export function mergeRequestUrlFromPublish(publishMarkdown: string): string | un
     .find((url): url is string => url !== undefined);
 }
 
-export function fetchMergeRequestStatus(repositoryDirectory: string, mergeRequestUrl: string): MergeRequestStatus {
-  const forge = findProjectForge(repositoryDirectory);
+export function fetchMergeRequestStatus(
+  repositoryDirectory: string,
+  mergeRequestUrl: string,
+  forge: Forge | undefined = findProjectForge(repositoryDirectory),
+): MergeRequestStatus {
   if (!forge) return { url: mergeRequestUrl, state: "unknown" };
   return { url: mergeRequestUrl, ...forge.fetchMergeRequestStatus(parseMergeRequestNumber(mergeRequestUrl)) };
 }
