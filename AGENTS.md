@@ -108,7 +108,7 @@ Deferred by choice (2026-10-29): OpenTelemetry GenAI conventions for the run log
 
 devpipe runs on itself like on any target: a worktree under `~/.devpipe/worktrees/`, `npm ci` on creation, `npm test` as the validate gate (`.devpipe.json`), stage tools allowed by `.claude/settings.json`. The installed `dist/` keeps running from the global install, so a run never edits its own running code; changes land as an MR the owner merges.
 
-- `npm test` builds then runs the unit suite; it is free and must stay green. `devpipe eval` costs money (about $3.40 for nine stage tasks, 2026-11-29; a tenth was added since; the router tasks add under a cent) and is the owner's call.
+- `npm test` builds then runs the unit suite; it is free and must stay green. `devpipe eval` costs money (about $3.40 for nine of the eleven stage tasks, 2026-11-29; the router tasks add under a cent) and is the owner's call.
 - A change to `prompts/` or `.claude/skills/` is a behavior change: add or extend a regression eval in `evals/tasks/` that would have failed before it, and say so in implementation-notes.md. Never edit `evals/results.jsonl` by hand — the harness appends to it.
 - Every stage runs at `effort: "high"`; prompt wording tuned at another effort does not transfer.
 - Deterministic gates stay in TypeScript (principle 4). Do not move a gate, cap, or transition into a prompt to make a test pass.

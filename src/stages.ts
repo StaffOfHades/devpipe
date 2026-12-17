@@ -130,9 +130,10 @@ function reviewTddInstruction(specDirectory: string, tddPromptContext: TddPrompt
   const existingTestFiles = tddPromptContext?.existingTestFilesChangedByTdd ?? [];
   const existingTestsSentence =
     existingTestFiles.length > 0
-      ? ` The tdd stage changed or deleted existing tests in: ${existingTestFiles.join(", ")}. Each such test is ` +
-        `named in ${specDirectory}/${tddPlanFileName} with the acceptance criterion that requires it; one that is ` +
-        `not, or that only loosens what the test asserted, is a finding.`
+      ? ` The tdd stage changed or removed existing lines in these test files: ${existingTestFiles.join(", ")}. ` +
+        `Any existing test it changed or deleted there must be named in ${specDirectory}/${tddPlanFileName} with ` +
+        `the acceptance criterion that requires it; one that is not, or that only loosens what the test asserted, ` +
+        `is a finding.`
       : "";
   return (
     ` The tests mapped in ${specDirectory}/${tddPlanFileName} were written before the code by the tdd stage; ` +

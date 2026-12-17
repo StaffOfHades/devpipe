@@ -111,6 +111,7 @@ test("the tdd prompt lets the stage change an existing test, and review hears wh
   writeFileSync(join(specDirectory, "plan.md"), "# Plan\n");
   const reviewStage = pipelineStages.find((stage) => stage.stageName === "review");
   const promptNaming = reviewStage.buildPrompt(specDirectory, "task", "abc", { existingTestFilesChangedByTdd: ["test/calculator.test.js"] });
-  assert.match(promptNaming, /tdd stage changed or deleted existing tests in: test\/calculator\.test\.js/);
-  assert.doesNotMatch(reviewStage.buildPrompt(specDirectory, "task", "abc", { existingTestFilesChangedByTdd: [] }), /changed or deleted existing tests/);
+  assert.match(promptNaming, /tdd stage changed or removed existing lines in these test files: test\/calculator\.test\.js\./);
+  assert.match(promptNaming, /Any existing test it changed or deleted there must be named in .*plan\.md/);
+  assert.doesNotMatch(reviewStage.buildPrompt(specDirectory, "task", "abc", { existingTestFilesChangedByTdd: [] }), /existing lines in these test files/);
 });
