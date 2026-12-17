@@ -25,6 +25,8 @@ const routerInputModulePath = "../dist/routerInput.js";
 const routerModulePath = "../dist/router.js";
 const claudeCliModulePath = "../dist/claudeCli.js";
 const runInterruptionModulePath = "../dist/runInterruption.js";
+// Imported after the environment above is set, like every dist module here.
+const { haikuModelIdentifier, sonnetModelIdentifier, opusModelIdentifier } = await import(routerModulePath);
 const routerRequirementsPromptPath = join(dirname(fileURLToPath(import.meta.url)), "..", "prompts", "router-requirements.md");
 
 const taskText = "Add a clamp function constraining a number to an inclusive range.";
@@ -188,9 +190,9 @@ test("the first pass rates the task text before plan; the second rates once, aft
 
 test("the first tier sets plan's model; the second sets research's and solution's (AC1, AC7)", async () => {
   const run = await oneRungDowngradeRun();
-  assert.deepEqual(stageModels(run, "plan"), ["claude-opus-5-5"], describeRun(run));
-  assert.deepEqual(stageModels(run, "research"), ["claude-sonnet-5-5"]);
-  assert.deepEqual(stageModels(run, "solution"), ["claude-sonnet-5-5"], "standard's solution model, not deep's");
+  assert.deepEqual(stageModels(run, "plan"), [opusModelIdentifier], describeRun(run));
+  assert.deepEqual(stageModels(run, "research"), [sonnetModelIdentifier]);
+  assert.deepEqual(stageModels(run, "solution"), [sonnetModelIdentifier], "standard's solution model, not deep's");
 });
 
 test("complexity.md puts the effective second tier on line 1, then the second rating's block, then the first's (AC10)", async () => {
@@ -243,7 +245,7 @@ test("the run log keeps the first rating in routing, adds requirementsRouting an
   const stageEntryNames = runLogLine.stages.map((stageEntry) => stageEntry.stageName);
   assert.deepEqual(stageEntryNames, ["route", "plan", "route-requirements", "research", "solution"]);
   const secondEntry = runLogLine.stages[2];
-  assert.equal(secondEntry.modelIdentifier, "claude-haiku-5-5");
+  assert.equal(secondEntry.modelIdentifier, haikuModelIdentifier);
   assert.equal(secondEntry.costUsd, 0.0021);
 });
 
@@ -299,7 +301,7 @@ test("a resume --from solution on a folder holding only a first rating rates req
   assert.equal(resumed.firstCalls.length, 0, describeRun(resumed));
   assert.equal(resumed.secondCalls.length, 1);
   assert.deepEqual(resumed.secondCalls[0].stageCallsBefore, []);
-  assert.deepEqual(stageModels(resumed, "solution"), ["claude-sonnet-5-5"]);
+  assert.deepEqual(stageModels(resumed, "solution"), [sonnetModelIdentifier]);
   assert.match(resumed.complexityRecord, /^COMPLEXITY: standard\n/);
 });
 
@@ -309,7 +311,7 @@ test("a resume on a folder without requirements.md keeps the first rating and ma
   assert.ok(crashed.specDirectory && !existsSync(join(crashed.specDirectory, "requirements.md")), describeRun(crashed));
   const resumed = await runDevpipe({ checkoutDirectory, resumeSpecDirectoryName: crashed.specDirectoryName, startNode: "research" });
   assert.equal(resumed.secondCalls.length, 0, describeRun(resumed));
-  assert.deepEqual(stageModels(resumed, "solution"), ["claude-opus-5-5"], "deep, the first tier");
+  assert.deepEqual(stageModels(resumed, "solution"), [opusModelIdentifier], "deep, the first tier");
   assert.equal(resumed.firstCalls.length, 0);
   assert.equal(crashed.firstCalls.length, 1);
 });
@@ -318,8 +320,8 @@ test("a one-rung downgrade to trivial skips solution with the status-quo stub an
   const run = await runDevpipe({ checkoutDirectory: committedCheckout(), firstTier: "standard", secondAnswer: secondRating("trivial") });
   assert.deepEqual(stageNames(run), ["plan", "research", "implement", "review"], describeRun(run));
   assert.match(readFileSync(join(run.specDirectory, "solution.md"), "utf8"), /DECIDED: solution status-quo/);
-  assert.deepEqual(stageModels(run, "implement"), ["claude-sonnet-5-5"]);
-  assert.deepEqual(stageModels(run, "review"), ["claude-sonnet-5-5"]);
+  assert.deepEqual(stageModels(run, "implement"), [sonnetModelIdentifier]);
+  assert.deepEqual(stageModels(run, "review"), [sonnetModelIdentifier]);
   assert.match(run.outcome, reviewHaltPattern);
 });
 
@@ -328,10 +330,10 @@ test("--implement-model overrides implement's model over the second tier, and th
     checkoutDirectory: committedCheckout(),
     firstTier: "standard",
     secondAnswer: secondRating("trivial"),
-    options: { implementModelOverride: "claude-opus-5-5" },
+    options: { implementModelOverride: opusModelIdentifier },
   });
-  assert.deepEqual(stageModels(run, "implement"), ["claude-opus-5-5"], describeRun(run));
-  assert.deepEqual(stageModels(run, "review"), ["claude-sonnet-5-5"]);
+  assert.deepEqual(stageModels(run, "implement"), [opusModelIdentifier], describeRun(run));
+  assert.deepEqual(stageModels(run, "review"), [sonnetModelIdentifier]);
 });
 
 test("implement's escalation ladder starts at the second tier's model (AC7)", async () => {
@@ -340,8 +342,8 @@ test("implement's escalation ladder starts at the second tier's model (AC7)", as
     firstTier: "standard",
     secondAnswer: secondRating("trivial"),
   });
-  assert.deepEqual(stageModels(run, "implement"), ["claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5-5"], describeRun(run));
-  assert.equal(run.runLogLine.escalations[0], "implement claude-sonnet-5-5 → claude-opus-5-5 (validation retry 1)");
+  assert.deepEqual(stageModels(run, "implement"), [sonnetModelIdentifier, opusModelIdentifier, opusModelIdentifier], describeRun(run));
+  assert.equal(run.runLogLine.escalations[0], `implement ${sonnetModelIdentifier} → ${opusModelIdentifier} (validation retry 1)`);
 });
 
 test("a two-rung downgrade halts before research naming both tiers, with approve and keep commands, and holds line 1 at the first tier (AC6a, AC16)", async () => {
@@ -371,7 +373,7 @@ test("resuming a held halt unchanged keeps the first tier and makes no router ca
   const { checkoutDirectory, specDirectoryName } = await heldFolder();
   const resumed = await runDevpipe({ checkoutDirectory, resumeSpecDirectoryName: specDirectoryName, startNode: "research" });
   assert.equal(resumed.firstCalls.length + resumed.secondCalls.length, 0, describeRun(resumed));
-  assert.deepEqual(stageModels(resumed, "solution"), ["claude-opus-5-5"]);
+  assert.deepEqual(stageModels(resumed, "solution"), [opusModelIdentifier]);
   assert.match(resumed.outcome, tddEntryHaltPattern);
 });
 
@@ -404,7 +406,7 @@ test("--route-tier naming the first tier keeps it and records the approval (AC6a
   assert.equal(kept.firstCalls.length + kept.secondCalls.length, 0, describeRun(kept));
   assert.match(kept.complexityRecord, /^COMPLEXITY: deep\n/);
   assert.match(kept.complexityRecord, /^Approved tier: deep \(--route-tier\)$/m);
-  assert.deepEqual(stageModels(kept, "solution"), ["claude-opus-5-5"]);
+  assert.deepEqual(stageModels(kept, "solution"), [opusModelIdentifier]);
 });
 
 test("--route-tier without a held second rating stops the run with an error naming why, before any model call (AC6a)", async () => {
@@ -437,7 +439,7 @@ test("a pinned tier skips both passes and complexity.md says pinned; a resume of
   writeFileSync(join(pinned.specDirectory, "requirements.md"), resolvedRequirements);
   const resumed = await runDevpipe({ checkoutDirectory, resumeSpecDirectoryName: pinned.specDirectoryName, startNode: "research" });
   assert.equal(resumed.firstCalls.length + resumed.secondCalls.length, 0, describeRun(resumed));
-  assert.deepEqual(stageModels(resumed, "solution"), ["claude-sonnet-5-5"]);
+  assert.deepEqual(stageModels(resumed, "solution"), [sonnetModelIdentifier]);
 });
 
 test("an uncommitted hand edit of a first-only complexity.md binds: its tier runs the rest and no router call happens (AC12)", async () => {
@@ -458,7 +460,7 @@ test("a committed human edit that keeps the tier still binds: no second call (AC
   git(folder.specDirectory, "-c", "user.name=human", "-c", "user.email=human@example.com", "commit", "-q", "-am", "human: edit complexity.md");
   const resumed = await runDevpipe({ ...folder, resumeSpecDirectoryName: folder.specDirectoryName, startNode: "research" });
   assert.equal(resumed.secondCalls.length, 0, describeRun(resumed));
-  assert.deepEqual(stageModels(resumed, "solution"), ["claude-opus-5-5"]);
+  assert.deepEqual(stageModels(resumed, "solution"), [opusModelIdentifier]);
 });
 
 test("an edited line 1 of a two-rating record binds, as tdd's override hint promises (AC10, AC12)", async () => {
@@ -478,7 +480,7 @@ test("a resume whose complexity.md already holds a second rating makes no router
   assert.match(rated.outcome, tddEntryHaltPattern, describeRun(rated));
   const resumed = await runDevpipe({ checkoutDirectory, resumeSpecDirectoryName: rated.specDirectoryName, startNode: "solution" });
   assert.equal(resumed.firstCalls.length + resumed.secondCalls.length, 0, describeRun(resumed));
-  assert.deepEqual(stageModels(resumed, "solution"), ["claude-sonnet-5-5"]);
+  assert.deepEqual(stageModels(resumed, "solution"), [sonnetModelIdentifier]);
   assert.equal(resumed.complexityRecord, rated.complexityRecord, "the record is not rewritten");
 });
 
@@ -504,7 +506,7 @@ test("--stages with plan and a later stage rates twice: the second pass after pl
   const run = await runDevpipe({ checkoutDirectory: committedCheckout(), options: { onlyStages: ["plan", "research", "solution"] } });
   assert.equal(run.secondCalls.length, 1, describeRun(run));
   assert.deepEqual(run.secondCalls[0].stageCallsBefore, ["plan"]);
-  assert.deepEqual(stageModels(run, "solution"), ["claude-sonnet-5-5"]);
+  assert.deepEqual(stageModels(run, "solution"), [sonnetModelIdentifier]);
   assert.equal(run.outcome, "completed (manual stages)");
 });
 
@@ -521,7 +523,7 @@ test("--stages with plan alone, or without plan, rates once (AC3b)", async () =>
     options: { onlyStages: ["research", "solution"] },
   });
   assert.equal(laterStages.secondCalls.length, 0, describeRun(laterStages));
-  assert.deepEqual(stageModels(laterStages, "solution"), ["claude-opus-5-5"], "the first tier, deep");
+  assert.deepEqual(stageModels(laterStages, "solution"), [opusModelIdentifier], "the first tier, deep");
 });
 
 test("a usage limit on the second call halts with a --from research resume and logs a route-requirements entry (AC17)", async () => {
@@ -529,7 +531,7 @@ test("a usage limit on the second call halts with a --from research resume and l
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(),
     secondAnswer: () => {
-      throw new UsageLimitReachedError("route-requirements", "claude-haiku-5-5", undefined, 0.0004);
+      throw new UsageLimitReachedError("route-requirements", haikuModelIdentifier, undefined, 0.0004);
     },
   });
   assert.ok(run.settled.result, describeRun(run));
@@ -546,7 +548,7 @@ test("a usage limit on the second call of a --stages run resumes the listed stag
     checkoutDirectory: committedCheckout(),
     options: { onlyStages: ["plan", "research", "solution"] },
     secondAnswer: () => {
-      throw new UsageLimitReachedError("route-requirements", "claude-haiku-5-5", undefined, 0);
+      throw new UsageLimitReachedError("route-requirements", haikuModelIdentifier, undefined, 0);
     },
   });
   assert.equal(run.outcome, "halt: usage limit reached during route-requirements", describeRun(run));
@@ -600,7 +602,7 @@ test("the real second call is one tool-less two-turn Haiku call on prompts/route
   const run = await runDevpipe({ checkoutDirectory: committedCheckout(), injectSecondClassifier: false, routerAnswer: fakeSecondAnswer });
   assert.equal(run.routerCalls.length, 1, describeRun(run));
   const [routerCall] = run.routerCalls;
-  assert.equal(routerCall.model, "claude-haiku-5-5");
+  assert.equal(routerCall.model, haikuModelIdentifier);
   assert.equal(routerCall.maxTurns, "2");
   assert.equal(routerCall.disallowedTools, "*");
   assert.equal(routerCall.systemPrompt, readFileSync(routerRequirementsPromptPath, "utf8").trim());
@@ -608,10 +610,10 @@ test("the real second call is one tool-less two-turn Haiku call on prompts/route
   assert.match(routerCall.userPrompt, /^Requirements:$/m);
   assert.ok(routerCall.userPrompt.includes(resolvedRequirements), "requirements.md verbatim");
   assert.doesNotMatch(routerCall.userPrompt, /^Task:/m, "no task line: the second pass rates the requirements");
-  assert.deepEqual(stageModels(run, "solution"), ["claude-sonnet-5-5"]);
+  assert.deepEqual(stageModels(run, "solution"), [sonnetModelIdentifier]);
   assert.equal(run.runLogLine.requirementsRouting.judgedContextLevel, 3);
   const secondEntry = run.runLogLine.stages.find((stageEntry) => stageEntry.stageName === "route-requirements");
-  assert.equal(secondEntry?.modelIdentifier, "claude-haiku-5-5");
+  assert.equal(secondEntry?.modelIdentifier, haikuModelIdentifier);
 });
 
 test("a real second answer without a COMPLEXITY line halts through the strict reader, never the standard fallback (AC17a)", async () => {

@@ -80,13 +80,16 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 //   { crash: true } (exit 1 before replying, so the run errors there). Default: success,
 //   nothing written.
 // - routerAnswer: the result text of any router call; absent, a router call crashes.
+// Long enough that no two stage prompts share a head; the fake names a session's stage by it.
+const stagePromptHeadLength = 160;
+
 export function installFakeStageClaude() {
   const scratchDirectory = mkdtempSync(join(tmpdir(), "devpipe-fake-stage-claude-"));
   const configPath = join(scratchDirectory, "config.json");
   const callLogPath = join(scratchDirectory, "calls.jsonl");
   const scriptPath = join(scratchDirectory, "fake-claude.mjs");
   const stagePromptHeads = Object.fromEntries(
-    fakeStageNames.map((stageName) => [stageName, readFileSync(join(promptsDirectory, `${stageName}.md`), "utf8").trim().slice(0, 160)]),
+    fakeStageNames.map((stageName) => [stageName, readFileSync(join(promptsDirectory, `${stageName}.md`), "utf8").trim().slice(0, stagePromptHeadLength)]),
   );
   writeFileSync(scriptPath, fakeClaudeScriptSource(configPath, callLogPath));
   process.env.DEVPIPE_CLAUDE_BINARY = scriptPath;

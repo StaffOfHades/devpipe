@@ -52,11 +52,14 @@ test("a router task with requirementsFile and firstTier loads and renders the re
   assert.doesNotMatch(routerPrompt, /^Task:/m);
 });
 
-test("requirements longer than the 20000-char cap reach the router cut at the cap (AC5)", async () => {
+test("requirements longer than the router's character cap reach the router cut at the cap (AC5)", async () => {
   const { evalRouterInput, loadEvalDefinitions } = await import(evalsModulePath);
   const { renderRouterPrompt, routerTicketCharacterCap } = await import(routerInputModulePath);
   const [definition] = loadEvalDefinitions(
-    evalsDirectoryWith({ "router-requirements-long": requirementsTask() }, { "requirements/clamp.md": "r".repeat(25000) }),
+    evalsDirectoryWith(
+      { "router-requirements-long": requirementsTask() },
+      { "requirements/clamp.md": "r".repeat(routerTicketCharacterCap + 5000) },
+    ),
   );
   const routerPrompt = renderRouterPrompt(evalRouterInput(definition));
   assert.ok(routerPrompt.includes("r".repeat(routerTicketCharacterCap)));
