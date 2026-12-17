@@ -23,6 +23,7 @@ An architecture review (2026-12-17) found `src/pipeline.ts` holding a fifth of t
 DECIDED: `src/git.ts` owns running git — `gitOutput` (trimmed) and `gitRawOutput`; the five private wrappers in cleanup, review, specRepository, worktree and tdd and ten bare calls use it.
 DECIDED: tdd keeps a local wrapper over `gitRawOutput` — it alone needs `core.quotePath=false` and untrimmed output.
 DECIDED: three git calls keep their own `execFileSync` — the checkpoint hook's add and commit (stderr reaches the terminal today), the observations blame (16 MB buffer), the leftovers patch (written as bytes).
+DECIDED: five git calls keep the runner they already share — the remote URL and push in `src/publish.ts` (injected `run`, faked in tests), the `devpipe.forge` config read and write in `src/forge.ts` and the remote URL in `src/forges/forgeCommand.ts` (`runForgeCommand`).
 DECIDED: `parseMergeRequestNumber` lives in `src/forge.ts` — cleanup no longer imports the standalone review to read a merge request URL.
 DECIDED: `checkpointCommitSubject` and `stageNameOfCheckpointCommit` live in `src/specRepository.ts`, beside the commits they name — observations no longer imports the hooks module.
 DECIDED: `takeChoiceFlag(arguments, flagName, choices)` replaces `takeEvalKindFlag` and `takeRouteTierFlag` — the caller passes the list, so `src/commandLine.ts` imports nothing; it used to pull the eval harness and with it the pipeline.

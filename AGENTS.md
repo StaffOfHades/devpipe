@@ -37,7 +37,7 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 - `src/interactive.ts` — conversational stage session (TTY only, headless fallback)
 - `src/specFormat.ts` — the spec format's one owner: `specFormatVersion`, marker-line parsers, stamp lines, `lintSpecFolder`
 - `src/specRepository.ts` — working spec folders: exclude line, per-folder repo, commit-on-write, checkpoint commit subject, human-edit detection, stage leftovers
-- `src/git.ts` — the one git runner (stderr captured): trimmed and raw output
+- `src/git.ts` — git runner for local reads and commits (stderr captured): trimmed and raw output
 - `src/hooks.ts`, `src/guardrails.ts` — checkpoint and audit hooks; PreToolUse Bash deny list and per-stage write scope
 - `src/worktree.ts` — run branch + worktree under `~/.devpipe/worktrees/` (`DEVPIPE_HOME` relocates), `setupCommands`, spec numbering inputs
 - `src/cleanup.ts` — `devpipe cleanup`: refresh merged runs' spec archives and add `cleanup.md`, remove worktree and local branch; exit 1 when no run worktree exists
