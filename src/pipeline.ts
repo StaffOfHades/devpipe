@@ -156,8 +156,8 @@ export const pipelineNodeNames: PipelineNodeName[] = [
   "merge-request",
 ];
 
-const maximumValidationRetries = 2;
-const maximumReviewIterations = 2;
+export const maximumValidationRetries = 2;
+export const maximumReviewIterations = 2;
 
 // The task is part of the run's memory like every other input: recorded once, read back on
 // resume. Resume commands therefore carry no task text — pasted back into a shell, a task

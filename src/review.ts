@@ -53,6 +53,10 @@ function ensureReviewWorktree(repositoryDirectory: string, forge: Forge, mergeRe
 const linkedIssuePattern = /(?:clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed)|refs?|references)[:\s]+#(\d+)/gi;
 const maximumLinkedIssueFetches = 3;
 
+// Written only in the standalone review workspace, never in a spec folder.
+const mergeRequestRecordFileName = "mr.md";
+const reviewPostBodyFileName = "post-body.md";
+
 function linkedIssueMarkdown(forge: Forge, mergeRequestBody: string): string | undefined {
   const issueNumbers = [...new Set([...mergeRequestBody.matchAll(linkedIssuePattern)].map((match) => match[1]))];
   const issueSections: string[] = [];
@@ -143,7 +147,7 @@ export async function runStandaloneReview(
 
   const reviewWorkspace = reviewWorkspaceDirectory(repositoryDirectory, mergeRequest.mergeRequestNumber);
   mkdirSync(reviewWorkspace, { recursive: true });
-  writeFileSync(join(reviewWorkspace, "mr.md"), mergeRequestMarkdown(mergeRequest, diffStat));
+  writeFileSync(join(reviewWorkspace, mergeRequestRecordFileName), mergeRequestMarkdown(mergeRequest, diffStat));
   const issueMarkdown = linkedIssueMarkdown(forge, mergeRequest.body);
   if (issueMarkdown) writeFileSync(join(reviewWorkspace, issueFileName), issueMarkdown);
   // Standalone keeps no rounds, so an earlier run's map would otherwise describe this diff.
@@ -280,7 +284,7 @@ export function postStandaloneReview(
   }
   const forge = injectedForge ?? requireProjectForge(repositoryDirectory);
   const postBody = assembleReviewPostBody(reviewWorkspace);
-  const postBodyPath = join(reviewWorkspace, "post-body.md");
+  const postBodyPath = join(reviewWorkspace, reviewPostBodyFileName);
   writeFileSync(postBodyPath, postBody);
   const overCapMessage = reviewPostBodyOverCapMessage(postBody, postBodyPath);
   if (overCapMessage) throw new Error(overCapMessage);

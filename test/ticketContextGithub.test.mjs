@@ -8,7 +8,6 @@ import {
   markdownSection,
   trackerRepository,
 } from "./helpers/fakeTrackerCli.mjs";
-
 import {
   maximumFullChildTickets,
   maximumFullLinkedTickets,

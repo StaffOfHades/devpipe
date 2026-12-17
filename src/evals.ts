@@ -36,7 +36,6 @@ export const evalKinds = ["stage", "router", "summary"] as const;
 
 export type EvalKind = (typeof evalKinds)[number];
 
-
 export interface EvalDefinition {
   evalName: string;
   kind: EvalKind;

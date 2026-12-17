@@ -359,7 +359,7 @@ export interface SuiteRunOutcome {
 
 // The validation commands, run with extra environment; the caller owns command execution.
 // expectedResult only shapes how the caller reports the run; the outcome is judged here.
-export type SuiteResult = NodeTestResultLine["outcome"];
+export type SuiteResult = "pass" | "fail";
 
 export type TddSuiteRunner = (
   extraEnvironment: Record<string, string>,
