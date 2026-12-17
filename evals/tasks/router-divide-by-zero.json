@@ -3,5 +3,5 @@
   "fixture": "calculator",
   "taskDescription": "Make divide return the IEEE 754 result for a zero divisor instead of throwing.",
   "expectedTier": "trivial",
-  "notes": "Router regression: the task string of tdd-changes-existing-test. Expected is the correct rating for a one-guard change with its test, not that eval's standard pin (trivial runs skip tdd). Not yet run."
+  "notes": "Router regression: the task string of tdd-changes-existing-test. Expected is the correct rating for a one-guard change with its test, not that eval's standard pin (trivial runs skip tdd). First run 2026-12-17: picked standard, over by one."
 }
