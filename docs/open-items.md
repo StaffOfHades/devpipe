@@ -6,6 +6,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 ### Forges and trackers
 
+- Forge contract (2026-12-16): the code that uses the contracts is unit-tested with in-memory stand-ins; the forge classes in `src/forges/` have no unit tests of their own — no publish, review post, cleanup status read or ticket write has run live through it. Call shapes that changed: review bodies reach `gh pr comment` / `gh pr review` through `--body-file -` (stdin) and Bitbucket comment and issue bodies through `--data-binary @-`. No real run has written the `devpipe.forge` record yet. The `Tracker` contract (`src/trackers/`, same date) moved the ticket reads and writes without changing a call; `JiraTracker`'s writes have no unit tests of their own.
 - GitLab, Bitbucket and Jira paths everywhere (issue fetch, MR create and state lookup, review post, tracker writes, Jira transitions): code-complete, never run — no credentials.
 - `devpipe review --post --formal` (GitHub forbids formal reviews on your own PR); cross-fork PR fetch.
 - Configured `publishOnMergeRequest` (only the flag override exercised).

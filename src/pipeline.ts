@@ -34,6 +34,7 @@ import {
 } from "./router.js";
 import { runInteractiveStage } from "./interactive.js";
 import { harvestObservations } from "./observations.js";
+import type { Forge } from "./forge.js";
 import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
 import { finalizeKnowledgeBundle } from "./knowledgeBundle.js";
 import {
@@ -88,6 +89,7 @@ import {
   issueExtrasFileName,
   publishMergeRequestTicketNote,
   readTrackerConfig,
+  type RunCollaborators,
   type TicketContextRecord,
 } from "./tracker.js";
 import {
@@ -690,6 +692,7 @@ export function publishAfterMergeRequest(
   specDirectory: string,
   executionDirectory: string,
   publishArchivePath: string | undefined,
+  forge?: Forge,
 ): void {
   const bundleOutcome = finalizeKnowledgeBundle(
     executionDirectory,
@@ -709,7 +712,7 @@ export function publishAfterMergeRequest(
   const publishOutcome =
     currentBranchName === "HEAD"
       ? ({ published: false, skipReason: "detached HEAD — no branch to publish" } as const)
-      : publishMergeRequest(executionDirectory, currentBranchName, join(specDirectory, "merge-request.md"));
+      : publishMergeRequest(executionDirectory, currentBranchName, join(specDirectory, "merge-request.md"), forge);
   console.log(
     !publishOutcome.published
       ? `publish: push skipped — ${publishOutcome.skipReason}`
@@ -1043,6 +1046,9 @@ export interface RunPipelineOptions {
   publishTicketOverride?: boolean;
   implementModelOverride?: string;
   retryContextFileName?: string;
+  // Replaced only by tests: stand-in implementations of the two contracts, in place of the
+  // project's own forge and tracker.
+  collaborators?: RunCollaborators;
   // Set only by the eval harness (specs/0021): a stage eval runs at one fixed tier so a
   // failure points at the stage, never at the router's choice that run.
   pinnedComplexityTier?: ComplexityTier;
@@ -1068,6 +1074,7 @@ export async function runPipeline(
     implementModelOverride,
     retryContextFileName: resumeRetryContextFileName,
     pinnedComplexityTier,
+    collaborators = {},
   } = runOptions;
   const runStartedAt = new Date();
   const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, requestedTaskDescription);
@@ -1185,6 +1192,7 @@ export async function runPipeline(
         persistentResumeFlags,
         publishArchivePath,
         runStepTracker,
+        collaborators.forge,
       );
       return stageResults;
     }
@@ -1433,7 +1441,7 @@ export async function runPipeline(
         currentNode = "implement";
       }
     } else if (currentNode === "merge-request") {
-      publishAfterMergeRequest(specDirectory, executionDirectory, publishArchivePath);
+      publishAfterMergeRequest(specDirectory, executionDirectory, publishArchivePath, collaborators.forge);
       if (issueReference) {
         publishOrDeferTicketNote(
           issueReference,
@@ -1441,6 +1449,7 @@ export async function runPipeline(
           executionDirectory,
           specDirectory,
           specDirectoryName,
+          collaborators,
         );
       }
       pipelineOutcome = "completed";
@@ -1713,6 +1722,7 @@ export function publishOrDeferTicketNote(
   executionDirectory: string,
   specDirectory: string,
   specDirectoryName: string,
+  collaborators: RunCollaborators = {},
 ): void {
   let publishTicketDecision = false;
   try {
@@ -1730,6 +1740,7 @@ export function publishOrDeferTicketNote(
       issueReference,
       specDirectory,
       runBranchName(specDirectoryName),
+      collaborators,
     );
   } catch (ticketError) {
     rethrowRunInterruption(ticketError, "ticket note");
@@ -1807,6 +1818,7 @@ async function runManualStageSequence(
   persistentResumeFlags: string,
   publishArchivePath: string | undefined,
   runStepTracker: RunStepTracker,
+  forge: Forge | undefined,
 ): Promise<string> {
   const { specDirectory, workingDirectory } = stageLocation;
   const requestedStageNames = pipelineStages
@@ -1939,6 +1951,6 @@ async function runManualStageSequence(
       }
     }
   }
-  if (onlyStages.includes("merge-request")) publishAfterMergeRequest(specDirectory, workingDirectory, publishArchivePath);
+  if (onlyStages.includes("merge-request")) publishAfterMergeRequest(specDirectory, workingDirectory, publishArchivePath, forge);
   return "completed (manual stages)";
 }
