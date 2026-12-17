@@ -10,7 +10,7 @@ import { modelForStageAtTier, type ComplexityTier } from "./router.js";
 import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "./runLog.js";
 import { levelOneRouterInput, type RoutingDecision } from "./routerInput.js";
 import { pipelineStages } from "./stages.js";
-import { projectTracker } from "./tracker.js";
+import { projectTracker, type Tracker } from "./tracker.js";
 
 interface TicketProposalSection {
   title: string;
@@ -57,7 +57,7 @@ function normalizedTitle(title: string): string {
   return title.trim().toLowerCase();
 }
 
-export function publishTicketBreakdown(repositoryDirectory: string, documentPathArgument: string): void {
+export function publishTicketBreakdown(repositoryDirectory: string, documentPathArgument: string, injectedTracker?: Tracker): void {
   const documentPath = isAbsolute(documentPathArgument)
     ? documentPathArgument
     : resolve(repositoryDirectory, documentPathArgument);
@@ -68,7 +68,7 @@ export function publishTicketBreakdown(repositoryDirectory: string, documentPath
         `read the result, then --post`,
     );
   }
-  const tracker = projectTracker(repositoryDirectory);
+  const tracker = injectedTracker ?? projectTracker(repositoryDirectory);
   const ticketsDocument = readFileSync(ticketsFilePath, "utf8");
   const documentLines = ticketsDocument.split("\n");
   const sections = parseTicketsDocument(ticketsDocument);

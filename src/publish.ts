@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { requireProjectForge, type MergeRequestDocument } from "./forge.js";
+import { requireProjectForge, type Forge, type MergeRequestDocument } from "./forge.js";
 import { rethrowRunInterruption } from "./runInterruption.js";
 
 export type PublishOutcome =
@@ -70,6 +70,7 @@ export function publishMergeRequest(
   repositoryDirectory: string,
   branchName: string,
   mergeRequestFilePath: string,
+  forge?: Forge,
 ): PublishOutcome {
   const pushOutcome = pushRunBranch(repositoryDirectory, branchName);
   if (!pushOutcome.pushed) return { published: false, skipReason: pushOutcome.skipReason };
@@ -80,7 +81,7 @@ export function publishMergeRequest(
     return { published: true, branchName, mergeRequestSkipReason: "merge-request.md missing" };
   }
   try {
-    const mergeRequestUrl = requireProjectForge(repositoryDirectory).openOrUpdateMergeRequest(branchName, mergeRequestDocument);
+    const mergeRequestUrl = (forge ?? requireProjectForge(repositoryDirectory)).openOrUpdateMergeRequest(branchName, mergeRequestDocument);
     return { published: true, branchName, mergeRequestUrl };
   } catch (mergeRequestError) {
     rethrowRunInterruption(mergeRequestError, "merge request");

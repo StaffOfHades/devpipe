@@ -53,12 +53,12 @@ function ensureReviewWorktree(repositoryDirectory: string, forge: Forge, mergeRe
 const linkedIssuePattern = /(?:clos(?:e|es|ed)|fix(?:es|ed)?|resolv(?:e|es|ed)|refs?|references)[:\s]+#(\d+)/gi;
 const maximumLinkedIssueFetches = 3;
 
-function linkedIssueMarkdown(repositoryDirectory: string, mergeRequestBody: string): string | undefined {
+function linkedIssueMarkdown(forge: Forge, mergeRequestBody: string): string | undefined {
   const issueNumbers = [...new Set([...mergeRequestBody.matchAll(linkedIssuePattern)].map((match) => match[1]))];
   const issueSections: string[] = [];
   for (const issueNumber of issueNumbers.slice(0, maximumLinkedIssueFetches)) {
     try {
-      issueSections.push(forgeIssueMarkdown(requireProjectForge(repositoryDirectory).fetchIssue(issueNumber)));
+      issueSections.push(forgeIssueMarkdown(forge.fetchIssue(issueNumber)));
     } catch {
       console.log(`review: linked issue #${issueNumber} referenced but not fetchable — continuing without it`);
     }
@@ -125,9 +125,10 @@ function reviewWorkspaceDirectory(repositoryDirectory: string, mergeRequestNumbe
 export async function runStandaloneReview(
   repositoryDirectory: string,
   mergeRequestReference: string,
+  injectedForge?: Forge,
 ): Promise<void> {
   const mergeRequestNumber = parseMergeRequestNumber(mergeRequestReference);
-  const forge = requireProjectForge(repositoryDirectory);
+  const forge = injectedForge ?? requireProjectForge(repositoryDirectory);
   const mergeRequest = forge.fetchMergeRequest(mergeRequestNumber);
   console.log(
     `review: ${mergeRequest.forgeName} #${mergeRequest.mergeRequestNumber} — ${mergeRequest.title} ` +
@@ -143,7 +144,7 @@ export async function runStandaloneReview(
   const reviewWorkspace = reviewWorkspaceDirectory(repositoryDirectory, mergeRequest.mergeRequestNumber);
   mkdirSync(reviewWorkspace, { recursive: true });
   writeFileSync(join(reviewWorkspace, "mr.md"), mergeRequestMarkdown(mergeRequest, diffStat));
-  const issueMarkdown = linkedIssueMarkdown(repositoryDirectory, mergeRequest.body);
+  const issueMarkdown = linkedIssueMarkdown(forge, mergeRequest.body);
   if (issueMarkdown) writeFileSync(join(reviewWorkspace, "issue.md"), issueMarkdown);
   // Standalone keeps no rounds, so an earlier run's map would otherwise describe this diff.
   for (const mapFileName of reviewMapFileNames) rmSync(join(reviewWorkspace, mapFileName), { force: true });
@@ -262,6 +263,7 @@ export function postStandaloneReview(
   repositoryDirectory: string,
   mergeRequestReference: string,
   formalReviewAction: boolean,
+  injectedForge?: Forge,
 ): void {
   const mergeRequestNumber = parseMergeRequestNumber(mergeRequestReference);
   const reviewWorkspace = reviewWorkspaceDirectory(repositoryDirectory, mergeRequestNumber);
@@ -276,7 +278,7 @@ export function postStandaloneReview(
   if (formalReviewAction && verdict === "MISSING") {
     throw new Error("--formal requires a VERDICT: line in review.md; none found");
   }
-  const forge = requireProjectForge(repositoryDirectory);
+  const forge = injectedForge ?? requireProjectForge(repositoryDirectory);
   const postBody = assembleReviewPostBody(reviewWorkspace);
   const postBodyPath = join(reviewWorkspace, "post-body.md");
   writeFileSync(postBodyPath, postBody);

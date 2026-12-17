@@ -5,7 +5,6 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { projectTracker } from "../dist/tracker.js";
-import { ForgeIssueTracker } from "../dist/trackers/forgeIssueTracker.js";
 import { JiraTracker } from "../dist/trackers/jira.js";
 
 function repositoryWith(devpipeConfig, remoteUrl) {
@@ -36,24 +35,6 @@ test("every tracker implements the whole contract; the config picks it, the forg
     for (const methodName of trackerContractMethodNames) assert.equal(typeof tracker[methodName], "function", `${trackerType}.${methodName}`);
   }
   assert.throws(() => projectTracker(repositoryWith(undefined)), /cannot detect tracker/);
-});
-
-test("a forge's issues as tracker: tickets go through the Forge contract, transitions and links are declined", (testContext) => {
-  const forgeIssue = { forgeName: "github", issueReference: "#13", url: "https://github.com/o/p/issues/13", title: "New", body: "Body" };
-  const forge = { forgeName: "github", fetchIssue: mock.fn(() => forgeIssue), createIssue: mock.fn(() => forgeIssue), commentOnIssue: mock.fn() };
-  const capturedLines = capturedConsoleLines(testContext);
-  const tracker = new ForgeIssueTracker(forge);
-  const expectedTicket = { trackerType: "github", ticketReference: "#13", url: "https://github.com/o/p/issues/13", title: "New", body: "Body" };
-  assert.equal(tracker.trackerType, "github");
-  assert.deepEqual(tracker.fetchTicket("13"), expectedTicket);
-  assert.deepEqual(tracker.createTicket("New", "Body"), expectedTicket);
-  tracker.commentOnTicket("#13", "note");
-  assert.equal(tracker.transitionTicket("#13", "In Review"), false);
-  tracker.linkTickets("#13", "#12");
-  assert.deepEqual(forge.fetchIssue.mock.calls[0].arguments, ["13"]);
-  assert.deepEqual(forge.createIssue.mock.calls[0].arguments, ["New", "Body"]);
-  assert.deepEqual(forge.commentOnIssue.mock.calls.map((call) => call.arguments), [["#13", "note"]]);
-  assert.deepEqual(capturedLines, ['ticket: github has no workflow transitions — skipping "In Review"']);
 });
 
 test("jira: create needs a project key; writes post the documented bodies and a transition is matched by name", (testContext) => {

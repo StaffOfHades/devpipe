@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BitbucketForge } from "./forges/bitbucket.js";
-import { findProjectForge, projectForgeName } from "./forge.js";
+import { findProjectForge, projectForgeName, type Forge } from "./forge.js";
 import { ForgeIssueTracker } from "./trackers/forgeIssueTracker.js";
 import { GithubTracker } from "./trackers/github.js";
 import { GitlabTracker } from "./trackers/gitlab.js";
@@ -266,21 +266,29 @@ export function issueTaskDescription(trackerTicket: TrackerTicket, extraInstruct
   );
 }
 
+// The forge and tracker a caller hands in, in place of the project's own. Either is a contract:
+// the unit suite passes stand-in implementations, and nothing downstream can tell.
+export interface RunCollaborators {
+  forge?: Forge;
+  tracker?: Tracker;
+}
+
 export function publishMergeRequestTicketNote(
   repositoryDirectory: string,
   ticketReference: string,
   specDirectory: string,
   runBranchName: string,
+  injected: RunCollaborators = {},
 ): void {
   const ticketNotePath = join(specDirectory, "ticket-note.md");
   const ticketNoteBody = existsSync(ticketNotePath)
     ? readFileSync(ticketNotePath, "utf8").trim()
     : "A merge request has been opened for this ticket.";
-  const mergeRequestUrl = findProjectForge(repositoryDirectory)?.findMergeRequestUrl(runBranchName);
+  const mergeRequestUrl = (injected.forge ?? findProjectForge(repositoryDirectory))?.findMergeRequestUrl(runBranchName);
   const commentBody =
     ticketNoteBody + (mergeRequestUrl ? `\n\nMR: ${mergeRequestUrl}` : `\n\nBranch: ${runBranchName}`);
   const trackerConfig = readTrackerConfig(repositoryDirectory);
-  const tracker = trackerOfConfig(trackerConfig, repositoryDirectory);
+  const tracker = injected.tracker ?? trackerOfConfig(trackerConfig, repositoryDirectory);
   tracker.commentOnTicket(ticketReference, commentBody);
   console.log(`ticket: note posted to ${ticketReference}`);
 
