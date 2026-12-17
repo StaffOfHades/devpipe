@@ -1,6 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { BitbucketForge } from "./forges/bitbucket.js";
+import { originRemoteUrl, runForgeCommand } from "./forges/forgeCommand.js";
+import { GithubForge } from "./forges/github.js";
+import { GitlabForge } from "./forges/gitlab.js";
 
 export type ForgeName = "github" | "gitlab" | "bitbucket";
 
@@ -14,27 +17,72 @@ export interface ForgeIssue {
   body: string;
 }
 
-function originRemoteUrl(repositoryDirectory: string): string | undefined {
+export interface ForgeMergeRequest {
+  forgeName: ForgeName;
+  mergeRequestNumber: string;
+  url: string;
+  title: string;
+  body: string;
+  authorLogin: string;
+  baseRefName: string;
+  headRefName: string;
+  headSha: string;
+}
+
+export interface MergeRequestDocument {
+  title: string;
+  body: string;
+}
+
+export type ForgeMergeRequestState = "merged" | "open" | "closed";
+
+export interface ForgeMergeRequestStatus {
+  state: ForgeMergeRequestState;
+  mergedAt?: string;
+}
+
+export type FormalReviewAction = "approve" | "request-changes";
+
+// The one contract devpipe speaks to a code host through. Callers know inputs and outputs only;
+// which CLI or REST route answers is each implementation's business (src/forges/). A method
+// throws when the forge refuses; a fallback on failure is the caller's decision, except where a
+// method's own comment says otherwise.
+export interface Forge {
+  readonly forgeName: ForgeName;
+
+  fetchIssue(issueReference: string): ForgeIssue;
+  createIssue(title: string, body: string): ForgeIssue;
+  commentOnIssue(issueReference: string, commentBody: string): void;
+
+  fetchMergeRequest(mergeRequestNumber: string): ForgeMergeRequest;
+  fetchMergeRequestStatus(mergeRequestNumber: string): ForgeMergeRequestStatus;
+  // Undefined when the branch has no merge request or the lookup fails: every caller falls back
+  // (create one, name the branch instead). An interrupt still throws.
+  findMergeRequestUrl(branchName: string): string | undefined;
+  // Returns the merge request's URL.
+  openOrUpdateMergeRequest(branchName: string, document: MergeRequestDocument): string;
+  // What `git fetch origin <ref>` needs to bring the merge request's head commit in.
+  mergeRequestHeadFetchRef(mergeRequest: ForgeMergeRequest): string;
+  // Posts the body, and the formal action when one is asked for. False when the forge has no
+  // such action: the body is posted all the same.
+  postMergeRequestReview(mergeRequestNumber: string, reviewBody: string, formalReviewAction?: FormalReviewAction): boolean;
+}
+
+const undetectableForgeMessage =
+  'cannot detect forge: origin remote host matches no known forge and .devpipe.json has no "forge" key';
+
+function configuredForgeName(repositoryDirectory: string): ForgeName | undefined {
+  const configPath = join(repositoryDirectory, ".devpipe.json");
+  if (!existsSync(configPath)) return undefined;
   try {
-    return execFileSync("git", ["remote", "get-url", "origin"], {
-      cwd: repositoryDirectory,
-      stdio: "pipe",
-    })
-      .toString()
-      .trim();
+    const configuredForge = JSON.parse(readFileSync(configPath, "utf8")).forge;
+    return forgeNames.includes(configuredForge) ? configuredForge : undefined;
   } catch {
     return undefined;
   }
 }
 
-export function detectForge(repositoryDirectory: string): ForgeName | undefined {
-  const configPath = join(repositoryDirectory, ".devpipe.json");
-  if (existsSync(configPath)) {
-    try {
-      const configuredForge = JSON.parse(readFileSync(configPath, "utf8")).forge;
-      if (forgeNames.includes(configuredForge)) return configuredForge;
-    } catch {}
-  }
+function remoteForgeName(repositoryDirectory: string): ForgeName | undefined {
   const remoteUrl = originRemoteUrl(repositoryDirectory);
   if (!remoteUrl) return undefined;
   // Extract the bare host from any remote URL shape — https://host/…,
@@ -44,86 +92,84 @@ export function detectForge(repositoryDirectory: string): ForgeName | undefined 
   return forgeNames.find((forgeName) => remoteHost.includes(forgeName));
 }
 
-export function bitbucketRepositoryPath(repositoryDirectory: string): string {
-  const remoteUrl = originRemoteUrl(repositoryDirectory) ?? "";
-  const repositoryPath = /bitbucket[^/:]*[/:]([^/]+\/[^/.]+)/.exec(remoteUrl)?.[1];
-  if (!repositoryPath) throw new Error(`cannot parse Bitbucket repository from remote: ${remoteUrl}`);
-  return repositoryPath;
+// Detection from scratch: the `.devpipe.json` "forge" key, then the origin remote's host.
+export function detectForge(repositoryDirectory: string): ForgeName | undefined {
+  return configuredForgeName(repositoryDirectory) ?? remoteForgeName(repositoryDirectory);
 }
 
-export function bitbucketAuthenticationArguments(): string[] {
-  return process.env.BITBUCKET_USERNAME && process.env.BITBUCKET_APP_PASSWORD
-    ? ["-u", `${process.env.BITBUCKET_USERNAME}:${process.env.BITBUCKET_APP_PASSWORD}`]
-    : [];
+// The project's forge is recorded in the repository's own git config: every worktree of the
+// repository reads the same value, no stage can write it (`.git` is unwritable to all of them),
+// and `git config devpipe.forge` shows or corrects it by hand.
+const forgeRecordConfigKey = "devpipe.forge";
+const forgeNameByRepositoryDirectory = new Map<string, ForgeName>();
+
+export function recordedForgeName(repositoryDirectory: string): ForgeName | undefined {
+  try {
+    const recordedValue = runForgeCommand("git", ["config", "--get", forgeRecordConfigKey], { workingDirectory: repositoryDirectory });
+    return forgeNames.find((forgeName) => forgeName === recordedValue);
+  } catch {
+    return undefined;
+  }
 }
 
-export function fetchForgeIssue(repositoryDirectory: string, issueReference: string): ForgeIssue {
-  const forgeName = detectForge(repositoryDirectory);
-  if (!forgeName) {
-    throw new Error(
-      'cannot detect forge: origin remote host matches no known forge and .devpipe.json has no "forge" key',
-    );
+function writeForgeRecord(repositoryDirectory: string, forgeName: ForgeName): void {
+  try {
+    runForgeCommand("git", ["config", "--local", forgeRecordConfigKey, forgeName], { workingDirectory: repositoryDirectory });
+  } catch {
+    // Not a git repository, or a read-only one: the forge is detected again next time.
   }
-  return fetchIssueFromForge(forgeName, repositoryDirectory, issueReference);
 }
 
-export function fetchIssueFromForge(
-  forgeName: ForgeName,
-  repositoryDirectory: string,
-  issueReference: string,
-): ForgeIssue {
-  if (forgeName === "github") {
-    const issueJson = JSON.parse(
-      execFileSync("gh", ["issue", "view", issueReference, "--json", "number,title,body,url"], {
-        cwd: repositoryDirectory,
-        stdio: "pipe",
-      }).toString(),
-    );
-    return {
-      forgeName,
-      issueReference: `#${issueJson.number}`,
-      url: issueJson.url,
-      title: issueJson.title,
-      body: issueJson.body ?? "",
-    };
-  }
+export interface ForgeRecordOutcome {
+  forgeName: ForgeName | undefined;
+  previousForgeName: ForgeName | undefined;
+  // The origin remote exists but its host names no known forge, so the record answered alone:
+  // it may be the owner's hand-set word for a self-hosted host, or left over from the host
+  // the repository moved away from. Code cannot tell which; the caller says so.
+  recordKeptForUnrecognizedOrigin: boolean;
+}
 
-  if (forgeName === "gitlab") {
-    const issueJson = JSON.parse(
-      execFileSync("glab", ["issue", "view", issueReference, "--output", "json"], {
-        cwd: repositoryDirectory,
-        stdio: "pipe",
-      }).toString(),
-    );
-    return {
-      forgeName,
-      issueReference: `#${issueJson.iid}`,
-      url: issueJson.web_url,
-      title: issueJson.title,
-      body: issueJson.description ?? "",
-    };
-  }
+// Command initialization: the one place the forge is detected again, so a repository that moved
+// hosts is noticed at the start of a command and nowhere in the middle of one. A repository whose
+// forge can no longer be detected keeps its record.
+export function recordProjectForge(repositoryDirectory: string): ForgeRecordOutcome {
+  const previousForgeName = recordedForgeName(repositoryDirectory);
+  const detectedForgeName = detectForge(repositoryDirectory);
+  const forgeName = detectedForgeName ?? previousForgeName;
+  if (detectedForgeName !== undefined && detectedForgeName !== previousForgeName) writeForgeRecord(repositoryDirectory, detectedForgeName);
+  if (forgeName !== undefined) forgeNameByRepositoryDirectory.set(repositoryDirectory, forgeName);
+  const recordKeptForUnrecognizedOrigin =
+    detectedForgeName === undefined && previousForgeName !== undefined && originRemoteUrl(repositoryDirectory) !== undefined;
+  return { forgeName, previousForgeName, recordKeptForUnrecognizedOrigin };
+}
 
-  const repositoryPath = bitbucketRepositoryPath(repositoryDirectory);
-  const authenticationArguments = bitbucketAuthenticationArguments();
-  const issueJson = JSON.parse(
-    execFileSync(
-      "curl",
-      [
-        "-sf",
-        ...authenticationArguments,
-        `https://api.bitbucket.org/2.0/repositories/${repositoryPath}/issues/${issueReference}`,
-      ],
-      { stdio: "pipe" },
-    ).toString(),
-  );
-  return {
-    forgeName,
-    issueReference: `#${issueJson.id}`,
-    url: issueJson.links?.html?.href ?? "",
-    title: issueJson.title,
-    body: issueJson.content?.raw ?? "",
-  };
+// Every read after initialization: this process's answer, then the config key (a file read, and
+// the owner's explicit word), then the record. Only a repository with neither is detected, and
+// recorded, here — a caller that skipped initialization.
+export function projectForgeName(repositoryDirectory: string): ForgeName | undefined {
+  const knownForgeName = forgeNameByRepositoryDirectory.get(repositoryDirectory);
+  if (knownForgeName !== undefined) return knownForgeName;
+  const forgeName =
+    configuredForgeName(repositoryDirectory) ?? recordedForgeName(repositoryDirectory) ?? recordProjectForge(repositoryDirectory).forgeName;
+  if (forgeName !== undefined) forgeNameByRepositoryDirectory.set(repositoryDirectory, forgeName);
+  return forgeName;
+}
+
+export function forgeNamed(forgeName: ForgeName, repositoryDirectory: string): Forge {
+  if (forgeName === "github") return new GithubForge(repositoryDirectory);
+  if (forgeName === "gitlab") return new GitlabForge(repositoryDirectory);
+  return new BitbucketForge(repositoryDirectory);
+}
+
+export function findProjectForge(repositoryDirectory: string): Forge | undefined {
+  const forgeName = projectForgeName(repositoryDirectory);
+  return forgeName === undefined ? undefined : forgeNamed(forgeName, repositoryDirectory);
+}
+
+export function requireProjectForge(repositoryDirectory: string): Forge {
+  const forge = findProjectForge(repositoryDirectory);
+  if (!forge) throw new Error(undetectableForgeMessage);
+  return forge;
 }
 
 export function forgeIssueMarkdown(forgeIssue: ForgeIssue): string {

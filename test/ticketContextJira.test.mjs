@@ -63,12 +63,12 @@ function withJiraEnvironment() {
 }
 
 async function fetchJiraTicket(fixture) {
-  const { fetchTrackerTicket, trackerTicketMarkdown, issueExtrasMarkdown } = await import(trackerModulePath);
+  const { projectTracker, trackerTicketMarkdown, issueExtrasMarkdown } = await import(trackerModulePath);
   const restoreJiraEnvironment = withJiraEnvironment();
   const fakeClis = installFakeTrackerClis(fixture);
   try {
     const repositoryDirectory = trackerRepository({ type: "jira", projectKey: "PROJ" });
-    const { result: trackerTicket, capturedLines } = await captureConsoleLines(() => fetchTrackerTicket(repositoryDirectory, "PROJ-27"));
+    const { result: trackerTicket, capturedLines } = await captureConsoleLines(() => projectTracker(repositoryDirectory).fetchTicket("PROJ-27"));
     return {
       trackerTicket,
       issueText: trackerTicketMarkdown(trackerTicket),
