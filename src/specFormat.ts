@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitOutput } from "./git.js";
 
 // Bump when the spec-authoring skill's mechanical rules or a marker line's shape change:
 // archived runs carry the version they were written under, so a later reader can adapt
@@ -212,7 +212,7 @@ export function parseSpecFormatVersion(documentText: string): number | undefined
 export function devpipeCommit(): string {
   try {
     const devpipeRoot = fileURLToPath(new URL("..", import.meta.url));
-    return execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: devpipeRoot, stdio: "pipe" }).toString().trim();
+    return gitOutput(devpipeRoot, ["rev-parse", "--short", "HEAD"]);
   } catch {
     return "unknown";
   }

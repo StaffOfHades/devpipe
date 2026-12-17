@@ -4,6 +4,7 @@ import { basename, isAbsolute, join, relative } from "node:path";
 import type { HookCallbackMatcher } from "@anthropic-ai/claude-agent-sdk";
 import {
   canonicalPath,
+  checkpointCommitSubject,
   commitAllSpecChanges,
   commitRepositoryPaths,
   commitSpecFile,
@@ -13,18 +14,6 @@ import { createGuardrailHook, guardrailToolMatcher, type WriteScope } from "./gu
 
 function currentTimestamp(): string {
   return new Date().toISOString();
-}
-
-// One builder and one parser for the checkpoint subject (principle 6): observations harvest
-// reads a line's writer back from these subjects through git blame, so they change together.
-export function checkpointCommitSubject(stageName: string, checkpointWhat: string): string {
-  return `agent(${stageName}): checkpoint ${checkpointWhat}`;
-}
-
-const checkpointCommitSubjectPattern = /^agent\(([^()\s]+)\): checkpoint /;
-
-export function stageNameOfCheckpointCommit(commitSubject: string): string | undefined {
-  return checkpointCommitSubjectPattern.exec(commitSubject)?.[1];
 }
 
 function repoRelativePath(filePath: string, workingDirectory: string): string {

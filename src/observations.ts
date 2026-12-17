@@ -3,9 +3,8 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { stageNameOfCheckpointCommit } from "./hooks.js";
 import { observationsFileName } from "./specFormat.js";
-import { commitSpecFile, specsDirectoryName } from "./specRepository.js";
+import { commitSpecFile, specsDirectoryName, stageNameOfCheckpointCommit } from "./specRepository.js";
 import { archiveRootForRepository, worktreesRootForRepository } from "./worktree.js";
 
 // The global observations log (specs/0028): append-only JSONL, and this module is its one

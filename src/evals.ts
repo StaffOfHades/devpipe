@@ -1,9 +1,10 @@
-import { execFileSync, execSync } from "node:child_process";
+import { execSync } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { reviewVerdict, runPipeline, type RunPipelineOptions } from "./pipeline.js";
+import { gitOutput } from "./git.js";
+import { runPipeline, type RunPipelineOptions } from "./pipeline.js";
 import {
   askRouter,
   complexityTierRungDistance,
@@ -27,7 +28,15 @@ import {
   type RouterInput,
   type RoutingSource,
 } from "./routerInput.js";
-import { formatSpecFormatFinding, issueExtrasFileName, issueFileName, lintSpecFolder, reviewFileName, ticketSummaryFileName } from "./specFormat.js";
+import {
+  formatSpecFormatFinding,
+  issueExtrasFileName,
+  issueFileName,
+  lintSpecFolder,
+  reviewFileName,
+  reviewVerdict,
+  ticketSummaryFileName,
+} from "./specFormat.js";
 import { specsDirectoryName } from "./specRepository.js";
 import type { RunLogEntry } from "./runLog.js";
 import {
@@ -314,11 +323,8 @@ export function loadEvalDefinitions(
 }
 
 function devpipeVersion(): string {
-  const commitHash = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: devpipeRoot, stdio: "pipe" })
-    .toString()
-    .trim();
-  const workingTreeDirty =
-    execFileSync("git", ["status", "--porcelain"], { cwd: devpipeRoot, stdio: "pipe" }).toString().trim() !== "";
+  const commitHash = gitOutput(devpipeRoot, ["rev-parse", "--short", "HEAD"]);
+  const workingTreeDirty = gitOutput(devpipeRoot, ["status", "--porcelain"]) !== "";
   return workingTreeDirty ? `${commitHash}-dirty` : commitHash;
 }
 
@@ -327,8 +333,7 @@ function prepareFixtureCopy(fixtureName: string): string {
   if (!existsSync(fixtureDirectory)) throw new Error(`fixture not found: ${fixtureDirectory}`);
   const copyDirectory = mkdtempSync(join(tmpdir(), `devpipe-eval-${fixtureName.replaceAll("/", "-")}-`));
   cpSync(fixtureDirectory, copyDirectory, { recursive: true });
-  const gitInCopy = (gitArguments: string[]) =>
-    execFileSync("git", gitArguments, { cwd: copyDirectory, stdio: "pipe" });
+  const gitInCopy = (gitArguments: string[]) => gitOutput(copyDirectory, gitArguments);
   gitInCopy(["init", "-q"]);
   gitInCopy(["config", "user.name", "devpipe-eval"]);
   gitInCopy(["config", "user.email", "eval@devpipe.local"]);

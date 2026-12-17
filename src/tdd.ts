@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitRawOutput } from "./git.js";
 import { canonicalPath, commitRepositoryPaths } from "./specRepository.js";
 import { inheritedNodeOptionsVariable, type NodeTestResultLine } from "./tddReporter.js";
 
@@ -223,7 +223,7 @@ export function addedLineNumbersOfDiff(unifiedDiffText: string): Set<number> {
 }
 
 function git(repositoryDirectory: string, gitArguments: string[]): string {
-  return execFileSync("git", ["-c", "core.quotePath=false", ...gitArguments], { cwd: repositoryDirectory, stdio: "pipe" }).toString();
+  return gitRawOutput(repositoryDirectory, ["-c", "core.quotePath=false", ...gitArguments]);
 }
 
 function fileAtCommit(repositoryDirectory: string, commitSha: string, relativePath: string): string | undefined {
