@@ -179,3 +179,11 @@ export function forgeIssueMarkdown(forgeIssue: ForgeIssue): string {
     `Forge: ${forgeIssue.forgeName}\nURL: ${forgeIssue.url}\n\n${forgeIssue.body}\n`
   );
 }
+
+export function parseMergeRequestNumber(mergeRequestReference: string): string {
+  const urlMatch = /(?:pull|merge_requests|pull-requests)\/(\d+)/.exec(mergeRequestReference);
+  if (urlMatch) return urlMatch[1];
+  const bareNumber = /^#?(\d+)$/.exec(mergeRequestReference.trim());
+  if (bareNumber) return bareNumber[1];
+  throw new Error(`cannot parse a merge request number from: ${mergeRequestReference}`);
+}

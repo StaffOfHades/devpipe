@@ -1,8 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { forgeIssueMarkdown, requireProjectForge, type Forge, type ForgeMergeRequest } from "./forge.js";
+import { forgeIssueMarkdown, parseMergeRequestNumber, requireProjectForge, type Forge, type ForgeMergeRequest } from "./forge.js";
+import { gitOutput } from "./git.js";
 import { harvestObservations } from "./observations.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
 import { formatStageBanner, formatStageDone } from "./terminal.js";
@@ -10,7 +10,6 @@ import {
   resolveComplexityTier,
   reviewMapChangedPaths,
   reviewMapReport,
-  reviewVerdict,
   runStage,
   type StageRunResult,
 } from "./pipeline.js";
@@ -22,6 +21,7 @@ import {
   reviewMapFiles,
   reviewMapHaltCondition,
   reviewPostBodyFileName,
+  reviewVerdict,
 } from "./specFormat.js";
 import { modelForStageAtTier, type ComplexityTier } from "./router.js";
 import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "./runLog.js";
@@ -29,32 +29,20 @@ import { levelOneRouterInput, type RoutingDecision } from "./routerInput.js";
 import { observationsInstruction, pipelineStages, reviewMapInstruction } from "./stages.js";
 import { reviewsRootForRepository, worktreesRootForRepository } from "./worktree.js";
 
-function gitInDirectory(directory: string, gitArguments: string[]): string {
-  return execFileSync("git", gitArguments, { cwd: directory, stdio: "pipe" }).toString().trim();
-}
-
-export function parseMergeRequestNumber(mergeRequestReference: string): string {
-  const urlMatch = /(?:pull|merge_requests|pull-requests)\/(\d+)/.exec(mergeRequestReference);
-  if (urlMatch) return urlMatch[1];
-  const bareNumber = /^#?(\d+)$/.exec(mergeRequestReference.trim());
-  if (bareNumber) return bareNumber[1];
-  throw new Error(`cannot parse a merge request number from: ${mergeRequestReference}`);
-}
-
 function ensureReviewWorktree(repositoryDirectory: string, forge: Forge, mergeRequest: ForgeMergeRequest): string {
-  gitInDirectory(repositoryDirectory, ["fetch", "origin", forge.mergeRequestHeadFetchRef(mergeRequest)]);
-  gitInDirectory(repositoryDirectory, ["fetch", "origin", mergeRequest.baseRefName]);
+  gitOutput(repositoryDirectory, ["fetch", "origin", forge.mergeRequestHeadFetchRef(mergeRequest)]);
+  gitOutput(repositoryDirectory, ["fetch", "origin", mergeRequest.baseRefName]);
   const worktreePath = join(
     worktreesRootForRepository(repositoryDirectory),
     `review-mr-${mergeRequest.mergeRequestNumber}`,
   );
   if (existsSync(join(worktreePath, ".git"))) {
-    gitInDirectory(worktreePath, ["checkout", "--detach", mergeRequest.headSha]);
+    gitOutput(worktreePath, ["checkout", "--detach", mergeRequest.headSha]);
     return worktreePath;
   }
   mkdirSync(worktreesRootForRepository(repositoryDirectory), { recursive: true });
-  gitInDirectory(repositoryDirectory, ["worktree", "prune"]);
-  gitInDirectory(repositoryDirectory, ["worktree", "add", "--detach", worktreePath, mergeRequest.headSha]);
+  gitOutput(repositoryDirectory, ["worktree", "prune"]);
+  gitOutput(repositoryDirectory, ["worktree", "add", "--detach", worktreePath, mergeRequest.headSha]);
   return worktreePath;
 }
 
@@ -146,7 +134,7 @@ export async function runStandaloneReview(
   const worktreePath = ensureReviewWorktree(repositoryDirectory, forge, mergeRequest);
   installStageSkillsAnnounced(worktreePath);
   const baseReference = `origin/${mergeRequest.baseRefName}`;
-  const diffStat = gitInDirectory(worktreePath, ["diff", "--stat", `${baseReference}...HEAD`]);
+  const diffStat = gitOutput(worktreePath, ["diff", "--stat", `${baseReference}...HEAD`]);
   console.log(`review: worktree ${worktreePath} (detached at ${mergeRequest.headSha.slice(0, 8)})`);
 
   const reviewWorkspace = reviewWorkspaceDirectory(repositoryDirectory, mergeRequest.mergeRequestNumber);

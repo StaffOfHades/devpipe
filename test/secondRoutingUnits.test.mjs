@@ -28,8 +28,10 @@ test("a self-report on a requirements input reads judged context level 3 (requir
   assert.equal(parseRouterSelfReport("CONTEXT-LEVEL: 4 — beyond the scale").judgedContextLevel, null);
 });
 
-test("takeRouteTierFlag takes a valid tier and removes it; anything else is a usage error (AC6a)", async () => {
-  const { CommandLineUsageError, takeRouteTierFlag } = await import(commandLineModulePath);
+test("takeChoiceFlag over the tiers takes a valid tier and removes it; anything else is a usage error (AC6a)", async () => {
+  const { CommandLineUsageError, takeChoiceFlag } = await import(commandLineModulePath);
+  const { complexityTiers } = await import("../dist/router.js");
+  const takeRouteTierFlag = (commandLineArguments) => takeChoiceFlag(commandLineArguments, "--route-tier", complexityTiers);
   const commandLineArguments = ["--spec", "0001-x", "--route-tier", "trivial", "--from", "research"];
   assert.equal(takeRouteTierFlag(commandLineArguments), "trivial");
   assert.deepEqual(commandLineArguments, ["--spec", "0001-x", "--from", "research"]);

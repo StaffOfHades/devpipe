@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { gitOutput } from "./git.js";
 import { reviewFileName, reviewMapFileNames } from "./specFormat.js";
 
 const humanEditDiffCharacterCap = 4000;
@@ -21,15 +22,23 @@ export interface HumanSpecEdits {
   diff: string;
 }
 
-function git(repositoryDirectory: string, gitArguments: string[]): string {
-  return execFileSync("git", gitArguments, { cwd: repositoryDirectory, stdio: "pipe" }).toString().trim();
+// One builder and one parser for the checkpoint subject (principle 6): observations harvest
+// reads a line's writer back from these subjects through git blame, so they change together.
+export function checkpointCommitSubject(stageName: string, checkpointWhat: string): string {
+  return `agent(${stageName}): checkpoint ${checkpointWhat}`;
+}
+
+const checkpointCommitSubjectPattern = /^agent\(([^()\s]+)\): checkpoint /;
+
+export function stageNameOfCheckpointCommit(commitSubject: string): string | undefined {
+  return checkpointCommitSubjectPattern.exec(commitSubject)?.[1];
 }
 
 // Checkpoint and devpipe commits must not fail on a machine with no git identity
 // configured (CI, fresh eval sandboxes); human-edit commits use the same fallback.
 function identityArguments(repositoryDirectory: string): string[] {
   try {
-    git(repositoryDirectory, ["config", "user.email"]);
+    gitOutput(repositoryDirectory, ["config", "user.email"]);
     return [];
   } catch {
     return ["-c", "user.name=devpipe", "-c", "user.email=devpipe@localhost"];
@@ -37,7 +46,7 @@ function identityArguments(repositoryDirectory: string): string[] {
 }
 
 function commitInSpecRepository(specDirectory: string, commitMessage: string, pathspec: string[] = []): void {
-  git(specDirectory, [
+  gitOutput(specDirectory, [
     ...identityArguments(specDirectory),
     "commit",
     "--quiet",
@@ -50,7 +59,7 @@ function commitInSpecRepository(specDirectory: string, commitMessage: string, pa
 
 function hasStagedChanges(specDirectory: string): boolean {
   try {
-    git(specDirectory, ["diff", "--cached", "--quiet"]);
+    gitOutput(specDirectory, ["diff", "--cached", "--quiet"]);
     return false;
   } catch {
     return true;
@@ -70,7 +79,7 @@ export function summaryFileRelativePath(specDirectoryName: string): string {
 // info/exclude lives in the common git directory, so one line covers the checkout and
 // every worktree of the repository.
 export function excludeFromProject(repositoryDirectory: string, excludeLine: string): void {
-  const commonGitDirectory = git(repositoryDirectory, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  const commonGitDirectory = gitOutput(repositoryDirectory, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
   const excludeFilePath = join(commonGitDirectory, "info", "exclude");
   const existingExcludes = existsSync(excludeFilePath) ? readFileSync(excludeFilePath, "utf8") : "";
   if (existingExcludes.split("\n").includes(excludeLine)) return;
@@ -86,10 +95,10 @@ export function ensureSpecRepository(repositoryDirectory: string, specDirectory:
   mkdirSync(specDirectory, { recursive: true });
   excludeFromProject(repositoryDirectory, `/specs/${basename(specDirectory)}/`);
   if (existsSync(join(specDirectory, ".git"))) return;
-  git(specDirectory, ["init", "--quiet"]);
+  gitOutput(specDirectory, ["init", "--quiet"]);
   writeFileSync(join(specDirectory, ".gitignore"), "audit.log\n");
-  git(specDirectory, ["add", "-A"]);
-  git(specDirectory, [
+  gitOutput(specDirectory, ["add", "-A"]);
+  gitOutput(specDirectory, [
     ...identityArguments(specDirectory),
     "commit",
     "--quiet",
@@ -111,8 +120,8 @@ export function writeSpecFile(specDirectory: string, fileName: string, fileConte
 // respected, never overwritten by a fresh decision.
 export function specFileEditedSinceCodeWrote(specDirectory: string, fileName: string): boolean {
   try {
-    if (git(specDirectory, ["status", "--porcelain", "--", fileName]) !== "") return true;
-    return git(specDirectory, ["log", "-1", "--format=%s", "--", fileName]) !== `devpipe: write ${fileName}`;
+    if (gitOutput(specDirectory, ["status", "--porcelain", "--", fileName]) !== "") return true;
+    return gitOutput(specDirectory, ["log", "-1", "--format=%s", "--", fileName]) !== `devpipe: write ${fileName}`;
   } catch {
     return true;
   }
@@ -124,7 +133,7 @@ export function specFileEditedSinceCodeWrote(specDirectory: string, fileName: st
 export function commitSpecFile(specDirectory: string, absoluteFilePath: string, commitMessage: string): void {
   const specRelativePath = relative(canonicalPath(specDirectory), canonicalPath(absoluteFilePath));
   try {
-    git(specDirectory, ["add", "--", specRelativePath]);
+    gitOutput(specDirectory, ["add", "--", specRelativePath]);
     if (!hasStagedChanges(specDirectory)) return;
     commitInSpecRepository(specDirectory, commitMessage, [specRelativePath]);
   } catch {}
@@ -142,7 +151,7 @@ export function canonicalPath(filePath: string): string {
 
 export function commitAllSpecChanges(specDirectory: string, commitMessage: string): void {
   try {
-    git(specDirectory, ["add", "-A"]);
+    gitOutput(specDirectory, ["add", "-A"]);
     if (hasStagedChanges(specDirectory)) commitInSpecRepository(specDirectory, commitMessage);
   } catch {}
 }
@@ -151,9 +160,9 @@ export function commitAllSpecChanges(specDirectory: string, commitMessage: strin
 // must ride the same push as the agent's checkpoint commits. Nothing staged → false.
 export function commitRepositoryPaths(repositoryDirectory: string, relativePaths: string[], commitMessage: string): boolean {
   try {
-    git(repositoryDirectory, ["add", "--", ...relativePaths]);
+    gitOutput(repositoryDirectory, ["add", "--", ...relativePaths]);
     if (!hasStagedChanges(repositoryDirectory)) return false;
-    git(repositoryDirectory, [
+    gitOutput(repositoryDirectory, [
       ...identityArguments(repositoryDirectory),
       "commit",
       "--quiet",
@@ -174,9 +183,9 @@ export function commitRepositoryPaths(repositoryDirectory: string, relativePaths
 // the tree that validation ran against.
 export function commitAllRepositoryChanges(repositoryDirectory: string, commitMessage: string): boolean {
   try {
-    git(repositoryDirectory, ["add", "-A"]);
+    gitOutput(repositoryDirectory, ["add", "-A"]);
     if (!hasStagedChanges(repositoryDirectory)) return false;
-    git(repositoryDirectory, [...identityArguments(repositoryDirectory), "commit", "--quiet", "--no-verify", "-m", commitMessage]);
+    gitOutput(repositoryDirectory, [...identityArguments(repositoryDirectory), "commit", "--quiet", "--no-verify", "-m", commitMessage]);
     return true;
   } catch {
     return false;
@@ -185,7 +194,7 @@ export function commitAllRepositoryChanges(repositoryDirectory: string, commitMe
 
 export function uncommittedRepositoryEntries(repositoryDirectory: string): string[] {
   try {
-    return git(repositoryDirectory, ["status", "--porcelain"])
+    return gitOutput(repositoryDirectory, ["status", "--porcelain"])
       .split("\n")
       .map((statusLine) => statusLine.trim())
       .filter(Boolean);
@@ -196,7 +205,7 @@ export function uncommittedRepositoryEntries(repositoryDirectory: string): strin
 
 export function repositoryHeadSha(repositoryDirectory: string): string | undefined {
   try {
-    return git(repositoryDirectory, ["rev-parse", "HEAD"]);
+    return gitOutput(repositoryDirectory, ["rev-parse", "HEAD"]);
   } catch {
     return undefined;
   }
@@ -226,7 +235,7 @@ export function setAsideStageLeftovers(
   try {
     // Unstaging first reduces every entry to one of two shapes: untracked, or a tracked
     // file that differs from HEAD.
-    git(repositoryDirectory, ["reset", "--quiet", "--", ...leftoverPaths]);
+    gitOutput(repositoryDirectory, ["reset", "--quiet", "--", ...leftoverPaths]);
   } catch {}
   const trackedPaths: string[] = [];
   for (const statusEntry of newEntries()) {
@@ -244,7 +253,7 @@ export function setAsideStageLeftovers(
     mkdirSync(leftoversDirectory, { recursive: true });
     const patchText = execFileSync("git", ["diff", "HEAD", "--", ...trackedPaths], { cwd: repositoryDirectory, stdio: "pipe" });
     writeFileSync(join(leftoversDirectory, `${stageName}.patch`), patchText);
-    git(repositoryDirectory, ["checkout", "HEAD", "--", ...trackedPaths]);
+    gitOutput(repositoryDirectory, ["checkout", "HEAD", "--", ...trackedPaths]);
   }
   commitAllSpecChanges(specDirectory, `devpipe: set aside what ${stageName} left in the worktree`);
   return leftoverPaths;
@@ -282,10 +291,10 @@ export function isInsideDirectory(absoluteFilePath: string, directory: string): 
 // changes at a stage boundary can only be the human's.
 export function collectHumanSpecEdits(specDirectory: string): HumanSpecEdits | undefined {
   if (!existsSync(join(specDirectory, ".git"))) return undefined;
-  git(specDirectory, ["add", "-A"]);
+  gitOutput(specDirectory, ["add", "-A"]);
   if (!hasStagedChanges(specDirectory)) return undefined;
-  const changedFiles = git(specDirectory, ["diff", "--cached", "--name-only"]).split("\n").filter(Boolean);
-  const diff = git(specDirectory, ["diff", "--cached"]);
+  const changedFiles = gitOutput(specDirectory, ["diff", "--cached", "--name-only"]).split("\n").filter(Boolean);
+  const diff = gitOutput(specDirectory, ["diff", "--cached"]);
   commitInSpecRepository(specDirectory, `human: edit ${changedFiles.join(", ")}`);
   return { changedFiles, diff };
 }
@@ -341,9 +350,9 @@ export function migrateLegacySpecLayout(
     rmSync(checkoutSpecDirectory, { recursive: true, force: true });
     return "moved-from-checkout";
   }
-  if (git(worktreeDirectory, ["ls-files", "--", specRelativePath]) === "") return undefined;
-  git(worktreeDirectory, ["rm", "-r", "-q", "--cached", "--", specRelativePath]);
-  git(worktreeDirectory, [
+  if (gitOutput(worktreeDirectory, ["ls-files", "--", specRelativePath]) === "") return undefined;
+  gitOutput(worktreeDirectory, ["rm", "-r", "-q", "--cached", "--", specRelativePath]);
+  gitOutput(worktreeDirectory, [
     ...identityArguments(worktreeDirectory),
     "commit",
     "--quiet",

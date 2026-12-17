@@ -34,6 +34,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 ### Signals and run start
 
 - Run-start logging and interrupts (0027): SIGINT/SIGTERM in a real stage session and at an interactive prompt (readline forwarding), an interrupted node keeping its finished stage entries, Ctrl+C during a real push, MR or ticket note, a forced spec-less cleanup — unit-tested only, with a fake stage CLI, fake setup commands and fake `git`/`gh`.
+- Git runner (0037, 2026-12-17): the moves to `src/git.ts` are unit-tested only — no run has executed since, so worktree creation, spec commits, the base commit record and the publish branch lookup are untried live; `git rev-parse` failures for the last two now carry stderr in the thrown error instead of printing it.
 
 ### Router
 

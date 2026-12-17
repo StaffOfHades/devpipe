@@ -1,5 +1,5 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
-import { execFileSync, execSync } from "node:child_process";
+import { execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join, relative } from "node:path";
@@ -13,7 +13,8 @@ import {
   tddValidationFailures,
   type SuiteResult,
 } from "./tdd.js";
-import { buildStageHooks, checkpointCommitSubject } from "./hooks.js";
+import { gitOutput, gitRawOutput } from "./git.js";
+import { buildStageHooks } from "./hooks.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
 import {
   formatStageBanner,
@@ -46,6 +47,7 @@ import { finalizeKnowledgeBundle } from "./knowledgeBundle.js";
 import {
   archiveSpecFolder,
   canonicalPath,
+  checkpointCommitSubject,
   collectHumanSpecEdits,
   commitAllRepositoryChanges,
   repositoryHeadSha,
@@ -120,7 +122,6 @@ import {
   type ReviewVerdict,
   type SpecDocumentSnapshot,
 } from "./specFormat.js";
-export { extractMarkerLines, extractUnresolvedMarkerLines, reviewVerdict } from "./specFormat.js";
 import {
   publishMergeRequestTicketNote,
   readTrackerConfig,
@@ -207,7 +208,7 @@ export function parseBaseCommitSha(documentText: string): string | undefined {
 // are shared by every worktree of a repository, so a tag would be clobbered by the next
 // concurrent run and the reviewer would diff against a stranger's start.
 function recordBaseCommit(specDirectory: string, executionDirectory: string): void {
-  const headSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: executionDirectory }).toString().trim();
+  const headSha = gitOutput(executionDirectory, ["rev-parse", "HEAD"]);
   writeSpecFile(specDirectory, baseCommitFileName, `BASE-COMMIT: ${headSha}\n${specFormatStampLines()}`);
 }
 
@@ -216,12 +217,7 @@ export function readBaseCommitSha(specDirectory: string, executionDirectory: str
   const recordedSha = parseBaseCommitSha(readSpecArtifact(specDirectory, baseCommitFileName));
   if (recordedSha) return recordedSha;
   try {
-    const legacyTagSha = execFileSync("git", ["rev-parse", "pipeline-start^{commit}"], {
-      cwd: executionDirectory,
-      stdio: "pipe",
-    })
-      .toString()
-      .trim();
+    const legacyTagSha = gitOutput(executionDirectory, ["rev-parse", "pipeline-start^{commit}"]);
     writeSpecFile(specDirectory, baseCommitFileName, `BASE-COMMIT: ${legacyTagSha}\n${specFormatStampLines()}`);
     return legacyTagSha;
   } catch {
@@ -345,10 +341,7 @@ type ParsedDevpipeConfig = { validationCommands?: unknown; validationTimeoutSeco
 function baseCommitDevpipeConfig(workingDirectory: string, baseCommitSha: string | undefined): ParsedDevpipeConfig | undefined {
   if (baseCommitSha === undefined) return undefined;
   try {
-    const baseConfigText = execFileSync("git", ["show", `${baseCommitSha}:./.devpipe.json`], {
-      cwd: workingDirectory,
-      stdio: "pipe",
-    }).toString();
+    const baseConfigText = gitRawOutput(workingDirectory, ["show", `${baseCommitSha}:./.devpipe.json`]);
     const baseConfig = JSON.parse(baseConfigText);
     const configPath = join(workingDirectory, devpipeConfigFileName);
     if (!existsSync(configPath) || readFileSync(configPath, "utf8") !== baseConfigText) {
@@ -732,9 +725,7 @@ export function publishAfterMergeRequest(
         ? `specs: summary frontmatter and index updated (not committed — check git status)`
         : `specs: summary frontmatter and index already current`,
   );
-  const currentBranchName = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: executionDirectory })
-    .toString()
-    .trim();
+  const currentBranchName = gitOutput(executionDirectory, ["rev-parse", "--abbrev-ref", "HEAD"]);
   const publishOutcome =
     currentBranchName === "HEAD"
       ? ({ published: false, skipReason: "detached HEAD — no branch to publish" } as const)
@@ -908,8 +899,7 @@ export function stageEndFormatLintReport(specDirectory: string, specDocumentsBef
 // by its new path and a deleted one by its old path, without --stat's truncated names. Paths
 // inside the spec folder are the run's working documents, never reviewed code.
 export function reviewMapChangedPaths(repositoryDirectory: string, diffRange: string, specDirectory?: string): string[] {
-  const changedPaths = execFileSync("git", ["diff", "--name-only", "-M", "-z", diffRange], { cwd: repositoryDirectory, stdio: "pipe" })
-    .toString()
+  const changedPaths = gitRawOutput(repositoryDirectory, ["diff", "--name-only", "-M", "-z", diffRange])
     .split("\0")
     .filter((changedPath) => changedPath !== "");
   if (specDirectory === undefined) return changedPaths;
