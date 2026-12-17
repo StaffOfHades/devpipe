@@ -5,9 +5,10 @@ import {
   isHelpRequested,
   rejectUnrecognizedFlags,
   takeBooleanFlag,
-  takeEvalKindFlag,
+  takeChoiceFlag,
   takeFlagValue,
 } from "../dist/commandLine.js";
+import { evalKinds } from "../dist/evals.js";
 
 test("--help and -h are recognized anywhere, a task mentioning help is not", () => {
   assert.equal(isHelpRequested(["--help"]), true);
@@ -27,13 +28,13 @@ test("takeFlagValue rejects a missing value and a swallowed following flag", () 
   assert.throws(() => takeFlagValue(["--stages", "--no-worktree"], "--stages"), /--stages requires a value/);
 });
 
-test("takeEvalKindFlag accepts router, stage and summary, rejects anything else", () => {
+test("takeChoiceFlag over the eval kinds accepts router, stage and summary, rejects anything else", () => {
   const evalArguments = ["--kind", "router", "--only", "x"];
-  assert.equal(takeEvalKindFlag(evalArguments), "router");
+  assert.equal(takeChoiceFlag(evalArguments, "--kind", evalKinds), "router");
   assert.deepEqual(evalArguments, ["--only", "x"]);
-  assert.equal(takeEvalKindFlag(["--kind", "stage"]), "stage");
-  assert.equal(takeEvalKindFlag([]), undefined);
-  assert.throws(() => takeEvalKindFlag(["--kind", "routers"]), /--kind must be stage, router or summary, got routers/);
+  assert.equal(takeChoiceFlag(["--kind", "stage"], "--kind", evalKinds), "stage");
+  assert.equal(takeChoiceFlag([], "--kind", evalKinds), undefined);
+  assert.throws(() => takeChoiceFlag(["--kind", "routers"], "--kind", evalKinds), /--kind must be stage, router or summary, got routers/);
 });
 
 test("takeBooleanFlag removes only the named flag", () => {

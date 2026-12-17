@@ -8,13 +8,12 @@ import {
   isHelpRequested,
   rejectUnrecognizedFlags,
   takeBooleanFlag,
-  takeEvalKindFlag,
+  takeChoiceFlag,
   takeFlagValue,
-  takeRouteTierFlag,
   takeFlagValuePair,
 } from "./commandLine.js";
 import { cleanupExitCode, cleanupRuns, formatCleanupDecision } from "./cleanup.js";
-import { runEvalHarness } from "./evals.js";
+import { evalKinds, runEvalHarness } from "./evals.js";
 import {
   formatObservationListLine,
   markObservationFiled,
@@ -24,8 +23,10 @@ import {
   unfiledObservationsNewestFirst,
 } from "./observations.js";
 import { pipelineNodeNames, runPipeline, type PipelineNodeName } from "./pipeline.js";
+import { complexityTiers } from "./router.js";
 import { postStandaloneReview, runStandaloneReview } from "./review.js";
 import { interruptExitCode, RunInterruptedError } from "./runInterruption.js";
+import { specDirectoryPath } from "./specRepository.js";
 import { publishTicketBreakdown, runTicketBreakdown } from "./tickets.js";
 import {
   issueExtrasMarkdown,
@@ -62,7 +63,7 @@ async function main(): Promise<void> {
   if (commandLineArguments[0] === "eval") {
     const evalArguments = commandLineArguments.slice(1);
     const onlyEvalName = takeFlagValue(evalArguments, "--only");
-    const evalKind = takeEvalKindFlag(evalArguments);
+    const evalKind = takeChoiceFlag(evalArguments, "--kind", evalKinds);
     rejectUnrecognizedFlags(evalArguments);
     const allEvalsPassed = await runEvalHarness({ onlyEvalName, kind: evalKind });
     process.exit(allEvalsPassed ? 0 : 1);
@@ -131,13 +132,11 @@ async function main(): Promise<void> {
       process.exit(1);
     }
     recordProjectForgeAtCommandStart();
-    const worktreeSpecDirectory = join(
-      worktreesRootForRepository(process.cwd()),
-      specDirectoryName,
-      "specs",
+    const worktreeSpecDirectory = specDirectoryPath(
+      join(worktreesRootForRepository(process.cwd()), specDirectoryName),
       specDirectoryName,
     );
-    const checkoutSpecDirectory = join(process.cwd(), "specs", specDirectoryName);
+    const checkoutSpecDirectory = specDirectoryPath(process.cwd(), specDirectoryName);
     const specDirectory = existsSync(worktreeSpecDirectory) ? worktreeSpecDirectory : checkoutSpecDirectory;
     publishMergeRequestTicketNote(process.cwd(), ticketReference, specDirectory, runBranchName(specDirectoryName));
     return;
@@ -153,7 +152,7 @@ async function main(): Promise<void> {
   const noPublishTicketFlag = takeBooleanFlag(commandLineArguments, "--no-publish-ticket");
   const implementModelFlagValue = takeFlagValue(commandLineArguments, "--implement-model");
   const retryContextFlagValue = takeFlagValue(commandLineArguments, "--retry-context");
-  const routeTierFlagValue = takeRouteTierFlag(commandLineArguments);
+  const routeTierFlagValue = takeChoiceFlag(commandLineArguments, "--route-tier", complexityTiers);
   rejectUnrecognizedFlags(commandLineArguments);
 
   const onlyStages = stagesFlagValue?.split(",");

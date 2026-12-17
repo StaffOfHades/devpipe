@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseMergeRequestNumber } from "../dist/review.js";
+import { parseMergeRequestNumber } from "../dist/forge.js";
 
 test("parses MR numbers from all three forge URL shapes", () => {
   assert.equal(parseMergeRequestNumber("https://github.com/owner/repo/pull/6"), "6");

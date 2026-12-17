@@ -28,7 +28,7 @@ The owner previously built this workflow as a hand-rolled multi-agent system in 
 One line per file: what it owns. Behavior detail lives in the code and in the spec summaries (`specs/index.md`).
 
 - `AGENTS.md` — this file, the instruction source; `CLAUDE.md` is a one-line `@AGENTS.md` import. Target repos work the same way (`settingSources: ["project"]`)
-- `src/index.ts`, `src/commandLine.ts` — CLI entry and flag parsing; subcommands `review`, `tickets`, `ticket-note`, `cleanup`, `observe`, `eval`
+- `src/index.ts`, `src/commandLine.ts` — CLI entry and flag parsing (the parser imports no domain module); subcommands `review`, `tickets`, `ticket-note`, `cleanup`, `observe`, `eval`
 - `src/pipeline.ts` — `runPipeline` / `runStage`: transition loop, gates, validate node, retry caps, escalation, halt and resume messages
 - `src/runInterruption.ts` — SIGINT/SIGTERM during a run: listeners that write the run's one log line and exit, `RunInterruptedError` for sync children killed by the signal
 - `src/stages.ts` — stage definitions: tools, MCP config, write scope, turn caps, prompt builders, output artifact
@@ -36,7 +36,8 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 - `src/tdd.ts`, `src/tddReporter.ts` — tdd's code side: test-path rule, framework detection, red check and unmark at implement's entry, leftover-marker/placeholder validate check; node:test event reporter injected via NODE_OPTIONS
 - `src/interactive.ts` — conversational stage session (TTY only, headless fallback)
 - `src/specFormat.ts` — the spec format's one owner: `specFormatVersion`, marker-line parsers, stamp lines, `lintSpecFolder`
-- `src/specRepository.ts` — working spec folders: exclude line, per-folder repo, commit-on-write, human-edit detection, stage leftovers
+- `src/specRepository.ts` — working spec folders: exclude line, per-folder repo, commit-on-write, checkpoint commit subject, human-edit detection, stage leftovers
+- `src/git.ts` — the one git runner (stderr captured): trimmed and raw output
 - `src/hooks.ts`, `src/guardrails.ts` — checkpoint and audit hooks; PreToolUse Bash deny list and per-stage write scope
 - `src/worktree.ts` — run branch + worktree under `~/.devpipe/worktrees/` (`DEVPIPE_HOME` relocates), `setupCommands`, spec numbering inputs
 - `src/cleanup.ts` — `devpipe cleanup`: refresh merged runs' spec archives and add `cleanup.md`, remove worktree and local branch; exit 1 when no run worktree exists

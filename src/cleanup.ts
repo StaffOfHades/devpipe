@@ -1,8 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { findProjectForge, type Forge, type ForgeMergeRequestState } from "./forge.js";
-import { parseMergeRequestNumber } from "./review.js";
+import { findProjectForge, parseMergeRequestNumber, type Forge, type ForgeMergeRequestState } from "./forge.js";
+import { gitOutput } from "./git.js";
 import {
   baseCommitFileName,
   cleanupRecordFileName,
@@ -48,16 +47,12 @@ export interface CleanupOptions {
   now?: () => Date;
 }
 
-function git(directory: string, gitArguments: string[]): string {
-  return execFileSync("git", gitArguments, { cwd: directory, stdio: "pipe" }).toString().trim();
-}
-
 export function listRunWorkspaces(repositoryDirectory: string): RunWorkspace[] {
-  git(repositoryDirectory, ["worktree", "prune"]);
+  gitOutput(repositoryDirectory, ["worktree", "prune"]);
   const worktreesRoot = canonicalPath(worktreesRootForRepository(repositoryDirectory));
   const workspaces: RunWorkspace[] = [];
   let currentPath: string | undefined;
-  for (const line of git(repositoryDirectory, ["worktree", "list", "--porcelain"]).split("\n")) {
+  for (const line of gitOutput(repositoryDirectory, ["worktree", "list", "--porcelain"]).split("\n")) {
     if (line.startsWith("worktree ")) currentPath = line.slice("worktree ".length);
     if (!line.startsWith("branch refs/heads/") || currentPath === undefined) continue;
     const branchName = line.slice("branch refs/heads/".length);
@@ -86,18 +81,18 @@ export function fetchMergeRequestStatus(
 }
 
 function worktreeIsDirty(worktreePath: string): boolean {
-  return git(worktreePath, ["status", "--porcelain"]) !== "";
+  return gitOutput(worktreePath, ["status", "--porcelain"]) !== "";
 }
 
 // Compares against the tracking ref as it stands — no fetch — so cleanup works offline;
 // a branch whose remote was deleted after the merge has no tracking ref and is not ahead.
 function commitsAheadOfOrigin(worktreePath: string, branchName: string): number {
   try {
-    git(worktreePath, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branchName}`]);
+    gitOutput(worktreePath, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branchName}`]);
   } catch {
     return 0;
   }
-  return Number(git(worktreePath, ["rev-list", "--count", `origin/${branchName}..HEAD`]));
+  return Number(gitOutput(worktreePath, ["rev-list", "--count", `origin/${branchName}..HEAD`]));
 }
 
 interface RunRecordPresence {
@@ -185,7 +180,7 @@ function cleanupMarkdown(
 }
 
 function removeExcludeLine(repositoryDirectory: string, excludeLine: string): void {
-  const commonGitDirectory = git(repositoryDirectory, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  const commonGitDirectory = gitOutput(repositoryDirectory, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
   const excludeFilePath = join(commonGitDirectory, "info", "exclude");
   if (!existsSync(excludeFilePath)) return;
   const remainingLines = readFileSync(excludeFilePath, "utf8")
@@ -211,7 +206,7 @@ function archiveAndRemove(
 ): void {
   if (existsSync(specDirectory)) {
     archiveSpecFolder(specDirectory, archivePath);
-    const branchHead = git(workspace.worktreePath, ["rev-parse", "HEAD"]);
+    const branchHead = gitOutput(workspace.worktreePath, ["rev-parse", "HEAD"]);
     writeSpecFile(
       archivePath,
       cleanupRecordFileName,
@@ -219,11 +214,11 @@ function archiveAndRemove(
     );
   } else if (!existsSync(archivePath)) {
     mkdirSync(archivePath, { recursive: true });
-    const branchHead = git(workspace.worktreePath, ["rev-parse", "HEAD"]);
+    const branchHead = gitOutput(workspace.worktreePath, ["rev-parse", "HEAD"]);
     writeFileSync(join(archivePath, cleanupRecordFileName), speclessCleanupMarkdown(workspace, branchHead, archivedAt));
   }
-  git(repositoryDirectory, ["worktree", "remove", "--force", workspace.worktreePath]);
-  git(repositoryDirectory, ["branch", "-D", workspace.branchName]);
+  gitOutput(repositoryDirectory, ["worktree", "remove", "--force", workspace.worktreePath]);
+  gitOutput(repositoryDirectory, ["branch", "-D", workspace.branchName]);
   removeExcludeLine(repositoryDirectory, `/specs/${workspace.specDirectoryName}/`);
 }
 

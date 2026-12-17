@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitOutput } from "./git.js";
 import { excludeFromProject } from "./specRepository.js";
 
 // Stages load skills from the run directory's .claude/skills only (settingSources is
@@ -17,11 +17,7 @@ export interface StageSkillInstallation {
 }
 
 function isTrackedByGit(workingDirectory: string, relativePath: string): boolean {
-  return (
-    execFileSync("git", ["ls-files", "--", relativePath], { cwd: workingDirectory, stdio: "pipe" })
-      .toString()
-      .trim() !== ""
-  );
+  return gitOutput(workingDirectory, ["ls-files", "--", relativePath]) !== "";
 }
 
 // The target repo always wins a name collision: a skill directory that is tracked, or
