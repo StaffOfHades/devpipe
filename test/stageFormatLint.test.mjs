@@ -29,7 +29,7 @@ test("stage-end lint prints format: none for a clean folder", () => {
 
 test("stage-end lint spells out the stage's own findings and condenses earlier drift", () => {
   const specDirectory = specFolder({
-    "requirements.md": `# Reqs\n\n${"line\n".repeat(125)}DECIDED (2026-10-30): dated\n`,
+    "requirements.md": `# Reqs\n\n${"line\n".repeat(165)}DECIDED (2026-10-30): dated\n`,
   });
   const snapshotBefore = snapshotSpecDocuments(specDirectory);
   writeFileSync(join(specDirectory, "research.md"), fencedResearch);
@@ -43,10 +43,10 @@ test("stage-end lint spells out the stage's own findings and condenses earlier d
 test("a stage amending an earlier document owns that document's findings (solution growing requirements.md)", () => {
   const specDirectory = specFolder({ "requirements.md": cleanRequirements });
   const snapshotBefore = snapshotSpecDocuments(specDirectory);
-  writeFileSync(join(specDirectory, "requirements.md"), `${cleanRequirements}${"amended\n".repeat(120)}`);
+  writeFileSync(join(specDirectory, "requirements.md"), `${cleanRequirements}${"amended\n".repeat(160)}`);
   writeFileSync(join(specDirectory, "solution.md"), "# Solution\n\nDECIDED: solution robust — dominates\n");
   assert.deepEqual(withoutAnsi(stageEndFormatLintReport(specDirectory, snapshotBefore)).split("\n"), [
-    "format: requirements.md — 125 lines, cap is 120",
+    "format: requirements.md — 165 lines, cap is 160",
   ]);
 });
 

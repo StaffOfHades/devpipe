@@ -519,21 +519,21 @@ test("a map halt after APPROVE resumes at merge-request; a clean map passes the 
   assert.equal(cleanGate.printed, "");
 });
 
-test("a map file over 120 lines halts; exactly 120 does not", () => {
+test("a map file over 160 lines halts; exactly 160 does not", () => {
   const linesOfEntries = (lineCount) => Array.from({ length: lineCount }, (_, index) => `- \`src/f${index}.ts\` rename`).join("\n") + "\n";
-  const atCap = specFolderWithMap({}, { coverage: linesOfEntries(120) });
+  const atCap = specFolderWithMap({}, { coverage: linesOfEntries(160) });
   assert.equal(reviewMapHaltCondition(atCap), undefined);
-  const overCap = specFolderWithMap({ 4: linesOfEntries(125) });
-  assert.equal(reviewMapHaltCondition(overCap).haltReason, "review-tier-4.md has 127 lines, cap is 120");
-  const both = specFolderWithMap({ 1: tierOneEntries(5), 3: linesOfEntries(130) });
-  assert.equal(reviewMapHaltCondition(both).haltReason, "tier 1 has 5 entries, cap is 4; review-tier-3.md has 132 lines, cap is 120");
+  const overCap = specFolderWithMap({ 4: linesOfEntries(165) });
+  assert.equal(reviewMapHaltCondition(overCap).haltReason, "review-tier-4.md has 167 lines, cap is 160");
+  const both = specFolderWithMap({ 1: tierOneEntries(5), 3: linesOfEntries(170) });
+  assert.equal(reviewMapHaltCondition(both).haltReason, "tier 1 has 5 entries, cap is 4; review-tier-3.md has 172 lines, cap is 160");
   assert.equal(reviewMapHaltCondition(both).detailLines.length, 2);
 });
 
 test("map files are cap-linted with the spec folder; an archive without them reports nothing new", () => {
-  const specDirectory = specFolderWithMap({ 3: Array.from({ length: 130 }, () => "- `a.ts` traced").join("\n") + "\n" });
+  const specDirectory = specFolderWithMap({ 3: Array.from({ length: 170 }, () => "- `a.ts` traced").join("\n") + "\n" });
   writeFileSync(join(specDirectory, "requirements.md"), "# R\n");
-  assert.deepEqual(lintSpecFolder(specDirectory), [{ fileName: "review-tier-3.md", finding: "132 lines, cap is 120" }]);
+  assert.deepEqual(lintSpecFolder(specDirectory), [{ fileName: "review-tier-3.md", finding: "172 lines, cap is 160" }]);
   const archivedSpecDirectory = temporaryDirectory();
   writeFileSync(join(archivedSpecDirectory, "requirements.md"), "# R\n");
   writeFileSync(join(archivedSpecDirectory, "review.md"), "VERDICT: APPROVE\n");

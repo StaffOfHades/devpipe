@@ -315,13 +315,13 @@ test("observations.md is linted like any working spec document: over the line ca
   const { lintSpecFolder } = await import(specFormatModulePath);
   const specDirectory = mkdtempSync(join(tmpdir(), "devpipe-observations-lint-"));
   writeFileSync(join(specDirectory, "requirements.md"), "# r\n");
-  const observationLines = Array.from({ length: 121 }, (_, index) => `friction ${index + 1}`);
+  const observationLines = Array.from({ length: 161 }, (_, index) => `friction ${index + 1}`);
   writeFileSync(join(specDirectory, "observations.md"), `${observationLines.join("\n")}\n`);
 
   const findings = lintSpecFolder(specDirectory);
 
   assert.ok(
-    findings.some((finding) => finding.fileName === "observations.md" && /121 lines, cap is 120/.test(finding.finding)),
+    findings.some((finding) => finding.fileName === "observations.md" && /161 lines, cap is 160/.test(finding.finding)),
     JSON.stringify(findings),
   );
 });

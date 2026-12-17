@@ -26,10 +26,10 @@ const specWritingPrompts = [
   ["review buildPrompt", stageByName("review").buildPrompt(specDirectory, "task", "0123abcd")],
 ];
 
-test("every spec-writing prompt names the spec-authoring skill and the 120-line cap", () => {
+test("every spec-writing prompt names the spec-authoring skill and the 160-line cap", () => {
   for (const [promptName, promptText] of specWritingPrompts) {
     assert.match(promptText, /spec-authoring skill/, `${promptName} does not name the skill`);
-    assert.match(promptText, /under 120 lines/i, `${promptName} does not state the cap`);
+    assert.match(promptText, /under 160 lines/i, `${promptName} does not state the cap`);
   }
 });
 
@@ -42,7 +42,7 @@ test("no stage prompt still asks for the old 100-line cap", () => {
 test("solution prompts keep requirements.md under its cap after an amendment", () => {
   for (const promptName of ["solution buildPrompt", "solution buildInteractivePrompt"]) {
     const promptText = specWritingPrompts.find(([name]) => name === promptName)[1];
-    assert.match(promptText, /amend requirements\.md, it stays under its 120-line cap/, promptName);
+    assert.match(promptText, /amend requirements\.md, it stays under its 160-line cap/, promptName);
   }
 });
 
@@ -73,7 +73,7 @@ test("the review asks for every map file, each under the cap, beside review.md",
     assert.ok(reviewPrompt.includes(`${specDirectory}/${fileName}`), fileName);
   }
   assert.match(reviewMapInstruction(specDirectory), /even when it has no entries/);
-  assert.match(reviewMapInstruction(specDirectory), /under 120 lines/);
+  assert.match(reviewMapInstruction(specDirectory), /under 160 lines/);
 });
 
 test("the merge-request stage reads tiers 1 and 2 and is told to name areas, never copy entries", () => {
