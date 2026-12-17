@@ -6,7 +6,8 @@ tags: [refactor, modules, imports]
 generated:
   by: claude-code
   at: "2026-12-17T00:00:00.000Z"
-sources: []
+sources:
+  - "https://github.com/StaffOfHades/devpipe/pull/70"
 ---
 
 # Leaf module fixes before the module split
