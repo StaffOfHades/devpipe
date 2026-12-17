@@ -7,7 +7,7 @@ generated:
   by: claude-code
   at: "2026-12-17T00:00:00.000Z"
 sources:
-  - "https://github.com/StaffOfHades/devpipe/blob/master/src/specFormat.ts"
+  - "https://github.com/StaffOfHades/devpipe/pull/67"
 ---
 
 # Constants and types referenced from one definition
@@ -16,7 +16,7 @@ Builds on [Spec document line cap raised to 160](./0035-spec-line-cap-160.md).
 
 ## Goal
 
-Raising the line cap in 0035 meant editing five test files by hand: tests restated the cap as 160, 161, 165 and 167 instead of reading it. The same held for the ticket caps, the summary limit, model identifiers and file names. Written by hand in a Claude Code session: no spec issue, no working spec folder. No behavior change beyond one error message.
+Raising the line cap in 0035 meant editing five test files by hand: tests restated the cap as 160, 161, 165 and 167 instead of reading it. The same held for the ticket caps, the summary limit, model identifiers and file names. Written by hand in a Claude Code session: no spec issue, no working spec folder, merged through a pull request. No behavior change beyond one error message.
 
 ## Decisions
 
