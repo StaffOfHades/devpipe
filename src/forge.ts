@@ -123,10 +123,14 @@ function writeForgeRecord(repositoryDirectory: string, forgeName: ForgeName): vo
 export interface ForgeRecordOutcome {
   forgeName: ForgeName | undefined;
   previousForgeName: ForgeName | undefined;
+  // The origin remote exists but its host names no known forge, so the record answered alone:
+  // it may be the owner's hand-set word for a self-hosted host, or left over from the host
+  // the repository moved away from. Code cannot tell which; the caller says so.
+  recordKeptForUnrecognizedOrigin: boolean;
 }
 
-// Run initialization: the one place the forge is detected again, so a repository that moved
-// hosts is noticed at the start of a run and nowhere in the middle of one. A repository whose
+// Command initialization: the one place the forge is detected again, so a repository that moved
+// hosts is noticed at the start of a command and nowhere in the middle of one. A repository whose
 // forge can no longer be detected keeps its record.
 export function recordProjectForge(repositoryDirectory: string): ForgeRecordOutcome {
   const previousForgeName = recordedForgeName(repositoryDirectory);
@@ -134,12 +138,14 @@ export function recordProjectForge(repositoryDirectory: string): ForgeRecordOutc
   const forgeName = detectedForgeName ?? previousForgeName;
   if (detectedForgeName !== undefined && detectedForgeName !== previousForgeName) writeForgeRecord(repositoryDirectory, detectedForgeName);
   if (forgeName !== undefined) forgeNameByRepositoryDirectory.set(repositoryDirectory, forgeName);
-  return { forgeName, previousForgeName };
+  const recordKeptForUnrecognizedOrigin =
+    detectedForgeName === undefined && previousForgeName !== undefined && originRemoteUrl(repositoryDirectory) !== undefined;
+  return { forgeName, previousForgeName, recordKeptForUnrecognizedOrigin };
 }
 
 // Every read after initialization: this process's answer, then the config key (a file read, and
 // the owner's explicit word), then the record. Only a repository with neither is detected, and
-// recorded, here — a subcommand run before any pipeline run.
+// recorded, here — a caller that skipped initialization.
 export function projectForgeName(repositoryDirectory: string): ForgeName | undefined {
   const knownForgeName = forgeNameByRepositoryDirectory.get(repositoryDirectory);
   if (knownForgeName !== undefined) return knownForgeName;

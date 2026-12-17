@@ -193,7 +193,7 @@ export EMBEDDING_PROVIDER=Ollama MILVUS_ADDRESS=http://localhost:19530
 ```
 
 All keys optional: `forge` falls back to origin-host detection — done at
-the start of a run and recorded as `devpipe.forge` in the repository's git
+the start of every run and forge-speaking subcommand, recorded as `devpipe.forge` in the repository's git
 config, which every later forge call reads (`git config devpipe.forge` shows
 or corrects it) — `tracker`
 falls back to the forge's native issues (a bare string like `"jira"` also
