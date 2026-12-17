@@ -1,4 +1,4 @@
-import { runForgeCommand, type CommandRunner } from "../forges/forgeCommand.js";
+import { runForgeCommand } from "../forges/forgeCommand.js";
 import type { Tracker, TrackerConfig, TrackerTicket } from "../tracker.js";
 import {
   childTicketRelation,
@@ -15,17 +15,14 @@ import {
 export class JiraTracker implements Tracker {
   readonly trackerType = "jira";
 
-  constructor(
-    private readonly trackerConfig: TrackerConfig,
-    private readonly runCommand: CommandRunner = runForgeCommand,
-  ) {}
+  constructor(private readonly trackerConfig: TrackerConfig) {}
 
   private request(apiPath: string, method: string, requestBody?: unknown): string {
     const { jiraBaseUrl, jiraCredentials } = jiraConnection();
     const curlArguments = ["-sf", "-u", jiraCredentials, "-X", method, "-H", "Content-Type: application/json"];
     if (requestBody !== undefined) curlArguments.push("-d", JSON.stringify(requestBody));
     curlArguments.push(`${jiraBaseUrl}${apiPath}`);
-    return this.runCommand("curl", curlArguments);
+    return runForgeCommand("curl", curlArguments);
   }
 
   // The ticket itself stays the gate: its read failing twice throws. Every other part degrades
