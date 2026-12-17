@@ -5,6 +5,15 @@ import { captureConsoleLines, installFakeTrackerClis, trackerRepository } from "
 // specs/0031: ticketContextRecord(trackerTicket) is the typed carrier index.ts threads into the
 // pipeline — whether the summary runs (AC1, AC1b; size-only since 2026-12-07) and every cap's omitted count (AC6c). Built from
 // the fetched ticket's fields, never from issue.md text, so a ticket body cannot spoof it.
+import { summaryTriggerCharacterCount } from "../dist/tracker.js";
+import {
+  maximumFullChildTickets,
+  maximumFullLinkedTickets,
+  maximumRecordedComments,
+  maximumRecordedRemoteLinks,
+  maximumRecordedTextCharacters,
+} from "../dist/trackers/ticketContext.js";
+
 const trackerModulePath = "../dist/tracker.js";
 
 async function fetchGithubTicket(ticketFields, otherIssues = {}) {
@@ -54,7 +63,7 @@ test("a parent, a child, a linked ticket or a body URL on a small ticket does no
   }
 });
 
-test("issue.md and issue-extras.md together over 10000 characters trigger the summary; exactly 10000 does not (owner, 2026-12-07)", async () => {
+test("issue.md and issue-extras.md together over the summary trigger are summarized; exactly at it they are not (owner, 2026-12-07)", async () => {
   const { ticketContextRecord, issueExtrasMarkdown } = await import(trackerModulePath);
   const childWithBody = async (childBody) => {
     const fetched = await fetchGithubTicket({ subIssues: ["owner/repo#10"] }, { "owner/repo#10": { title: "Child", body: childBody } });
@@ -63,37 +72,40 @@ test("issue.md and issue-extras.md together over 10000 characters trigger the su
   };
   const probe = await childWithBody("x");
   const recordOverhead = probe.combinedLength - 1;
-  const atLimit = await childWithBody("x".repeat(10000 - recordOverhead));
-  assert.equal(atLimit.combinedLength, 10000, "precondition: the two files are exactly 10000 chars");
-  assert.ok(atLimit.issueText.length < 10000 && atLimit.extrasText.length < 10000, "precondition: neither file alone reaches 10000");
+  const atLimit = await childWithBody("x".repeat(summaryTriggerCharacterCount - recordOverhead));
+  assert.equal(atLimit.combinedLength, summaryTriggerCharacterCount, "precondition: the two files are exactly at the trigger");
+  assert.ok(
+    atLimit.issueText.length < summaryTriggerCharacterCount && atLimit.extrasText.length < summaryTriggerCharacterCount,
+    "precondition: neither file alone reaches the trigger",
+  );
   assert.equal(ticketContextRecord(atLimit.trackerTicket).summaryTriggered, false);
-  const overLimit = await childWithBody("x".repeat(10001 - recordOverhead));
-  assert.equal(overLimit.combinedLength, 10001, "precondition: the two files are 10001 chars");
+  const overLimit = await childWithBody("x".repeat(summaryTriggerCharacterCount + 1 - recordOverhead));
+  assert.equal(overLimit.combinedLength, summaryTriggerCharacterCount + 1, "precondition: the two files are one char over the trigger");
   assert.equal(ticketContextRecord(overLimit.trackerTicket).summaryTriggered, true);
 });
 
-test("comments alone trigger only through size: 60 short comments are not summarized but count 10 omitted (AC1, AC6c)", async () => {
+test("comments alone trigger only through size: short comments 10 over the cap are not summarized but count 10 omitted (AC1, AC6c)", async () => {
   const { ticketContextRecord } = await import(trackerModulePath);
-  const comments = Array.from({ length: 60 }, (_, index) => ({
+  const comments = Array.from({ length: maximumRecordedComments + 10 }, (_, index) => ({
     id: index + 1,
     author: "ana",
     createdAt: new Date(Date.UTC(2026, 9, 1) + index * 3600_000).toISOString(),
     body: `short comment ${index + 1}`,
   }));
   const { trackerTicket, issueText } = await fetchGithubTicket({ comments });
-  assert.ok(issueText.length <= 10000, `precondition: issue.md is ${issueText.length} chars`);
+  assert.ok(issueText.length <= summaryTriggerCharacterCount, `precondition: issue.md is ${issueText.length} chars`);
   assert.deepEqual(ticketContextRecord(trackerTicket), { summaryTriggered: false, ...noCapHit, omittedCommentCount: 10 });
 });
 
-test("issue.md over 10000 characters triggers the summary on its own; exactly 10000 does not (AC1)", async () => {
+test("issue.md over the summary trigger is summarized on its own; exactly at it it is not (AC1)", async () => {
   const { ticketContextRecord } = await import(trackerModulePath);
   const { issueText: oneCharacterBodyIssue } = await fetchGithubTicket({ body: "x" });
   const issueOverhead = oneCharacterBodyIssue.length - 1;
-  const atLimit = await fetchGithubTicket({ body: "x".repeat(10000 - issueOverhead) });
-  assert.equal(atLimit.issueText.length, 10000, "precondition: issue.md is exactly 10000 chars");
+  const atLimit = await fetchGithubTicket({ body: "x".repeat(summaryTriggerCharacterCount - issueOverhead) });
+  assert.equal(atLimit.issueText.length, summaryTriggerCharacterCount, "precondition: issue.md is exactly at the trigger");
   assert.equal(ticketContextRecord(atLimit.trackerTicket).summaryTriggered, false);
-  const overLimit = await fetchGithubTicket({ body: "x".repeat(10001 - issueOverhead) });
-  assert.equal(overLimit.issueText.length, 10001, "precondition: issue.md is 10001 chars");
+  const overLimit = await fetchGithubTicket({ body: "x".repeat(summaryTriggerCharacterCount + 1 - issueOverhead) });
+  assert.equal(overLimit.issueText.length, summaryTriggerCharacterCount + 1, "precondition: issue.md is one char over the trigger");
   assert.equal(ticketContextRecord(overLimit.trackerTicket).summaryTriggered, true);
 });
 
@@ -104,30 +116,30 @@ test("a Bitbucket ticket is never summarized, however long, and records no cap h
     ticketReference: "#27",
     url: "https://bitbucket.org/owner/repo/issues/27",
     title: "Fetch ticket context",
-    body: `${"y".repeat(15000)} https://example.com/design`,
+    body: `${"y".repeat(summaryTriggerCharacterCount + 5000)} https://example.com/design`,
   };
   assert.deepEqual(ticketContextRecord(bitbucketTicket), { summaryTriggered: false, ...noCapHit });
 });
 
-test("the record counts every cap that omits or truncates: comments, children, linked tickets, remote links, 10000-char texts (AC6c)", async () => {
+test("the record counts every cap that omits or truncates: comments, children, linked tickets, remote links, over-long texts (AC6c)", async () => {
   const { ticketContextRecord } = await import(trackerModulePath);
-  const childReferences = Array.from({ length: 11 }, (_, index) => `owner/repo#${100 + index}`);
-  const linkedReferences = Array.from({ length: 10 }, (_, index) => `owner/repo#${200 + index}`);
+  const childReferences = Array.from({ length: maximumFullChildTickets + 2 }, (_, index) => `owner/repo#${100 + index}`);
+  const linkedReferences = Array.from({ length: maximumFullLinkedTickets + 1 }, (_, index) => `owner/repo#${200 + index}`);
   const otherIssues = Object.fromEntries(
     [...childReferences, ...linkedReferences].map((reference) => [
       reference,
-      { title: `Ticket ${reference}`, body: reference === "owner/repo#100" ? "c".repeat(10500) : "Short body." },
+      { title: `Ticket ${reference}`, body: reference === "owner/repo#100" ? "c".repeat(maximumRecordedTextCharacters + 500) : "Short body." },
     ]),
   );
-  const urlLines = Array.from({ length: 23 }, (_, index) => `https://body.example.com/doc${index + 1}`).join("\n");
-  const comments = Array.from({ length: 55 }, (_, index) => ({
+  const urlLines = Array.from({ length: maximumRecordedRemoteLinks + 3 }, (_, index) => `https://body.example.com/doc${index + 1}`).join("\n");
+  const comments = Array.from({ length: maximumRecordedComments + 5 }, (_, index) => ({
     id: index + 1,
     author: "ana",
     createdAt: new Date(Date.UTC(2026, 9, 1) + index * 3600_000).toISOString(),
-    body: index === 54 ? "z".repeat(11000) : `short comment ${index + 1}`,
+    body: index === maximumRecordedComments + 4 ? "z".repeat(maximumRecordedTextCharacters + 1000) : `short comment ${index + 1}`,
   }));
   const { trackerTicket } = await fetchGithubTicket(
-    { body: `${urlLines}\n${"y".repeat(12000)}`, comments, subIssues: childReferences, blockedBy: linkedReferences },
+    { body: `${urlLines}\n${"y".repeat(maximumRecordedTextCharacters + 2000)}`, comments, subIssues: childReferences, blockedBy: linkedReferences },
     otherIssues,
   );
   assert.deepEqual(ticketContextRecord(trackerTicket), {

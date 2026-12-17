@@ -6,6 +6,7 @@ import { basename, dirname, join } from "node:path";
 import { interruptSignalOfChildError, RunInterruptedError } from "./runInterruption.js";
 
 const runBranchPrefix = "devpipe/";
+export const devpipeConfigFileName = ".devpipe.json";
 
 function gitInRepository(repositoryDirectory: string, gitArguments: string[]): string {
   return execFileSync("git", gitArguments, { cwd: repositoryDirectory, stdio: "pipe" })
@@ -96,7 +97,7 @@ export function ensureRunWorktree(repositoryRoot: string, specDirectoryName: str
 }
 
 export function runWorktreeSetupCommands(worktreePath: string): void {
-  const configPath = join(worktreePath, ".devpipe.json");
+  const configPath = join(worktreePath, devpipeConfigFileName);
   if (!existsSync(configPath)) return;
   let setupCommands: string[] = [];
   try {

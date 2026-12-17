@@ -78,17 +78,16 @@ test("a run without issue.md routes on the task text alone, unchanged (R7)", asy
   assert.deepEqual(composeRouterInput("Add isEven.", "  \n"), levelOneRouterInput("Add isEven."));
 });
 
-test("a ticket longer than the cap reaches the router cut at 20000 chars (AC8)", async () => {
+test("a ticket longer than the cap reaches the router cut at the cap (AC8)", async () => {
   const specDirectory = specDirectoryWithIssue("x".repeat(routerTicketCharacterCap + 5000));
   const { routerPrompt } = await routeCapturing(routerInputForRun("task", specDirectory), specDirectory);
-  assert.equal(routerTicketCharacterCap, 20000);
   const ticketSection = routerPrompt.slice(routerPrompt.indexOf("Ticket:\n") + "Ticket:\n".length);
-  assert.equal(ticketSection.length, 20000);
+  assert.equal(ticketSection.length, routerTicketCharacterCap);
   assert.ok(ticketSection.startsWith("# Ticket #25"));
 });
 
 test("a forced re-rating on resume routes on the spec folder's issue.md, capped, not task.md's pointer (AC9)", async () => {
-  const longBody = `Cross-cutting rework. ${"detail ".repeat(4000)}`;
+  const longBody = `Cross-cutting rework. ${"detail ".repeat(routerTicketCharacterCap)}`;
   const specDirectory = specDirectoryWithIssue(longBody);
   const pointerSentence = issueTaskDescription(ticket(longBody), "");
   writeFileSync(join(specDirectory, "task.md"), `${pointerSentence}\n`);
@@ -97,7 +96,7 @@ test("a forced re-rating on resume routes on the spec folder's issue.md, capped,
   assert.equal(routingDecision.source, "routed");
   assert.ok(routerPrompt.startsWith(`Task: ${pointerSentence}\n\nTicket:\n# Ticket #25`));
   assert.ok(routerPrompt.includes("Cross-cutting rework."));
-  assert.equal(routerPrompt.length, `Task: ${pointerSentence}\n\nTicket:\n`.length + 20000);
+  assert.equal(routerPrompt.length, `Task: ${pointerSentence}\n\nTicket:\n`.length + routerTicketCharacterCap);
 });
 
 test("answers with, without and with a malformed self-report parse the same tier (AC10)", () => {

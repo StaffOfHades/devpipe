@@ -8,11 +8,11 @@ import type { ContextTicket, ReferencedTicket, RemoteLink, TicketContext, Tracke
 
 export const childTicketRelation = "child";
 
-const maximumFullChildTickets = 9;
-const maximumFullLinkedTickets = 9;
+export const maximumFullChildTickets = 9;
+export const maximumFullLinkedTickets = 9;
 export const maximumRecordedComments = 50;
-const maximumRecordedRemoteLinks = 20;
-const maximumRecordedTextCharacters = 10000;
+export const maximumRecordedRemoteLinks = 20;
+export const maximumRecordedTextCharacters = 10000;
 const trackerReadTimeoutMilliseconds = 30_000;
 const trackerReadRetryDelayMilliseconds = 1_000;
 const trackerReadOutputLimitBytes = 64 * 1024 * 1024;

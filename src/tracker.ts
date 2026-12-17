@@ -1,16 +1,18 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BitbucketForge } from "./forges/bitbucket.js";
-import { findProjectForge, projectForgeName, type Forge } from "./forge.js";
+import { findProjectForge, forgeNames, projectForgeName, type Forge } from "./forge.js";
+import { issueExtrasFileName, ticketNoteFileName } from "./specFormat.js";
+import { devpipeConfigFileName } from "./worktree.js";
 import { ForgeIssueTracker } from "./trackers/forgeIssueTracker.js";
 import { GithubTracker } from "./trackers/github.js";
 import { GitlabTracker } from "./trackers/gitlab.js";
 import { JiraTracker } from "./trackers/jira.js";
 import { childTicketRelation } from "./trackers/ticketContext.js";
 
-export type TrackerType = "github" | "gitlab" | "bitbucket" | "jira";
+const trackerTypes = [...forgeNames, "jira"] as const;
 
-const trackerTypes: TrackerType[] = ["github", "gitlab", "bitbucket", "jira"];
+export type TrackerType = (typeof trackerTypes)[number];
 
 export interface TrackerConfig {
   trackerType: TrackerType;
@@ -95,13 +97,12 @@ export interface TicketContextRecord {
   truncatedTextCount: number;
 }
 
-export const issueExtrasFileName = "issue-extras.md";
 export { childTicketRelation };
 
-const summaryTriggerCharacterCount = 10000;
+export const summaryTriggerCharacterCount = 10000;
 
 export function readTrackerConfig(repositoryDirectory: string): TrackerConfig {
-  const configPath = join(repositoryDirectory, ".devpipe.json");
+  const configPath = join(repositoryDirectory, devpipeConfigFileName);
   if (existsSync(configPath)) {
     try {
       const configuredTracker = JSON.parse(readFileSync(configPath, "utf8")).tracker;
@@ -280,7 +281,7 @@ export function publishMergeRequestTicketNote(
   runBranchName: string,
   injected: RunCollaborators = {},
 ): void {
-  const ticketNotePath = join(specDirectory, "ticket-note.md");
+  const ticketNotePath = join(specDirectory, ticketNoteFileName);
   const ticketNoteBody = existsSync(ticketNotePath)
     ? readFileSync(ticketNotePath, "utf8").trim()
     : "A merge request has been opened for this ticket.";

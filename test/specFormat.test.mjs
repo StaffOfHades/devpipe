@@ -7,6 +7,7 @@ import {
   formatSpecFormatFinding,
   lintSpecFolder,
   parseSpecFormatVersion,
+  specDocumentLineCap,
   specFormatStampLines,
   specFormatVersion,
 } from "../dist/specFormat.js";
@@ -41,7 +42,7 @@ test("a well-formed spec folder lints clean", () => {
 test("lint reports the mechanical rules: cap, code fences, malformed markers, unresolved OPEN, verdict count, MR title", () => {
   const specDirectory = specFolder({
     "requirements.md": `# Reqs\n\nDECIDED (2026-10-30): dated — drifted\nOPEN - no colon\n\nOPEN: unanswered?\n\n## Later\n\nDECIDED: elsewhere — does not count\n`,
-    "research.md": `# Research\n\n${"line\n".repeat(165)}`,
+    "research.md": `# Research\n\n${"line\n".repeat(specDocumentLineCap + 5)}`,
     "solution.md": "# Solution\n\n```ts\nconst x = 1;\n```\n\nOPENING remarks are fine\nDECIDEDLY not a marker\n",
     "review.md": "# Review\n\nVERDICT: APPROVE\nVERDICT: REQUEST_CHANGES\n",
     "merge-request.md": "Add thing\n\nbody without a title line\n",
@@ -51,7 +52,7 @@ test("lint reports the mechanical rules: cap, code fences, malformed markers, un
     "requirements.md — malformed marker line: DECIDED (2026-10-30): dated — drifted",
     "requirements.md — malformed marker line: OPEN - no colon",
     "requirements.md — unresolved OPEN: unanswered?",
-    "research.md — 167 lines, cap is 160",
+    `research.md — ${specDocumentLineCap + 7} lines, cap is ${specDocumentLineCap}`,
     "solution.md — contains a fenced code block",
     "review.md — 2 VERDICT: lines",
     "merge-request.md — no '# ' title line",
