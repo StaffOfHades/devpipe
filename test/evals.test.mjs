@@ -13,7 +13,7 @@ import {
   scoreRouterAnswer,
   selectComparisonResults,
 } from "../dist/evals.js";
-import { resolveComplexityTier } from "../dist/pipeline.js";
+import { resolveComplexityTier } from "../dist/routing/tierResolution.js";
 import { parseComplexityAnswer } from "../dist/router.js";
 import { levelOneRouterInput, renderRouterPrompt } from "../dist/routerInput.js";
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { maximumReviewIterations, maximumValidationRetries } from "../dist/pipeline.js";
+import { maximumReviewIterations, maximumValidationRetries } from "../dist/pipeline/nodes.js";
 import { reviewTierOneEntryCap, specDocumentLineCap } from "../dist/specFormat.js";
 import { ticketSummaryPercentLimit } from "../dist/ticketSummary.js";
 import { summaryTriggerCharacterCount } from "../dist/tracker.js";

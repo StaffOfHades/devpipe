@@ -24,7 +24,7 @@ writeFileSync(
 );
 process.env.DEVPIPE_CLAUDE_BINARY = fakeClaudeBinaryPath;
 
-const pipelineModulePath = "../dist/pipeline.js";
+const pipelineModulePath = "../dist/pipeline/runPipeline.js";
 const ticketSummaryModulePath = "../dist/ticketSummary.js";
 const claudeCliModulePath = "../dist/claudeCli.js";
 const runInterruptionModulePath = "../dist/runInterruption.js";

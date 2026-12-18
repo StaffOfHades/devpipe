@@ -20,7 +20,7 @@ import {
   reviewMapChangedPaths,
   reviewMapHaltDecision,
   reviewMapReport,
-} from "../dist/pipeline.js";
+} from "../dist/pipeline/reviewGate.js";
 import { opusModelIdentifier, sonnetModelIdentifier } from "../dist/router.js";
 import { formatReviewMapReport } from "../dist/terminal.js";
 import {

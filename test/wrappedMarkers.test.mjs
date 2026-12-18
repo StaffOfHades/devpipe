@@ -10,7 +10,7 @@ import {
   locateUnresolvedMarkerLines,
 } from "../dist/specFormat.js";
 import { openQuestionListLines } from "../dist/interactive.js";
-import { runValidationCommands } from "../dist/pipeline.js";
+import { runValidationCommands } from "../dist/pipeline/validation.js";
 
 // The 2026-11-28 solution session: a hard-wrapped sentence put OPEN: at a line start and
 // approval was refused with no hint of which line or why.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseBaseCommitSha } from "../dist/pipeline.js";
+import { parseBaseCommitSha } from "../dist/pipeline/baseCommit.js";
 import { extractUnresolvedMarkerLines, reviewVerdict } from "../dist/specFormat.js";
 
 const unresolvedCount = (documentText) => extractUnresolvedMarkerLines(documentText, "OPEN:").length;

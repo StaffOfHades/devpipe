@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 
 const worktreeModulePath = "../dist/worktree.js";
-const pipelineModulePath = "../dist/pipeline.js";
+const pipelineModulePath = "../dist/pipeline/validation.js";
 const devpipeEntryPath = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 
 function git(directory, ...gitArguments) {
