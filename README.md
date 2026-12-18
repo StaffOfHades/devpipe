@@ -161,7 +161,7 @@ opt-in), never as a side effect of generating them.
 
 ```bash
 npm install && npm run build
-npm test    # builds, then node --test over test/*.test.mjs — the free
+npm test    # builds, then node --test over test/**/*.test.mjs — the free
             # unit suite for the deterministic parsing layer; agent
             # behavior is tested by the paid eval harness, never here
 ```
