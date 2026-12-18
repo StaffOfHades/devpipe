@@ -131,7 +131,7 @@ test("stage token usage sums the result's per-model usage and lands in the run-l
 });
 
 test("AC4: a tdd run that leaves no plan.md, or ends early with it unchanged, halts", async () => {
-  const { snapshotSpecDocuments, changedSpecDocuments } = await import("../dist/spec/specFormat.js");
+  const { snapshotSpecDocuments, changedSpecDocuments } = await import("../dist/specification/specFormat.js");
   const tddStage = { stageName: "tdd", outputArtifact: "plan.md" };
   const specDirectory = temporaryDirectory();
   assert.equal(stageOutputHaltReason(tddStage, undefined, [], specDirectory), "tdd ended without writing plan.md");
@@ -144,7 +144,7 @@ test("AC4: a tdd run that leaves no plan.md, or ends early with it unchanged, ha
 
 test("the gate table answers for every node: plan halts on an open question, a node with no gate never halts", async () => {
   const { nodeEntryHaltDecision, nodeExitHaltDecision } = await import("../dist/pipeline/gates.js");
-  const { implementationNotesFileName, requirementsFileName, solutionFileName } = await import("../dist/spec/specFormat.js");
+  const { implementationNotesFileName, requirementsFileName, solutionFileName } = await import("../dist/specification/specFormat.js");
   const specDirectory = temporaryDirectory();
   const workingDirectory = temporaryDirectory();
 

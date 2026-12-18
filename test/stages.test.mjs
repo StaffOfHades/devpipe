@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { reviewMapFileNames, specDocumentLineCap } from "../dist/spec/specFormat.js";
+import { reviewMapFileNames, specDocumentLineCap } from "../dist/specification/specFormat.js";
 import { pipelineStages } from "../dist/stage/stages.js";
 
 const specDirectory = "specs/0042-thing";

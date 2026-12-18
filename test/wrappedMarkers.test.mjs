@@ -8,7 +8,7 @@ import {
   formatUnresolvedMarkerLines,
   lintSpecFolder,
   locateUnresolvedMarkerLines,
-} from "../dist/spec/specFormat.js";
+} from "../dist/specification/specFormat.js";
 import { openQuestionListLines } from "../dist/stage/interactive.js";
 import { runValidationCommands } from "../dist/pipeline/validation.js";
 

@@ -20,7 +20,7 @@ delete process.env.MILVUS_ADDRESS;
 const fakeClaude = installFakeStageClaude();
 
 const pipelineModulePath = "../dist/pipeline/runPipeline.js";
-const specRepositoryModulePath = "../dist/spec/specRepository.js";
+const specRepositoryModulePath = "../dist/specification/specRepository.js";
 const routerInputModulePath = "../dist/routing/routerInput.js";
 const routerModulePath = "../dist/routing/router.js";
 const claudeCliModulePath = "../dist/agent/claudeCli.js";

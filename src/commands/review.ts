@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { forgeIssueMarkdown, parseMergeRequestNumber, requireProjectForge, type Forge, type ForgeMergeRequest } from "../forge/forge.js";
 import { gitOutput } from "../platform/git.js";
 import { installStageSkillsAnnounced } from "../stage/stageSkills.js";
-import { reviewMapChangedPaths, reviewMapReport } from "../spec/reviewMapReport.js";
+import { reviewMapChangedPaths, reviewMapReport } from "../specification/reviewMapReport.js";
 import { runStandaloneStage } from "./standaloneStage.js";
 import {
   issueFileName,
@@ -14,7 +14,7 @@ import {
   reviewMapHaltCondition,
   reviewPostBodyFileName,
   reviewVerdict,
-} from "../spec/specFormat.js";
+} from "../specification/specFormat.js";
 import { observationsInstruction, reviewMapInstruction } from "../stage/stages.js";
 import { reviewsRootForRepository, worktreesRootForRepository } from "../platform/worktree.js";
 

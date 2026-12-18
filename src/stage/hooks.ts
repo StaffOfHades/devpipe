@@ -9,7 +9,7 @@ import {
   commitRepositoryPaths,
   commitSpecFile,
   isInsideDirectory,
-} from "../spec/specRepository.js";
+} from "../specification/specRepository.js";
 import { createGuardrailHook, guardrailToolMatcher, type WriteScope } from "./guardrails.js";
 
 function currentTimestamp(): string {

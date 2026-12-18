@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ensureSpecRepository, specDirectoryPath, writeSpecFile } from "../dist/spec/specRepository.js";
+import { ensureSpecRepository, specDirectoryPath, writeSpecFile } from "../dist/specification/specRepository.js";
 import {
   archiveRootForRepository,
   archivedRunNumbers,

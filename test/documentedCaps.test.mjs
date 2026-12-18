@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { maximumReviewIterations, maximumValidationRetries } from "../dist/pipeline/nodes.js";
-import { reviewTierOneEntryCap, specDocumentLineCap } from "../dist/spec/specFormat.js";
+import { reviewTierOneEntryCap, specDocumentLineCap } from "../dist/specification/specFormat.js";
 import { ticketSummaryPercentLimit } from "../dist/routing/ticketSummary.js";
 import { summaryTriggerCharacterCount } from "../dist/tracker/tracker.js";
 import { maximumRecordedRemoteLinks } from "../dist/tracker/ticketContext.js";

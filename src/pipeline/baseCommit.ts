@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { gitOutput } from "../platform/git.js";
-import { readSpecArtifact, writeSpecFile } from "../spec/specRepository.js";
-import { baseCommitFileName, extractMarkerLines, specFormatStampLines } from "../spec/specFormat.js";
+import { readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
+import { baseCommitFileName, extractMarkerLines, specFormatStampLines } from "../specification/specFormat.js";
 
 export function recordedBaseCommitSha(specDirectory: string): string | undefined {
   return parseBaseCommitSha(readSpecArtifact(specDirectory, baseCommitFileName));

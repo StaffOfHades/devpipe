@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { issueExtrasFileName, issueFileName, requirementsFileName, ticketSummaryFileName } from "../spec/specFormat.js";
+import { issueExtrasFileName, issueFileName, requirementsFileName, ticketSummaryFileName } from "../specification/specFormat.js";
 import { childTicketSections, issueTaskDescription, trackerTicketMarkdown, type TrackerTicket } from "../tracker/tracker.js";
 import type { ComplexityTier } from "./router.js";
 

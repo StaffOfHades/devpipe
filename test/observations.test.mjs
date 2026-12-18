@@ -9,9 +9,9 @@ import { fileURLToPath } from "node:url";
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 
 const observationsModulePath = "../dist/run/observations.js";
-const specRepositoryModulePath = "../dist/spec/specRepository.js";
+const specRepositoryModulePath = "../dist/specification/specRepository.js";
 const hooksModulePath = "../dist/stage/hooks.js";
-const specFormatModulePath = "../dist/spec/specFormat.js";
+const specFormatModulePath = "../dist/specification/specFormat.js";
 const evalsModulePath = "../dist/commands/evals.js";
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 

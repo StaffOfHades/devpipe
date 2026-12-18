@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitRawOutput } from "../platform/git.js";
-import { canonicalPath, commitRepositoryPaths } from "../spec/specRepository.js";
+import { canonicalPath, commitRepositoryPaths } from "../specification/specRepository.js";
 import { inheritedNodeOptionsVariable, type NodeTestResultLine } from "./tddReporter.js";
 
 export type TestFramework = "node:test" | "jest" | "vitest" | "rspec";

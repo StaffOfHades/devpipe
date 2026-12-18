@@ -7,7 +7,7 @@ import { dirname, join, normalize } from "node:path";
 // included. A folder missing from this list fails the test, so a new one has to be placed.
 const sourceFoldersLowestFirst = [
   "platform",
-  "spec",
+  "specification",
   "tdd",
   "forge",
   "tracker",

@@ -28,7 +28,7 @@ const pipelineModulePath = "../dist/pipeline/runPipeline.js";
 const ticketSummaryModulePath = "../dist/routing/ticketSummary.js";
 const claudeCliModulePath = "../dist/agent/claudeCli.js";
 const runInterruptionModulePath = "../dist/platform/runInterruption.js";
-const specRepositoryModulePath = "../dist/spec/specRepository.js";
+const specRepositoryModulePath = "../dist/specification/specRepository.js";
 
 const taskText = "Implement github ticket #27: Fetch ticket context. The full ticket text is in the spec directory's issue.md.";
 const issueHeader = "# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\n\n";

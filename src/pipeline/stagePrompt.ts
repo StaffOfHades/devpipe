@@ -7,7 +7,7 @@ import {
   readTddRecord,
   tddFilesChangedSinceUnmark,
 } from "../tdd/tdd.js";
-import { tddPlanFileName } from "../spec/specFormat.js";
+import { tddPlanFileName } from "../specification/specFormat.js";
 import { readBaseCommitSha, tddBaseCommitSha } from "./baseCommit.js";
 
 // Only a run whose spec folder holds plan.md hands implement and review anything about tdd,

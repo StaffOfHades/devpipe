@@ -12,7 +12,7 @@ const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const devpipeEntryPath = join(repositoryRoot, "dist", "index.js");
 const routerInputModulePath = "../dist/routing/routerInput.js";
 const commandLineModulePath = "../dist/commandLine.js";
-const specRepositoryModulePath = "../dist/spec/specRepository.js";
+const specRepositoryModulePath = "../dist/specification/specRepository.js";
 
 test("a self-report on a requirements input reads judged context level 3 (requirements decision 2026-12-10)", async () => {
   const { isRouterSelfReportComplete, parseRouterSelfReport } = await import(routerInputModulePath);

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanupRuns } from "../dist/commands/cleanup.js";
-import { ensureSpecRepository, specDirectoryPath, writeSpecFile } from "../dist/spec/specRepository.js";
+import { ensureSpecRepository, specDirectoryPath, writeSpecFile } from "../dist/specification/specRepository.js";
 import { archiveRootForRepository, ensureRunWorktree, runBranchName } from "../dist/platform/worktree.js";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
