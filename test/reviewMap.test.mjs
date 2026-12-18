@@ -17,10 +17,9 @@ import {
   implementModelAfterPreemptedReviewEdge,
   implementResumeFlagsAfterPreemptedReviewEdge,
   reviewGateBeforeVerdictEdge,
-  reviewMapChangedPaths,
   reviewMapHaltDecision,
-  reviewMapReport,
 } from "../dist/pipeline/reviewGate.js";
+import { reviewMapChangedPaths, reviewMapReport } from "../dist/reviewMapReport.js";
 import { opusModelIdentifier, sonnetModelIdentifier } from "../dist/router.js";
 import { formatReviewMapReport } from "../dist/terminal.js";
 import {

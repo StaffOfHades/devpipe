@@ -390,3 +390,9 @@ export const pipelineStages: PipelineStageDefinition[] = [
     outputArtifact: ticketsFileName,
   },
 ];
+
+export function stageDefinitionByName(stageName: string): PipelineStageDefinition {
+  const stageDefinition = pipelineStages.find((candidate) => candidate.stageName === stageName);
+  if (!stageDefinition) throw new Error(`unknown stage: ${stageName}`);
+  return stageDefinition;
+}

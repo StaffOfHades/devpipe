@@ -1,5 +1,5 @@
 import { basename, join } from "node:path";
-import type { PipelineStageDefinition } from "../stages.js";
+import { stageDefinitionByName, type PipelineStageDefinition } from "../stages.js";
 import { formatStageBanner, formatStageDone, formatStageLintReport, paint, type StagePosition } from "../terminal.js";
 import { runInteractiveStage } from "../interactive.js";
 import { runStage, type StageRunResult } from "../stageSession.js";
@@ -25,9 +25,8 @@ import {
 import { devpipeHomeDirectory } from "../worktree.js";
 import type { PipelineNodeName } from "./nodes.js";
 import { readBaseCommitSha } from "./baseCommit.js";
-import { stageDefinitionByName } from "./stagePrompt.js";
 import { stageOutputHaltReason } from "./gates.js";
-import { reviewMapChangedPaths, reviewMapReport } from "./reviewGate.js";
+import { reviewMapChangedPaths, reviewMapReport } from "../reviewMapReport.js";
 
 export function stageRunsInteractively(stageDefinition: PipelineStageDefinition, interactiveEnabled: boolean): boolean {
   return interactiveEnabled && stageDefinition.interactive === true && process.stdin.isTTY === true;
