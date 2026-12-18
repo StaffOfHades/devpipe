@@ -8,10 +8,10 @@ import { fileURLToPath } from "node:url";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 
-const observationsModulePath = "../dist/observations.js";
-const worktreeModulePath = "../dist/worktree.js";
-const specRepositoryModulePath = "../dist/specRepository.js";
-const hooksModulePath = "../dist/hooks.js";
+const observationsModulePath = "../dist/run/observations.js";
+const worktreeModulePath = "../dist/platform/worktree.js";
+const specRepositoryModulePath = "../dist/spec/specRepository.js";
+const hooksModulePath = "../dist/stage/hooks.js";
 const devpipeEntryPath = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 
 const scratchDirectory = mkdtempSync(join(tmpdir(), "devpipe-observe-validation-scratch-"));

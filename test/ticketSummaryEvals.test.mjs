@@ -9,10 +9,10 @@ import { markdownSection } from "./helpers/fakeTrackerCli.mjs";
 // specs/0031 AC8: a `summary` eval kind runs the summary call on a fixture issue.md (+ extras)
 // and scores kept phrases, invented phrases and the 66% ratio; a router task may carry a
 // `ticketSummary` the router rates as issue-summary.md. Load, validation and scoring are free.
-const evalsModulePath = "../dist/evals.js";
+const evalsModulePath = "../dist/commands/evals.js";
 const commandLineModulePath = "../dist/commandLine.js";
-const routerInputModulePath = "../dist/routerInput.js";
-const ticketSummaryModulePath = "../dist/ticketSummary.js";
+const routerInputModulePath = "../dist/routing/routerInput.js";
+const ticketSummaryModulePath = "../dist/routing/ticketSummary.js";
 
 const summaryHeadings = ["Goal", "Decisions", "Constraints", "Open questions", "Related tickets", "Links worth following"];
 function wellShapedSummary(sectionBodies) {

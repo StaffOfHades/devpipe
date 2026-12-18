@@ -12,10 +12,10 @@ import {
   routerTrackRecord,
   scoreRouterAnswer,
   selectComparisonResults,
-} from "../dist/evals.js";
+} from "../dist/commands/evals.js";
 import { resolveComplexityTier } from "../dist/routing/tierResolution.js";
-import { parseComplexityAnswer } from "../dist/router.js";
-import { levelOneRouterInput, renderRouterPrompt } from "../dist/routerInput.js";
+import { parseComplexityAnswer } from "../dist/routing/router.js";
+import { levelOneRouterInput, renderRouterPrompt } from "../dist/routing/routerInput.js";
 
 const committedTasksDirectory = join(dirname(fileURLToPath(import.meta.url)), "..", "evals", "tasks");
 

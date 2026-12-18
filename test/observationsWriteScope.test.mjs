@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const guardrailsModulePath = "../dist/guardrails.js";
-const stagesModulePath = "../dist/stages.js";
+const guardrailsModulePath = "../dist/stage/guardrails.js";
+const stagesModulePath = "../dist/stage/stages.js";
 
 function runLayout(writeScope) {
   const workingDirectory = mkdtempSync(join(tmpdir(), "devpipe-observations-scope-"));

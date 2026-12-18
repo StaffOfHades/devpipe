@@ -6,7 +6,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 ### Forges and trackers
 
-- Forge contract (2026-12-16): the code that uses the contracts is unit-tested with in-memory stand-ins; the forge classes in `src/forges/` have no unit tests of their own — no publish, review post, cleanup status read or ticket write has run live through it. Call shapes that changed: review bodies reach `gh pr comment` / `gh pr review` through `--body-file -` (stdin) and Bitbucket comment and issue bodies through `--data-binary @-`. No real run has written the `devpipe.forge` record yet. The `Tracker` contract (`src/trackers/`, same date) moved the ticket reads and writes without changing a call; `JiraTracker`'s writes have no unit tests of their own.
+- Forge contract (2026-12-16): the code that uses the contracts is unit-tested with in-memory stand-ins; the forge classes in `src/forge/` have no unit tests of their own — no publish, review post, cleanup status read or ticket write has run live through it. Call shapes that changed: review bodies reach `gh pr comment` / `gh pr review` through `--body-file -` (stdin) and Bitbucket comment and issue bodies through `--data-binary @-`. No real run has written the `devpipe.forge` record yet. The `Tracker` contract (`src/trackers/`, same date) moved the ticket reads and writes without changing a call; `JiraTracker`'s writes have no unit tests of their own.
 - GitLab, Bitbucket and Jira paths everywhere (issue fetch, MR create and state lookup, review post, tracker writes, Jira transitions): code-complete, never run — no credentials.
 - `devpipe review --post --formal` (GitHub forbids formal reviews on your own PR); cross-fork PR fetch.
 - Configured `publishOnMergeRequest` (only the flag override exercised).
@@ -34,11 +34,12 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 ### Signals and run start
 
 - Run-start logging and interrupts (0027): SIGINT/SIGTERM in a real stage session and at an interactive prompt (readline forwarding), an interrupted node keeping its finished stage entries, Ctrl+C during a real push, MR or ticket note, a forced spec-less cleanup — unit-tested only, with a fake stage CLI, fake setup commands and fake `git`/`gh`.
+- Folder layout (0042, 2026-12-18): every `src/` file but the entry and the flag parser moved into a folder; prompts, bundled skills, the eval root and the devpipe commit stamp are found two levels above the compiled file now — prompt and skill loading run in the unit suite, the eval root and the commit stamp do not, and no run has executed.
 - Standalone stage runner (0041, 2026-12-18): `devpipe review` and `devpipe tickets` on `runStandaloneStage` — only the tickets failure path runs in a test (harvest and run log line); a successful run of either, and the review command end to end, are untried.
 - Pipeline split (0040, 2026-12-18): `src/pipeline.ts` became `src/pipeline/` and `src/routing/tierResolution.ts` by verbatim moves, unit-tested only; no run has executed from the new module paths.
 - Gate table (0039, 2026-12-17): both loops reading `nodeGates`, `nodeAfter` and `unansweredWebQuestions` is unit-tested only (fake CLI runs of the full loop and of `--stages`); no real run has halted or advanced through the table.
 - Session seam (0038, 2026-12-17): the interactive session's move onto `openAgentSession` and `stageSessionOptions` has no test (TTY only) and no live run; the router now turns a thrown session error into a usage-limit halt when the limit was reached, as the summary and stages already did — no test fires it.
-- Git runner (0037, 2026-12-17): the moves to `src/git.ts` are unit-tested only — no run has executed since, so worktree creation, spec commits, the base commit record and the publish branch lookup are untried live; `git rev-parse` failures for the last two now carry stderr in the thrown error instead of printing it.
+- Git runner (0037, 2026-12-17): the moves to `src/platform/git.ts` are unit-tested only — no run has executed since, so worktree creation, spec commits, the base commit record and the publish branch lookup are untried live; `git rev-parse` failures for the last two now carry stderr in the thrown error instead of printing it.
 
 ### Router
 

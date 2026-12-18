@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { PipelineStageDefinition, StageName } from "../stages.js";
-import { confirmTddTestsRed, detectTestFrameworks, readTddRecord } from "../tdd.js";
-import { paint } from "../terminal.js";
-import { readSpecArtifact } from "../specRepository.js";
+import type { PipelineStageDefinition, StageName } from "../stage/stages.js";
+import { confirmTddTestsRed, detectTestFrameworks, readTddRecord } from "../tdd/tdd.js";
+import { paint } from "../platform/terminal.js";
+import { readSpecArtifact } from "../spec/specRepository.js";
 import {
   complexityFileName,
   extractMarkerLines,
@@ -14,7 +14,7 @@ import {
   researchFileName,
   solutionFileName,
   tddPlanFileName,
-} from "../specFormat.js";
+} from "../spec/specFormat.js";
 import type { PipelineNodeName } from "./nodes.js";
 import { tddBaseCommitSha } from "./baseCommit.js";
 import { readValidationConfig, runValidationCommands } from "./validation.js";

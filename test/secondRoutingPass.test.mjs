@@ -20,11 +20,11 @@ delete process.env.MILVUS_ADDRESS;
 const fakeClaude = installFakeStageClaude();
 
 const pipelineModulePath = "../dist/pipeline/runPipeline.js";
-const specRepositoryModulePath = "../dist/specRepository.js";
-const routerInputModulePath = "../dist/routerInput.js";
-const routerModulePath = "../dist/router.js";
-const claudeCliModulePath = "../dist/claudeCli.js";
-const runInterruptionModulePath = "../dist/runInterruption.js";
+const specRepositoryModulePath = "../dist/spec/specRepository.js";
+const routerInputModulePath = "../dist/routing/routerInput.js";
+const routerModulePath = "../dist/routing/router.js";
+const claudeCliModulePath = "../dist/agent/claudeCli.js";
+const runInterruptionModulePath = "../dist/platform/runInterruption.js";
 // Imported after the environment above is set, like every dist module here.
 const { haikuModelIdentifier, sonnetModelIdentifier, opusModelIdentifier } = await import(routerModulePath);
 const routerRequirementsPromptPath = join(dirname(fileURLToPath(import.meta.url)), "..", "prompts", "router-requirements.md");

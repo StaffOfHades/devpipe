@@ -29,7 +29,7 @@ test("every bundled skill conforms to the Agent Skills specification", () => {
   }
 });
 
-// A fixture's tracked copy of a stage skill wins over devpipe's bundled one (src/stageSkills.ts),
+// A fixture's tracked copy of a stage skill wins over devpipe's bundled one (src/stage/stageSkills.ts),
 // so a vendored copy silently pins evals to a stale skill and no skill edit is ever measured.
 test("eval fixtures do not vendor devpipe's stage skills", () => {
   const fixturesRoot = join(devpipeRoot, "evals", "fixtures");

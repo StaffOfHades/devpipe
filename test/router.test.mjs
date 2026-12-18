@@ -9,8 +9,8 @@ import {
   parseComplexityTier,
   resolveEscalationStep,
   sonnetModelIdentifier,
-} from "../dist/router.js";
-import { stageNames } from "../dist/stages.js";
+} from "../dist/routing/router.js";
+import { stageNames } from "../dist/stage/stages.js";
 
 test("parses each tier case-insensitively from a COMPLEXITY line", () => {
   assert.equal(parseComplexityTier("COMPLEXITY: trivial"), "trivial");
@@ -76,7 +76,7 @@ test("tdd routes like implement: opus on standard and deep, a row on trivial tho
 });
 
 test("a climb that needs permission is preceded by one same-model retry per run", async () => {
-  const { resolveRetryStep } = await import("../dist/router.js");
+  const { resolveRetryStep } = await import("../dist/routing/router.js");
   assert.deepEqual(resolveRetryStep(opusModelIdentifier, opusModelIdentifier, false), { decision: "retry-same-model" });
   assert.deepEqual(resolveRetryStep(opusModelIdentifier, opusModelIdentifier, true), {
     decision: "approval-required",

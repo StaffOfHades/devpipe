@@ -9,7 +9,7 @@ const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 const promptText = (promptFileName) => readFileSync(join(repositoryRoot, "prompts", promptFileName), "utf8");
 
 test("the summary's system prompt lives in prompts/issue-summary.md and defines its section template and the percent limit (AC2, AC4c)", async () => {
-  const { ticketSummaryPercentLimit } = await import("../dist/ticketSummary.js");
+  const { ticketSummaryPercentLimit } = await import("../dist/routing/ticketSummary.js");
   assert.ok(existsSync(join(repositoryRoot, "prompts", "issue-summary.md")), "prompts/issue-summary.md exists");
   const summaryPrompt = promptText("issue-summary.md").toLowerCase();
   for (const sectionName of ["goal", "decisions", "constraints", "open questions"]) {
@@ -19,7 +19,7 @@ test("the summary's system prompt lives in prompts/issue-summary.md and defines 
 });
 
 test("the summary prompt names every section the shape check expects, in order, and the exact empty-section text (owner, 2026-12-07)", async () => {
-  const { ticketSummarySectionHeadings, ticketSummaryEmptySectionText } = await import("../dist/ticketSummary.js");
+  const { ticketSummarySectionHeadings, ticketSummaryEmptySectionText } = await import("../dist/routing/ticketSummary.js");
   const summaryPrompt = promptText("issue-summary.md");
   const headingPositions = ticketSummarySectionHeadings.map((heading) => summaryPrompt.indexOf(`## ${heading} —`));
   assert.ok(headingPositions.every((position) => position >= 0), `every heading appears: ${headingPositions}`);
