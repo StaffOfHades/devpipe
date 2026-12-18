@@ -43,3 +43,4 @@ One summary per shipped change, written by devpipe's merge-request stage; the wo
 - [One runner for standalone stages](./0041-standalone-stage-runner.md) — devpipe review and devpipe tickets route, run, harvest and log their one stage through a shared runner instead of two copies of the same sequence.
 - [Source folders with an enforced layer order](./0042-source-folder-layout.md) — Every source file but the entry and the flag parser lives in one of eleven folders, and a test fails when a folder imports from one above it.
 - [Test files grouped by source folder](./0043-test-folder-layout.md) — Each test file sits under test/ in the folder of the highest source layer it exercises, with repository checks in their own folder.
+- [Spec format and tdd files split by concern](./0044-spec-format-and-tdd-split.md) — specFormat.ts becomes five files and tdd.ts five, moved verbatim, so an importer names the concern it needs.

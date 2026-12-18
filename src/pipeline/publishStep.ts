@@ -5,7 +5,7 @@ import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
 import { finalizeKnowledgeBundle } from "../specification/knowledgeBundle.js";
 import { archiveSpecFolder, readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
 import { rethrowRunInterruption } from "../platform/runInterruption.js";
-import { issueFileName, mergeRequestFileName, publishRecordFileName } from "../specification/specFormat.js";
+import { issueFileName, mergeRequestFileName, publishRecordFileName } from "../specification/specFileNames.js";
 import { publishMergeRequestTicketNote, readTrackerConfig, type RunCollaborators } from "../tracker/tracker.js";
 import { runBranchName } from "../platform/worktree.js";
 

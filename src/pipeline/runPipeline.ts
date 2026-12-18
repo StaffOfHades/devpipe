@@ -25,11 +25,11 @@ import {
 import { recordedFirstRatingTier, routerInputForRun, type RoutingDecision } from "../routing/routerInput.js";
 import {
   complexityFileName,
-  extractMarkerLines,
   reviewFileName,
   validationFileName,
   webResearchFileName,
-} from "../specification/specFormat.js";
+} from "../specification/specFileNames.js";
+import { extractMarkerLines } from "../specification/specMarkers.js";
 import type { RunCollaborators, TicketContextRecord } from "../tracker/tracker.js";
 import { askTicketSummary as askTicketSummaryModel, ticketSummaryStepName } from "../routing/ticketSummary.js";
 import {

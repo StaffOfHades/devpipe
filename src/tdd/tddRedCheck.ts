@@ -2,355 +2,32 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gitRawOutput } from "../platform/git.js";
 import { canonicalPath, commitRepositoryPaths } from "../specification/specRepository.js";
 import { inheritedNodeOptionsVariable, type NodeTestResultLine } from "./tddReporter.js";
-
-export type TestFramework = "node:test" | "jest" | "vitest" | "rspec";
-
-// The placeholder token is matched ignoring case, `_` and `-`, so devpipeTddStub (a JS
-// identifier) and DevpipeTddStub (a Ruby constant) name the same thing as devpipe-tdd-stub.
-export const tddStubToken = "devpipe_tdd_stub";
-const normalizedTddStubToken = "devpipetddstub";
-
-// tdd's file record is its own checkpoint commits (hooks.ts names them), so it survives
-// resume and needs no spec file; the unmark commit closes a round.
-const tddCheckpointSubjectPrefix = "agent(tdd): checkpoint ";
-export const tddUnmarkCommitSubject = "devpipe(tdd): unmark tdd tests";
-
-function normalizedForTokenMatch(text: string): string {
-  return text.toLowerCase().replace(/[_-]/g, "");
-}
-
-export function isTddStubPath(relativePath: string): boolean {
-  return normalizedForTokenMatch(relativePath).includes(normalizedTddStubToken);
-}
-
-// AC2: `test` in any folder or file name covers node:test's default globs and jest's
-// __tests__ and .test. files; a spec folder, _spec.rb and .spec.<js|ts> cover the RSpec,
-// jest and vitest defaults. Permissive by construction (`latest/` passes) — the rule keeps
-// the stage out of production code by habit, the red check and review do the rest.
-export function isTddWritablePath(relativePath: string): boolean {
-  const pathSegments = relativePath.split(/[\\/]/).filter((segment) => segment !== "" && segment !== ".");
-  if (pathSegments.length === 0) return false;
-  const fileName = pathSegments[pathSegments.length - 1];
-  return (
-    pathSegments.some((segment) => /test/i.test(segment)) ||
-    isTddStubPath(relativePath) ||
-    pathSegments.slice(0, -1).includes("spec") ||
-    fileName.endsWith("_spec.rb") ||
-    /\.spec\.[cm]?[jt]sx?$/.test(fileName)
-  );
-}
-
-interface PackageManifest {
-  scripts?: Record<string, unknown>;
-  dependencies?: Record<string, string>;
-  devDependencies?: Record<string, string>;
-  jest?: { testRunner?: unknown };
-}
-
-// test.failing exists only in jest-circus, the default runner since jest 27; an explicit
-// jasmine runner rules jest out.
-function jestRunsOnCircus(dependencies: Record<string, string>, manifest: PackageManifest): boolean {
-  if (typeof manifest.jest?.testRunner === "string" && /jasmine/.test(manifest.jest.testRunner)) return false;
-  if ("jest-circus" in dependencies) return true;
-  const jestMajorVersion = Number(/(\d+)/.exec(dependencies.jest ?? "")?.[1] ?? 0);
-  return jestMajorVersion >= 27;
-}
-
-export function detectTestFrameworks(repositoryDirectory: string): TestFramework[] {
-  const detectedFrameworks: TestFramework[] = [];
-  const manifestPath = join(repositoryDirectory, "package.json");
-  if (existsSync(manifestPath)) {
-    let manifest: PackageManifest = {};
-    try {
-      manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as PackageManifest;
-    } catch {}
-    const dependencies = { ...manifest.dependencies, ...manifest.devDependencies };
-    const scriptText = Object.values(manifest.scripts ?? {})
-      .filter((script): script is string => typeof script === "string")
-      .join("\n");
-    if (/\bnode\b[^&|;\n]*\s--test\b/.test(scriptText)) detectedFrameworks.push("node:test");
-    if (("jest" in dependencies || "jest-circus" in dependencies) && jestRunsOnCircus(dependencies, manifest)) {
-      detectedFrameworks.push("jest");
-    }
-    if ("vitest" in dependencies) detectedFrameworks.push("vitest");
-  }
-  const gemLockPath = join(repositoryDirectory, "Gemfile.lock");
-  if (existsSync(gemLockPath) && /^\s+rspec-rails\b/m.test(readFileSync(gemLockPath, "utf8"))) detectedFrameworks.push("rspec");
-  return detectedFrameworks;
-}
-
-// Canonical marker forms (prompts/tdd.md requires them) so code can count and strip them
-// exactly: node:test `{ todo: true }`, jest `.failing(`, vitest `.fails(`, RSpec
-// `pending("devpipe tdd")`. Each keeps the test body running and the suite green while it fails.
-type TestLanguage = "javascript" | "ruby";
-type MarkerKind = "node-todo" | "expected-failure" | "rspec-pending";
-
-// RSpec reports the reason as the example's pending_message, which is how the red check tells
-// tdd's marker from every other way an example ends up pending.
-const rspecPendingReason = "devpipe tdd";
-
-const markerPatternSources: Record<MarkerKind, string> = {
-  "node-todo": "\\{\\s*todo\\s*:\\s*true\\s*\\}",
-  "expected-failure": "\\b(?:test|it)\\.(?:failing|fails)\\s*\\(",
-  "rspec-pending": `\\bpending\\s*\\(?\\s*(["'])${rspecPendingReason}\\1\\s*\\)?`,
-};
-const markerKindsOfLanguage: Record<TestLanguage, MarkerKind[]> = {
-  javascript: ["node-todo", "expected-failure"],
-  ruby: ["rspec-pending"],
-};
-// A declaration opens its line, as the canonical forms do: `it (` inside a test name or a
-// comment is text, and a subtest (`t.test(`) belongs to the test that declares it. RSpec's
-// x-prefixed examples count, so one added without a marker is refused before the suite runs.
-const declarationPatternSources: Record<TestLanguage, string> = {
-  javascript: "^\\s*(?:test|it)(?:\\.\\w+)?\\s*\\(",
-  ruby: "^\\s*x?(?:it|specify|example|scenario)(?=\\s*\\(|\\s+[\"'{]|\\s+do\\b)",
-};
-const markedSubtestPatternSource = `\\.(?:test|it)\\s*\\(.*${markerPatternSources["node-todo"]}`;
-
-function testLanguageOf(relativePath: string): TestLanguage | undefined {
-  if (relativePath.endsWith(".rb")) return "ruby";
-  if (/\.[cm]?[jt]sx?$/.test(relativePath)) return "javascript";
-  return undefined;
-}
-
-function countPatternMatches(text: string, patternSource: string): number {
-  return [...text.matchAll(new RegExp(patternSource, "gm"))].length;
-}
-
-// `{ todo: true }` is also plain data (a todo-list fixture), so it is a marker only on a line
-// that declares a test — where the prompt requires it.
-function isJavascriptDeclarationLine(lineText: string): boolean {
-  return new RegExp(declarationPatternSources.javascript).test(lineText);
-}
-
-// The unmark strips declaration lines only, so a marker on a subtest would outlive it and keep
-// that subtest's failure from ever failing the suite.
-function isMarkedSubtestLine(lineText: string): boolean {
-  return !isJavascriptDeclarationLine(lineText) && new RegExp(markedSubtestPatternSource).test(lineText);
-}
-
-function isStrippableNodeTodoLine(lineText: string): boolean {
-  return isJavascriptDeclarationLine(lineText) && new RegExp(markerPatternSources["node-todo"]).test(lineText);
-}
-
-// `{ todo: true }` on any other line (`await test(…)`, a test sharing its line with
-// `describe(`, the options on a line of their own) is neither counted nor stripped, and left
-// standing it keeps a failing test from ever failing the suite. Code cannot tell such a marker
-// from test data of the same shape, so both are refused on the lines tdd added.
-function strayNodeTodoLineNumbers(fileText: string, relativePath: string, addedLineNumbers: Set<number>): number[] {
-  if (testLanguageOf(relativePath) !== "javascript") return [];
-  const nodeTodoPattern = new RegExp(markerPatternSources["node-todo"]);
-  return fileText
-    .split("\n")
-    .flatMap((lineText, lineIndex) =>
-      addedLineNumbers.has(lineIndex + 1) && !isJavascriptDeclarationLine(lineText) && nodeTodoPattern.test(lineText) ? [lineIndex + 1] : [],
-    );
-}
-
-const canonicalNodeTodoAdvice = 'declare the test as test("name", { todo: true }, …) opening its own line';
-const canonicalRspecPendingAdvice = `write pending("${rspecPendingReason}") as the example's first statement and name the reason nowhere else`;
-
-// The reason anywhere but the canonical statement (`skip("devpipe tdd")`, `skip:` or `pending:`
-// metadata) makes RSpec report the example exactly as a marked one, and the unmark cannot
-// remove it: a skipped example would stay skipped past validate.
-function strayRspecReasonLineNumbers(fileText: string, relativePath: string, addedLineNumbers: Set<number>): number[] {
-  if (testLanguageOf(relativePath) !== "ruby") return [];
-  const rspecPendingPattern = new RegExp(markerPatternSources["rspec-pending"], "g");
-  return fileText
-    .split("\n")
-    .flatMap((lineText, lineIndex) =>
-      addedLineNumbers.has(lineIndex + 1) && lineText.replace(rspecPendingPattern, "").includes(rspecPendingReason) ? [lineIndex + 1] : [],
-    );
-}
-
-function countMarkerKind(fileText: string, markerKind: MarkerKind): number {
-  if (markerKind !== "node-todo") return countPatternMatches(fileText, markerPatternSources[markerKind]);
-  return fileText
-    .split("\n")
-    .filter(isJavascriptDeclarationLine)
-    .reduce((markerTotal, lineText) => markerTotal + countPatternMatches(lineText, markerPatternSources["node-todo"]), 0);
-}
-
-export function countTddMarkers(fileText: string, relativePath: string, markerKind?: MarkerKind): number {
-  const language = testLanguageOf(relativePath);
-  if (language === undefined) return 0;
-  return markerKindsOfLanguage[language]
-    .filter((kind) => markerKind === undefined || kind === markerKind)
-    .reduce((markerTotal, kind) => markerTotal + countMarkerKind(fileText, kind), 0);
-}
-
-export function countTestDeclarations(addedLineTexts: string[], relativePath: string): number {
-  const language = testLanguageOf(relativePath);
-  if (language === undefined) return 0;
-  return addedLineTexts.reduce((declarationTotal, lineText) => declarationTotal + countPatternMatches(lineText, declarationPatternSources[language]), 0);
-}
-
-// Strips markers from the given (1-based) lines only, so a pre-existing marker elsewhere in an
-// edited test file is never touched. A line left blank by the strip was the marker's own line.
-export function stripTddMarkers(fileText: string, relativePath: string, addedLineNumbers: Set<number>): string {
-  const language = testLanguageOf(relativePath);
-  if (language === undefined) return fileText;
-  const keptLines: string[] = [];
-  fileText.split("\n").forEach((lineText, lineIndex) => {
-    if (!addedLineNumbers.has(lineIndex + 1)) {
-      keptLines.push(lineText);
-      return;
-    }
-    const strippedLine =
-      language === "ruby"
-        ? lineText.replace(new RegExp(`${markerPatternSources["rspec-pending"]}\\s*;?\\s*`, "g"), "")
-        : (isJavascriptDeclarationLine(lineText)
-            ? lineText.replace(new RegExp(`${markerPatternSources["node-todo"]}\\s*,?\\s*`, "g"), "")
-            : lineText
-          ).replace(/\b(test|it)\.(?:failing|fails)(\s*\()/g, "$1$2");
-    if (strippedLine.trim() === "" && lineText.trim() !== "") return;
-    keptLines.push(strippedLine);
-  });
-  return keptLines.join("\n");
-}
-
-export function addedLineNumbersOfDiff(unifiedDiffText: string): Set<number> {
-  const addedLineNumbers = new Set<number>();
-  for (const hunkHeader of unifiedDiffText.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
-    const firstLine = Number(hunkHeader[1]);
-    const lineCount = hunkHeader[2] === undefined ? 1 : Number(hunkHeader[2]);
-    for (let lineNumber = firstLine; lineNumber < firstLine + lineCount; lineNumber += 1) addedLineNumbers.add(lineNumber);
-  }
-  return addedLineNumbers;
-}
-
-function git(repositoryDirectory: string, gitArguments: string[]): string {
-  return gitRawOutput(repositoryDirectory, ["-c", "core.quotePath=false", ...gitArguments]);
-}
-
-function fileAtCommit(repositoryDirectory: string, commitSha: string, relativePath: string): string | undefined {
-  try {
-    return git(repositoryDirectory, ["show", `${commitSha}:${relativePath}`]);
-  } catch {
-    return undefined;
-  }
-}
-
-function workingTreeFile(repositoryDirectory: string, relativePath: string): string | undefined {
-  const filePath = join(repositoryDirectory, relativePath);
-  return existsSync(filePath) ? readFileSync(filePath, "utf8") : undefined;
-}
-
-// Lines added since the commit, read against the working tree: a human's uncommitted hand fix
-// to a tdd test is part of what the check judges.
-function addedLinesSince(repositoryDirectory: string, sinceSha: string, relativePath: string): Set<number> {
-  return addedLineNumbersOfDiff(git(repositoryDirectory, ["diff", "-U0", "--no-color", "--no-ext-diff", sinceSha, "--", relativePath]));
-}
-
-interface RepositoryCommit {
-  sha: string;
-  subject: string;
-  changedPaths: string[];
-}
-
-export interface TddRecord {
-  // Parent of tdd's first checkpoint: what "tdd's markers" and "tdd created" are measured against.
-  preTddSha: string;
-  filePaths: string[];
-  // A round is tdd's checkpoints after the last unmark commit; a tdd rerun opens a new one.
-  roundBaseSha: string;
-  roundFilePaths: string[];
-  unmarkCommitSha: string | undefined;
-}
-
-function commitsSinceBase(repositoryDirectory: string, baseCommitSha: string): RepositoryCommit[] {
-  return git(repositoryDirectory, ["log", "--reverse", "--no-renames", "--format=%x01%H%x02%s", "--name-only", `${baseCommitSha}..HEAD`])
-    .split("\x01")
-    .filter((commitChunk) => commitChunk.trim() !== "")
-    .map((commitChunk) => {
-      const [headerLine, ...pathLines] = commitChunk.split("\n");
-      const [sha, subject] = headerLine.split("\x02");
-      return { sha, subject, changedPaths: pathLines.filter((pathLine) => pathLine.trim() !== "") };
-    });
-}
-
-const uniquePaths = (commits: RepositoryCommit[]) => [...new Set(commits.flatMap((commit) => commit.changedPaths))];
-
-export function readTddRecord(repositoryDirectory: string, baseCommitSha: string | undefined): TddRecord | undefined {
-  if (baseCommitSha === undefined) return undefined;
-  let commits: RepositoryCommit[];
-  try {
-    commits = commitsSinceBase(repositoryDirectory, baseCommitSha);
-  } catch {
-    return undefined;
-  }
-  const isCheckpoint = (commit: RepositoryCommit) => commit.subject.startsWith(tddCheckpointSubjectPrefix);
-  const checkpointCommits = commits.filter(isCheckpoint);
-  if (checkpointCommits.length === 0) return undefined;
-  const lastUnmarkIndex = commits.map((commit) => commit.subject).lastIndexOf(tddUnmarkCommitSubject);
-  const roundCheckpointCommits = commits.slice(lastUnmarkIndex + 1).filter(isCheckpoint);
-  const parentOf = (commitSha: string) => git(repositoryDirectory, ["rev-parse", `${commitSha}^`]).trim();
-  const preTddSha = parentOf(checkpointCommits[0].sha);
-  return {
-    preTddSha,
-    filePaths: uniquePaths(checkpointCommits),
-    roundBaseSha: roundCheckpointCommits.length > 0 ? parentOf(roundCheckpointCommits[0].sha) : preTddSha,
-    roundFilePaths: uniquePaths(roundCheckpointCommits),
-    unmarkCommitSha: roundCheckpointCommits.length === 0 ? commits[lastUnmarkIndex].sha : undefined,
-  };
-}
-
-// AC2b, after implement: a marker tdd added that still stands, or a placeholder tdd created
-// that still exists, fails validate like a failing test.
-export function tddValidationFailures(repositoryDirectory: string, baseCommitSha: string | undefined): string[] {
-  const tddRecord = readTddRecord(repositoryDirectory, baseCommitSha);
-  if (!tddRecord) return [];
-  const failures: string[] = [];
-  for (const relativePath of tddRecord.filePaths) {
-    const currentText = workingTreeFile(repositoryDirectory, relativePath);
-    const preTddText = fileAtCommit(repositoryDirectory, tddRecord.preTddSha, relativePath);
-    if (isTddStubPath(relativePath)) {
-      if (currentText !== undefined && preTddText === undefined) {
-        failures.push(`FAILED: tdd placeholder still exists — ${relativePath} (replace it with real code at the real path and delete it)`);
-      }
-      continue;
-    }
-    if (currentText === undefined) continue;
-    const remainingMarkers = countTddMarkers(currentText, relativePath) - countTddMarkers(preTddText ?? "", relativePath);
-    if (remainingMarkers > 0) failures.push(`FAILED: ${remainingMarkers} tdd expected-failure marker(s) remain in ${relativePath}`);
-    const strayLineNumbers = strayNodeTodoLineNumbers(currentText, relativePath, addedLinesSince(repositoryDirectory, tddRecord.preTddSha, relativePath));
-    if (strayLineNumbers.length > 0) {
-      failures.push(
-        `FAILED: { todo: true } outside a test declaration remains in ${relativePath} (line ${strayLineNumbers.join(", ")}) — remove the marker; spell test data of that shape another way`,
-      );
-    }
-  }
-  return failures;
-}
-
-// Existing test files in which tdd changed or removed lines that were there before it. A marker
-// added to an existing declaration and stripped again nets to nothing, so what counts here is
-// what tdd rewrote: the reviewer is told, because a loosened assertion looks like any other edit.
-export function existingTestFilesChangedByTdd(repositoryDirectory: string, baseCommitSha: string | undefined): string[] {
-  const tddRecord = readTddRecord(repositoryDirectory, baseCommitSha);
-  if (!tddRecord?.unmarkCommitSha) return [];
-  const tddTestPaths = tddRecord.filePaths.filter((relativePath) => !isTddStubPath(relativePath));
-  if (tddTestPaths.length === 0) return [];
-  return git(repositoryDirectory, ["diff", "--numstat", "--no-renames", tddRecord.preTddSha, tddRecord.unmarkCommitSha, "--", ...tddTestPaths])
-    .split("\n")
-    .flatMap((numstatLine) => {
-      const [, removedLineCount, changedPath] = numstatLine.split("\t");
-      return changedPath !== undefined && Number(removedLineCount) > 0 ? [changedPath] : [];
-    });
-}
-
-export function tddFilesChangedSinceUnmark(repositoryDirectory: string, baseCommitSha: string | undefined): string[] {
-  const tddRecord = readTddRecord(repositoryDirectory, baseCommitSha);
-  if (!tddRecord?.unmarkCommitSha) return [];
-  const tddTestPaths = tddRecord.filePaths.filter((relativePath) => !isTddStubPath(relativePath));
-  if (tddTestPaths.length === 0) return [];
-  return git(repositoryDirectory, ["diff", "--name-only", tddRecord.unmarkCommitSha, "--", ...tddTestPaths])
-    .split("\n")
-    .filter((changedPath) => changedPath !== "");
-}
+import type { TestFramework } from "./testFrameworks.js";
+import { tddStubToken, normalizedTddStubToken, normalizedForTokenMatch, isTddStubPath } from "./tddPaths.js";
+import {
+  tddUnmarkCommitSubject,
+  fileAtCommit,
+  workingTreeFile,
+  addedLinesSince,
+  type TddRecord,
+  readTddRecord,
+} from "./tddRecord.js";
+import {
+  type MarkerKind,
+  rspecPendingReason,
+  markerPatternSources,
+  isMarkedSubtestLine,
+  isStrippableNodeTodoLine,
+  strayNodeTodoLineNumbers,
+  canonicalNodeTodoAdvice,
+  canonicalRspecPendingAdvice,
+  strayRspecReasonLineNumbers,
+  countTddMarkers,
+  countTestDeclarations,
+  stripTddMarkers,
+} from "./tddMarkers.js";
 
 export interface SuiteRunOutcome {
   passed: boolean;
@@ -403,7 +80,7 @@ function tddRoundFiles(repositoryDirectory: string, tddRecord: TddRecord): TddRo
     });
 }
 
-function addedLineTexts(roundFile: TddRoundFile): string[] {
+export function addedLineTexts(roundFile: TddRoundFile): string[] {
   return roundFile.currentText.split("\n").filter((_lineText, lineIndex) => roundFile.addedLineNumbers.has(lineIndex + 1));
 }
 
