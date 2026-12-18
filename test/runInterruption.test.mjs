@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 
 const worktreeModulePath = "../dist/worktree.js";
-const pipelineModulePath = "../dist/pipeline/validation.js";
+const validationModulePath = "../dist/pipeline/validation.js";
 const devpipeEntryPath = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 
 function git(directory, ...gitArguments) {
@@ -37,7 +37,7 @@ test("a setup command killed by a signal throws RunInterruptedError, not `worktr
 });
 
 test("validation and red-check commands killed by a signal throw RunInterruptedError instead of recording a result", async () => {
-  const { runValidationCommands } = await import(pipelineModulePath);
+  const { runValidationCommands } = await import(validationModulePath);
   const workingDirectory = mkdtempSync(join(tmpdir(), "devpipe-interrupted-validate-"));
 
   assert.throws(

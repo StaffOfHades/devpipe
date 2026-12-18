@@ -7,7 +7,7 @@ import { join } from "node:path";
 // specs/0031 AC5b: the router rates issue-summary.md when present, under a `Ticket summary:`
 // label, else issue.md (then issue-extras.md, owner 2026-12-07) under its capped head (routerTicketCharacterCap). Every rating names its file (`ratedFileName`,
 // a `Rated file:` line after the given level); null and no line when no file was rated (owner, 2026-12-07).
-const pipelineModulePath = "../dist/routing/tierResolution.js";
+const tierResolutionModulePath = "../dist/routing/tierResolution.js";
 const routerInputModulePath = "../dist/routerInput.js";
 const runLogModulePath = "../dist/runLog.js";
 
@@ -22,7 +22,7 @@ function specDirectoryWith(files) {
 }
 
 async function routeWithStub(routerInput, specDirectory) {
-  const { resolveComplexityTier } = await import(pipelineModulePath);
+  const { resolveComplexityTier } = await import(tierResolutionModulePath);
   const { renderRouterPrompt } = await import(routerInputModulePath);
   let capturedPrompt;
   const stubClassifier = async (receivedInput) => {
@@ -153,7 +153,7 @@ test("the capped head keeps issue.md first when the record is longer, as after a
 });
 
 test("a level-1, pinned or recorded decision rated no file: ratedFileName is null and complexity.md has no Rated file line (AC5b, AC1c)", async () => {
-  const { resolveComplexityTier } = await import(pipelineModulePath);
+  const { resolveComplexityTier } = await import(tierResolutionModulePath);
   const { routerInputForRun, levelOneRouterInput, renderRouterPrompt } = await import(routerInputModulePath);
   const { runLogRouting } = await import(runLogModulePath);
   const levelOneDirectory = specDirectoryWith({});
