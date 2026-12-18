@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { specDocumentLineCap } from "./specFormat.js";
+import { documentLineCount, specDocumentLineCap } from "./specFormat.js";
 import {
   requirementsFileName,
   researchFileName,
@@ -55,11 +55,6 @@ function malformedMarkerFindings(documentText: string): string[] {
     }
   }
   return findings;
-}
-
-// A trailing newline does not open another line.
-export function documentLineCount(documentText: string): number {
-  return documentText.split("\n").filter((line, index, lines) => index < lines.length - 1 || line !== "").length;
 }
 
 function lintSpecDocument(fileName: string, documentText: string): string[] {

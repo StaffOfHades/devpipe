@@ -36,7 +36,6 @@ export const reviewMapFiles = [
 export const reviewMapFileNames: string[] = reviewMapFiles.map((mapFile) => mapFile.fileName);
 export const reviewTierFileNames = reviewMapFileNames.filter((fileName) => fileName !== reviewCoverageFileName);
 export const reviewTierOneFileName = reviewTierFileNames[0];
-export const reviewTierOneEntryCap = 4;
 
 // Not exempt from the lint as an append-only log (specs/0028): its cap finding is print-only too.
 export const observationsFileName = "observations.md";

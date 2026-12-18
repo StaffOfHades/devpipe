@@ -21,6 +21,7 @@ Builds on [Test files grouped by source folder](./0043-test-folder-layout.md).
 ## Decisions
 
 DECIDED: every declaration moves verbatim — a line comparison against both old files shows no body line added, changed or lost; only `export` keywords and imports differ.
+DECIDED: a constant or helper sits with its owner, not with its first user: `reviewTierOneEntryCap` in `reviewMap.ts` beside the halt condition, `documentLineCount` in `specFormat.ts` beside the line cap, so the halt gate does not import the print-only lint.
 DECIDED: the spec format is five files in `src/specification/`: `specFormat.ts` (version, line cap, stamp lines, commit stamp), `specFileNames.ts`, `specMarkers.ts` (marker lines, wrapped-line reading, verdict), `specLint.ts`, `reviewMap.ts`. The folder, not one file, is the format's owner.
 DECIDED: `markerWordOpening` and `listItemPattern` sit in `specMarkers.ts` though they were written beside the lint and the review map — the marker parser reads both, and leaving them made the three files import each other.
 DECIDED: tdd is five files in `src/tdd/`: `tddPaths.ts`, `testFrameworks.ts`, `tddMarkers.ts`, `tddRecord.ts`, `tddRedCheck.ts`; `tdd.ts` is gone.
@@ -29,9 +30,12 @@ DECIDED: the marker-shape rule in AGENTS.md names `specMarkers.ts` as the parser
 
 ## Accepted costs
 
-- Exports grow from 54 to 61 in the spec format and from 20 to 35 in tdd: names that were private to one file are now visible to the folder. The red check reads twelve marker internals — the two are close, and were split for size, not independence.
+- Exports grow from 54 to 61 in the spec format and from 20 to 34 in tdd: names that were private to one file are now visible to the folder. The red check reads twelve marker internals — the two are close, and were split for size, not independence.
 
 ## Verification
 
 - 2026-12-18, unit: `npm test` green from an emptied `dist/`, 468 pass, 0 fail; `tsc --noUnusedLocals` reports nothing in the new files; no runtime import cycle in `src/`.
-- Not verified live: no run has executed on this branch.
+
+## Untested
+
+- 2026-12-18: no run has executed on this branch — marker reading, the lint, the review-map gate and the red check at implement's entry are untried live from the new files.
