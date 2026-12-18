@@ -7,7 +7,7 @@ generated:
   by: claude-code
   at: "2026-12-18T00:00:00.000Z"
 sources:
-  - "PENDING"
+  - "https://github.com/StaffOfHades/devpipe/pull/76"
 ---
 
 # Test files grouped by source folder
