@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runValidationNode, stageOutputHaltReason } from "../dist/pipeline.js";
+import { runValidationNode } from "../dist/pipeline/validation.js";
+import { stageOutputHaltReason } from "../dist/pipeline/gates.js";
 
 const temporaryDirectory = () => mkdtempSync(join(tmpdir(), "devpipe-stage-gates-test-"));
 const reviewStage = { stageName: "review", outputArtifact: "review.md" };
@@ -59,7 +60,7 @@ test("an unparseable .devpipe.json is an error, never a skipped gate", () => {
 test("the task is recorded once in task.md, read back on resume, and the file wins", async () => {
   const { execFileSync } = await import("node:child_process");
   const { readFileSync } = await import("node:fs");
-  const { resolveTaskDescription } = await import("../dist/pipeline.js");
+  const { resolveTaskDescription } = await import("../dist/pipeline/runStart.js");
   const specDirectory = temporaryDirectory();
   execFileSync("git", ["init", "--quiet"], { cwd: specDirectory });
   assert.throws(() => resolveTaskDescription("", specDirectory), /no task recorded/);
@@ -142,7 +143,7 @@ test("AC4: a tdd run that leaves no plan.md, or ends early with it unchanged, ha
 });
 
 test("the gate table answers for every node: plan halts on an open question, a node with no gate never halts", async () => {
-  const { nodeEntryHaltDecision, nodeExitHaltDecision } = await import("../dist/pipeline.js");
+  const { nodeEntryHaltDecision, nodeExitHaltDecision } = await import("../dist/pipeline/gates.js");
   const { implementationNotesFileName, requirementsFileName, solutionFileName } = await import("../dist/specFormat.js");
   const specDirectory = temporaryDirectory();
   const workingDirectory = temporaryDirectory();

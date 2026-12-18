@@ -9,7 +9,7 @@ process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 
 const cleanupModulePath = "../dist/cleanup.js";
 const worktreeModulePath = "../dist/worktree.js";
-const pipelineModulePath = "../dist/pipeline.js";
+const pipelineModulePath = "../dist/pipeline/runPipeline.js";
 const mergeRequestUrl = "https://github.com/owner/repo/pull/4";
 
 function git(directory, ...gitArguments) {

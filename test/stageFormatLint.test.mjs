@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lintExpectationFindings } from "../dist/evals.js";
-import { stageEndFormatLintReport } from "../dist/pipeline.js";
+import { stageEndFormatLintReport } from "../dist/pipeline/agentNode.js";
 import { changedSpecDocuments, lintSpecFolder, snapshotSpecDocuments, specDocumentLineCap } from "../dist/specFormat.js";
 import { formatStageLintReport } from "../dist/terminal.js";
 

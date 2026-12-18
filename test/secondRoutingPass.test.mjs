@@ -19,7 +19,7 @@ process.env.DEVPIPE_OBSERVATIONS_LOG = join(mkdtempSync(join(tmpdir(), "devpipe-
 delete process.env.MILVUS_ADDRESS;
 const fakeClaude = installFakeStageClaude();
 
-const pipelineModulePath = "../dist/pipeline.js";
+const pipelineModulePath = "../dist/pipeline/runPipeline.js";
 const specRepositoryModulePath = "../dist/specRepository.js";
 const routerInputModulePath = "../dist/routerInput.js";
 const routerModulePath = "../dist/router.js";
