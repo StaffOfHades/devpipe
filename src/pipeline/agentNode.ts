@@ -1,0 +1,176 @@
+import { basename, join } from "node:path";
+import type { PipelineStageDefinition } from "../stages.js";
+import { formatStageBanner, formatStageDone, formatStageLintReport, paint, type StagePosition } from "../terminal.js";
+import { runInteractiveStage } from "../interactive.js";
+import { runStage, type StageRunResult } from "../stageSession.js";
+import { harvestObservations } from "../observations.js";
+import {
+  canonicalPath,
+  checkpointCommitSubject,
+  collectHumanSpecEdits,
+  commitAllRepositoryChanges,
+  repositoryHeadSha,
+  retirePreviousReview,
+  setAsideStageLeftovers,
+  uncommittedRepositoryEntries,
+  humanEditNotice,
+} from "../specRepository.js";
+import { RunInterruptedError } from "../runInterruption.js";
+import {
+  changedSpecDocuments,
+  lintSpecFolder,
+  snapshotSpecDocuments,
+  type SpecDocumentSnapshot,
+} from "../specFormat.js";
+import { devpipeHomeDirectory } from "../worktree.js";
+import type { PipelineNodeName } from "./nodes.js";
+import { readBaseCommitSha } from "./baseCommit.js";
+import { stageDefinitionByName } from "./stagePrompt.js";
+import { stageOutputHaltReason } from "./gates.js";
+import { reviewMapChangedPaths, reviewMapReport } from "./reviewGate.js";
+
+export function stageRunsInteractively(stageDefinition: PipelineStageDefinition, interactiveEnabled: boolean): boolean {
+  return interactiveEnabled && stageDefinition.interactive === true && process.stdin.isTTY === true;
+}
+
+// Where a stage runs and which checkout it belongs to: the worktree is where the session
+// works, the checkout path is what runs.jsonl and observations.jsonl record as the repository.
+export interface StageLocation {
+  specDirectory: string;
+  workingDirectory: string;
+  repositoryPath: string;
+}
+
+// Every exit of a stage harvests its observations except a signal (decided 2026-12-01): the
+// signal listener exits before any finally runs, and a RunInterruptedError thrown from a
+// killed child is skipped here, so the next stage's harvest picks those lines up instead.
+export async function runAgentNode(
+  nodeName: PipelineNodeName,
+  modelIdentifier: string,
+  stagePrompt: string,
+  stageLocation: StageLocation,
+  stageResults: StageRunResult[],
+  interactive = false,
+  stagePosition?: StagePosition,
+): Promise<string | undefined> {
+  const { specDirectory, repositoryPath } = stageLocation;
+  let stageInterrupted = false;
+  const stageStartedAt = new Date();
+  try {
+    return await runAgentNodeStage(nodeName, modelIdentifier, stagePrompt, stageLocation, stageResults, interactive, stagePosition);
+  } catch (stageError) {
+    stageInterrupted = stageError instanceof RunInterruptedError;
+    throw stageError;
+  } finally {
+    if (!stageInterrupted) {
+      harvestObservations({
+        workingFolder: specDirectory,
+        specName: basename(specDirectory),
+        stageName: nodeName,
+        modelIdentifier,
+        repositoryPath,
+        attributeWritersByCheckpointCommits: true,
+        stageStartedAt,
+      });
+    }
+  }
+}
+
+async function runAgentNodeStage(
+  nodeName: PipelineNodeName,
+  modelIdentifier: string,
+  stagePrompt: string,
+  { specDirectory, workingDirectory }: StageLocation,
+  stageResults: StageRunResult[],
+  interactive: boolean,
+  stagePosition: StagePosition | undefined,
+): Promise<string | undefined> {
+  const stageDefinition = stageDefinitionByName(nodeName);
+  console.log(formatStageBanner(stageDefinition.stageName, modelIdentifier, interactive ? "ai+human" : "ai", stagePosition));
+  const humanSpecEdits = collectHumanSpecEdits(specDirectory);
+  if (humanSpecEdits) {
+    console.log(`${paint("you", "green", "bold")} ${paint(`edited ${humanSpecEdits.changedFiles.join(", ")}`, "green")}`);
+  }
+  const promptWithHumanEdits = humanSpecEdits ? humanEditNotice(humanSpecEdits, specDirectory) + stagePrompt : stagePrompt;
+  if (nodeName === "review") {
+    const retiredReviewFileNames = retirePreviousReview(specDirectory);
+    if (retiredReviewFileNames.length > 0) {
+      console.log(paint(`review: previous round kept as ${retiredReviewFileNames.join(", ")}`, "dim"));
+    }
+  }
+  const uncommittedEntriesBeforeStage = uncommittedRepositoryEntries(workingDirectory);
+  const headShaBeforeStage = repositoryHeadSha(workingDirectory);
+  const specDocumentsBeforeStage = snapshotSpecDocuments(specDirectory);
+  const stageResult = interactive
+    ? await runInteractiveStage(stageDefinition, modelIdentifier, promptWithHumanEdits, specDirectory, workingDirectory)
+    : await runStage(stageDefinition, modelIdentifier, promptWithHumanEdits, specDirectory, workingDirectory);
+  stageResults.push(stageResult);
+  console.log(formatStageDone(stageResult.stageName, stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
+  if (stageDefinition.writeScope === "repository") {
+    commitAllRepositoryChanges(workingDirectory, checkpointCommitSubject(stageDefinition.stageName, "changes made via Bash"));
+  } else if (canonicalPath(workingDirectory).startsWith(canonicalPath(devpipeHomeDirectory()))) {
+    // Only in a run worktree, where every change is the run's: in a --no-worktree checkout
+    // a file that appeared during the stage may be the human's own work in progress.
+    const leftoverPaths = setAsideStageLeftovers(workingDirectory, specDirectory, stageDefinition.stageName, uncommittedEntriesBeforeStage);
+    if (leftoverPaths.length > 0) {
+      console.log(
+        paint(
+          `  ■ ${stageDefinition.stageName} changed the worktree — moved to ${join(specDirectory, "stage-leftovers")}, tree restored: ` +
+            leftoverPaths.join(", "),
+          "yellow",
+        ),
+      );
+    }
+  } else {
+    const leftoverEntries = uncommittedRepositoryEntries(workingDirectory).filter(
+      (statusEntry) => !uncommittedEntriesBeforeStage.includes(statusEntry),
+    );
+    if (leftoverEntries.length > 0) {
+      console.log(
+        paint(
+          `  ■ ${stageDefinition.stageName} left uncommitted changes in the checkout — not committed, not pushed: ` +
+            leftoverEntries.join(", "),
+          "yellow",
+        ),
+      );
+    }
+  }
+  console.log(stageEndFormatLintReport(specDirectory, specDocumentsBeforeStage));
+  if (nodeName === "review") {
+    console.log(
+      reviewMapReport(specDirectory, () =>
+        reviewMapChangedPaths(workingDirectory, readBaseCommitSha(specDirectory, workingDirectory), specDirectory),
+      ),
+    );
+  }
+  // A spec-folder stage has no business committing: a moved branch head means commits no
+  // gate has seen, and only a human can say whether they stay.
+  const headShaAfterStage = repositoryHeadSha(workingDirectory);
+  if (stageDefinition.writeScope === "spec-folder" && headShaBeforeStage !== headShaAfterStage) {
+    return (
+      `${stageDefinition.stageName} moved the branch head (${headShaBeforeStage?.slice(0, 8)} → ${headShaAfterStage?.slice(0, 8)}) — ` +
+      `inspect the commits, then keep them or git reset --hard ${headShaBeforeStage?.slice(0, 8)}`
+    );
+  }
+  return stageOutputHaltReason(
+    stageDefinition,
+    stageResult.endedEarlySubtype,
+    changedSpecDocuments(specDocumentsBeforeStage, specDirectory),
+    specDirectory,
+  );
+}
+
+// Print-only (specs/0020): the lint never gates, reroutes, or reaches a prompt or spec file;
+// it moves the archive-time signal to the stage that caused the drift. The snapshot is taken
+// after human edits are collected, so pre-stage edits are not attributed to the stage, while
+// edits made inside an interactive session are — that session is joint work.
+export function stageEndFormatLintReport(specDirectory: string, specDocumentsBeforeStage: SpecDocumentSnapshot): string {
+  try {
+    return formatStageLintReport(
+      lintSpecFolder(specDirectory),
+      changedSpecDocuments(specDocumentsBeforeStage, specDirectory),
+    );
+  } catch (lintError) {
+    return paint(`format: lint failed — ${lintError instanceof Error ? lintError.message : String(lintError)}`, "dim");
+  }
+}

@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 
-const pipelineModulePath = "../dist/pipeline.js";
+const pipelineModulePath = "../dist/pipeline/runPipeline.js";
 const worktreeModulePath = "../dist/worktree.js";
 
 function git(directory, ...gitArguments) {

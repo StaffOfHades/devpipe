@@ -147,7 +147,7 @@ test("a `git push` killed by Ctrl+C propagates as an interrupt, not PUSH-SKIPPED
 });
 
 test("a ticket note whose MR lookup is killed by Ctrl+C posts no comment and propagates the interrupt", async () => {
-  const { publishOrDeferTicketNote } = await import("../dist/pipeline.js");
+  const { publishOrDeferTicketNote } = await import("../dist/pipeline/publishStep.js");
   const { fakeBinDirectory, ghCallLogPath, repositoryDirectory } = publishFixture({ pushDies: false });
   const specDirectory = mkdtempSync(join(tmpdir(), "devpipe-ticket-note-spec-"));
 

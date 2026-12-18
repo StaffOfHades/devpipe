@@ -6,11 +6,8 @@ import { gitOutput } from "./git.js";
 import { harvestObservations } from "./observations.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
 import { formatStageBanner, formatStageDone } from "./terminal.js";
-import {
-  resolveComplexityTier,
-  reviewMapChangedPaths,
-  reviewMapReport,
-} from "./pipeline.js";
+import { reviewMapChangedPaths, reviewMapReport } from "./pipeline/reviewGate.js";
+import { resolveComplexityTier } from "./routing/tierResolution.js";
 import { runStage, type StageRunResult } from "./stageSession.js";
 import {
   issueFileName,
