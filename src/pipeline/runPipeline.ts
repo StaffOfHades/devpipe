@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import { stageDefinitionByName } from "../stages.js";
-import { formatStageBanner } from "../terminal.js";
-import { UsageLimitReachedError } from "../claudeCli.js";
+import { stageDefinitionByName } from "../stage/stages.js";
+import { formatStageBanner } from "../platform/terminal.js";
+import { UsageLimitReachedError } from "../agent/claudeCli.js";
 import {
   classifyRequirementsComplexity,
   classifyTaskComplexity,
@@ -11,27 +11,27 @@ import {
   resolveRetryStep,
   parseComplexityTier,
   type ComplexityTier,
-} from "../router.js";
-import type { StageRunResult } from "../stageSession.js";
-import { readSpecArtifact, writeSpecFile } from "../specRepository.js";
-import { appendRunLogEntry, type RunLogTicketContext } from "../runLog.js";
+} from "../routing/router.js";
+import type { StageRunResult } from "../stage/stageSession.js";
+import { readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
+import { appendRunLogEntry, type RunLogTicketContext } from "../run/runLog.js";
 import {
   installRunInterruptListeners,
   interruptedRunOutcome,
   interruptExitCode,
   letPendingSignalArrive,
   RunInterruptedError,
-} from "../runInterruption.js";
-import { recordedFirstRatingTier, routerInputForRun, type RoutingDecision } from "../routerInput.js";
+} from "../platform/runInterruption.js";
+import { recordedFirstRatingTier, routerInputForRun, type RoutingDecision } from "../routing/routerInput.js";
 import {
   complexityFileName,
   extractMarkerLines,
   reviewFileName,
   validationFileName,
   webResearchFileName,
-} from "../specFormat.js";
-import type { RunCollaborators, TicketContextRecord } from "../tracker.js";
-import { askTicketSummary as askTicketSummaryModel, ticketSummaryStepName } from "../ticketSummary.js";
+} from "../specification/specFormat.js";
+import type { RunCollaborators, TicketContextRecord } from "../tracker/tracker.js";
+import { askTicketSummary as askTicketSummaryModel, ticketSummaryStepName } from "../routing/ticketSummary.js";
 import {
   type PipelineNodeName,
   pipelineNodeNames,

@@ -1,11 +1,11 @@
 import { execSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tddValidationFailures, type SuiteResult } from "../tdd.js";
-import { gitRawOutput } from "../git.js";
-import { paint } from "../terminal.js";
-import { interruptSignalOfChildError, RunInterruptedError } from "../runInterruption.js";
-import { devpipeConfigFileName } from "../worktree.js";
+import { tddValidationFailures, type SuiteResult } from "../tdd/tdd.js";
+import { gitRawOutput } from "../platform/git.js";
+import { paint } from "../platform/terminal.js";
+import { interruptSignalOfChildError, RunInterruptedError } from "../platform/runInterruption.js";
+import { devpipeConfigFileName } from "../platform/worktree.js";
 
 // execSync's default 1 MB output buffer throws ENOBUFS on a passing but chatty suite, which
 // read as a validation failure no implement retry could ever fix.

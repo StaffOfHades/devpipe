@@ -1,13 +1,13 @@
 import { basename, join } from "node:path";
-import { gitOutput } from "../git.js";
-import type { Forge } from "../forge.js";
-import { publishMergeRequest, publishOutcomeMarkdown } from "../publish.js";
-import { finalizeKnowledgeBundle } from "../knowledgeBundle.js";
-import { archiveSpecFolder, readSpecArtifact, writeSpecFile } from "../specRepository.js";
-import { rethrowRunInterruption } from "../runInterruption.js";
-import { issueFileName, mergeRequestFileName, publishRecordFileName } from "../specFormat.js";
-import { publishMergeRequestTicketNote, readTrackerConfig, type RunCollaborators } from "../tracker.js";
-import { runBranchName } from "../worktree.js";
+import { gitOutput } from "../platform/git.js";
+import type { Forge } from "../forge/forge.js";
+import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
+import { finalizeKnowledgeBundle } from "../specification/knowledgeBundle.js";
+import { archiveSpecFolder, readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
+import { rethrowRunInterruption } from "../platform/runInterruption.js";
+import { issueFileName, mergeRequestFileName, publishRecordFileName } from "../specification/specFormat.js";
+import { publishMergeRequestTicketNote, readTrackerConfig, type RunCollaborators } from "../tracker/tracker.js";
+import { runBranchName } from "../platform/worktree.js";
 
 // The issue reference is recovered from issue.md rather than threaded through every
 // caller: the manual --stages path has no other record of it.

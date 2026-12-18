@@ -7,7 +7,7 @@ import {
   formatDuration,
   renderProgressBar,
   truncate,
-} from "../dist/terminal.js";
+} from "../dist/platform/terminal.js";
 
 test("progress bar fills finished nodes, shades the running one", () => {
   assert.equal(renderProgressBar(3, 7), "███▓░░░");

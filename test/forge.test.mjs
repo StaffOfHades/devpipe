@@ -12,8 +12,8 @@ import {
   recordProjectForge,
   recordedForgeName,
   requireProjectForge,
-} from "../dist/forge.js";
-import { fetchMergeRequestStatus } from "../dist/cleanup.js";
+} from "../dist/forge/forge.js";
+import { fetchMergeRequestStatus } from "../dist/commands/cleanup.js";
 
 function gitIn(directory, ...gitArguments) {
   return execFileSync("git", gitArguments, { cwd: directory, stdio: "pipe" }).toString().trim();

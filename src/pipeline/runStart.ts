@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { installStageSkillsAnnounced } from "../stageSkills.js";
-import type { ComplexityTier } from "../router.js";
-import type { StageRunResult } from "../stageSession.js";
+import { installStageSkillsAnnounced } from "../stage/stageSkills.js";
+import type { ComplexityTier } from "../routing/router.js";
+import type { StageRunResult } from "../stage/stageSession.js";
 import {
   ensureSpecRepository,
   migrateLegacySpecLayout,
@@ -11,10 +11,10 @@ import {
   specDirectoryPath,
   specsDirectoryName,
   writeSpecFile,
-} from "../specRepository.js";
-import { runLogRatedRouting, runLogStageEntries, type RunLogEntry, type RunLogTicketContext } from "../runLog.js";
-import type { RoutingDecision } from "../routerInput.js";
-import { issueExtrasFileName, issueFileName, taskFileName } from "../specFormat.js";
+} from "../specification/specRepository.js";
+import { runLogRatedRouting, runLogStageEntries, type RunLogEntry, type RunLogTicketContext } from "../run/runLog.js";
+import type { RoutingDecision } from "../routing/routerInput.js";
+import { issueExtrasFileName, issueFileName, taskFileName } from "../specification/specFormat.js";
 import {
   ensureRunWorktree,
   archiveRootForRepository,
@@ -22,7 +22,7 @@ import {
   existingRunBranchNumbers,
   runBranchName,
   runWorktreeSetupCommands,
-} from "../worktree.js";
+} from "../platform/worktree.js";
 import type { PipelineNodeName } from "./nodes.js";
 import { recordBaseCommit } from "./baseCommit.js";
 

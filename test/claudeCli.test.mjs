@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claudeExecutableOptions, UsageLimitWatcher } from "../dist/claudeCli.js";
+import { claudeExecutableOptions, UsageLimitWatcher } from "../dist/agent/claudeCli.js";
 
 const rejectedRateLimitEvent = {
   type: "rate_limit_event",

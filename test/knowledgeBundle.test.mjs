@@ -10,7 +10,7 @@ import {
   splitFrontmatter,
   stampSummaryFrontmatter,
   summaryIndexEntry,
-} from "../dist/knowledgeBundle.js";
+} from "../dist/specification/knowledgeBundle.js";
 
 const stamp = { generatedAt: "2026-10-29T10:00:00.000Z", issueReference: "#12" };
 

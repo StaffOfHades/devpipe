@@ -1,9 +1,9 @@
-import { UsageLimitReachedError } from "../claudeCli.js";
-import type { StageRunResult } from "../stageSession.js";
-import { writeSpecFile } from "../specRepository.js";
-import type { RunLogTicketContext } from "../runLog.js";
-import { letPendingSignalArrive, rethrowRunInterruption } from "../runInterruption.js";
-import { ticketSummaryFileName } from "../specFormat.js";
+import { UsageLimitReachedError } from "../agent/claudeCli.js";
+import type { StageRunResult } from "../stage/stageSession.js";
+import { writeSpecFile } from "../specification/specRepository.js";
+import type { RunLogTicketContext } from "../run/runLog.js";
+import { letPendingSignalArrive, rethrowRunInterruption } from "../platform/runInterruption.js";
+import { ticketSummaryFileName } from "../specification/specFormat.js";
 import {
   askTicketSummary as askTicketSummaryModel,
   ticketSummaryModelIdentifier,
@@ -12,7 +12,7 @@ import {
   ticketSummaryRatio,
   ticketSummaryStepName,
   ticketSummaryWithinLimit,
-} from "../ticketSummary.js";
+} from "../routing/ticketSummary.js";
 
 interface TicketSummaryStepInput {
   issueMarkdown: string;

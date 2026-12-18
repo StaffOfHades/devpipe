@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const stagesModulePath = "../dist/stages.js";
-const reviewModulePath = "../dist/review.js";
-const stageSkillsModulePath = "../dist/stageSkills.js";
+const stagesModulePath = "../dist/stage/stages.js";
+const reviewModulePath = "../dist/commands/review.js";
+const stageSkillsModulePath = "../dist/stage/stageSkills.js";
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 
 const specDirectory = "specs/0042-thing";

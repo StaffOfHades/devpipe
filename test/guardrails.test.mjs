@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bashDenialReason, createGuardrailHook, fileWriteDenialReason, guardrailDenialReason } from "../dist/guardrails.js";
+import { bashDenialReason, createGuardrailHook, fileWriteDenialReason, guardrailDenialReason } from "../dist/stage/guardrails.js";
 
 function runLayout(writeScope = "spec-folder") {
   const workingDirectory = mkdtempSync(join(tmpdir(), "devpipe-guardrails-"));
