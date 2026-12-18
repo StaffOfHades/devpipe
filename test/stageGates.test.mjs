@@ -140,3 +140,53 @@ test("AC4: a tdd run that leaves no plan.md, or ends early with it unchanged, ha
   assert.equal(stageOutputHaltReason(tddStage, "error_max_turns", ["plan.md"], specDirectory), undefined);
   assert.equal(stageOutputHaltReason(tddStage, "error_max_turns", [], specDirectory), "tdd ended early (error_max_turns) and left plan.md unchanged");
 });
+
+test("the gate table answers for every node: plan halts on an open question, a node with no gate never halts", async () => {
+  const { nodeEntryHaltDecision, nodeExitHaltDecision } = await import("../dist/pipeline.js");
+  const { implementationNotesFileName, requirementsFileName, solutionFileName } = await import("../dist/specFormat.js");
+  const specDirectory = temporaryDirectory();
+  const workingDirectory = temporaryDirectory();
+
+  writeFileSync(join(specDirectory, requirementsFileName), "OPEN: which cap applies?\n");
+  const planHalt = nodeExitHaltDecision("plan", workingDirectory, specDirectory);
+  assert.equal(planHalt.haltReason, `open questions in ${requirementsFileName}`);
+  assert.equal(planHalt.resumeNode, "research");
+  writeFileSync(join(specDirectory, requirementsFileName), "OPEN: which cap applies?\nDECIDED: the lower one.\n");
+  assert.equal(nodeExitHaltDecision("plan", workingDirectory, specDirectory), undefined);
+
+  writeFileSync(join(specDirectory, solutionFileName), "# Solution\n");
+  assert.equal(nodeExitHaltDecision("solution", workingDirectory, specDirectory).resumeNode, "solution");
+  writeFileSync(join(specDirectory, implementationNotesFileName), "OPEN: the write was refused\n");
+  assert.equal(nodeExitHaltDecision("implement", workingDirectory, specDirectory).resumeNode, "implement");
+
+  const nodesWithoutGates = ["research", "web-research", "validate", "review", "merge-request"];
+  for (const nodeName of nodesWithoutGates) {
+    assert.equal(nodeEntryHaltDecision(nodeName, workingDirectory, specDirectory), undefined, nodeName);
+    assert.equal(nodeExitHaltDecision(nodeName, workingDirectory, specDirectory), undefined, nodeName);
+  }
+  for (const nodeName of ["plan", "solution"]) assert.equal(nodeEntryHaltDecision(nodeName, workingDirectory, specDirectory), undefined, nodeName);
+});
+
+test("the gate table is the only caller of a node's halt decision, and both table readers are called", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const sourceDirectory = new URL("../src/", import.meta.url);
+  const sourceText = readdirSync(sourceDirectory, { recursive: true })
+    .filter((relativePath) => relativePath.endsWith(".ts"))
+    .map((relativePath) => readFileSync(new URL(relativePath, sourceDirectory), "utf8"))
+    .join("\n");
+
+  // Whichever file holds them, a gate may be named where it is defined, where it is imported
+  // and inside the table; any mention left over is a caller going around the table.
+  const gateTableLiteral = /const nodeGates\b[\s\S]*?\n};/g;
+  assert.equal(sourceText.match(gateTableLiteral)?.length, 1);
+  const sourceOutsideTable = sourceText
+    .replace(gateTableLiteral, "")
+    .replace(/^(?:import|export) [^;]*? from "[^"]+";/gm, "")
+    .replace(/\bfunction \w+\(/g, "");
+  for (const gateName of ["planExitHaltDecision", "solutionGateHaltDecision", "tddEntryHaltDecision", "tddExitHaltDecision", "implementEntryHaltDecision", "implementExitHaltDecision"]) {
+    assert.equal(sourceOutsideTable.includes(gateName), false, gateName);
+  }
+  for (const tableReaderName of ["nodeEntryHaltDecision", "nodeExitHaltDecision"]) {
+    assert.equal(sourceOutsideTable.includes(`${tableReaderName}(`), true, tableReaderName);
+  }
+});
