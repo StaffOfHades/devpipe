@@ -28,15 +28,14 @@ import {
   type RouterInput,
   type RoutingSource,
 } from "../routing/routerInput.js";
+import { formatSpecFormatFinding, lintSpecFolder } from "../specification/specLint.js";
 import {
-  formatSpecFormatFinding,
   issueExtrasFileName,
   issueFileName,
-  lintSpecFolder,
   reviewFileName,
-  reviewVerdict,
   ticketSummaryFileName,
-} from "../specification/specFormat.js";
+} from "../specification/specFileNames.js";
+import { reviewVerdict } from "../specification/specMarkers.js";
 import { specsDirectoryName } from "../specification/specRepository.js";
 import type { RunLogEntry } from "../run/runLog.js";
 import {

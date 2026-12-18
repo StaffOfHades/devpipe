@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { observationsFileName } from "../specification/specFormat.js";
+import { observationsFileName } from "../specification/specFileNames.js";
 import { commitSpecFile, specsDirectoryName, stageNameOfCheckpointCommit } from "../specification/specRepository.js";
 import { archiveRootForRepository, worktreesRootForRepository } from "../platform/worktree.js";
 

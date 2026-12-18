@@ -6,9 +6,9 @@ import { join } from "node:path";
 import {
   extractUnresolvedMarkerLines,
   formatUnresolvedMarkerLines,
-  lintSpecFolder,
   locateUnresolvedMarkerLines,
-} from "../../dist/specification/specFormat.js";
+} from "../../dist/specification/specMarkers.js";
+import { lintSpecFolder } from "../../dist/specification/specLint.js";
 import { openQuestionListLines } from "../../dist/stage/interactive.js";
 import { runValidationCommands } from "../../dist/pipeline/validation.js";
 

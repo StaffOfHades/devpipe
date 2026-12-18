@@ -23,7 +23,7 @@ import {
   type RouterInput,
   type RoutingDecision,
 } from "./routerInput.js";
-import { complexityFileName, requirementsFileName } from "../specification/specFormat.js";
+import { complexityFileName, requirementsFileName } from "../specification/specFileNames.js";
 
 export async function resolveComplexityTier(
   routerInput: RouterInput,

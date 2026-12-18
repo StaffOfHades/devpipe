@@ -12,6 +12,7 @@ const observationsModulePath = "../../dist/run/observations.js";
 const specRepositoryModulePath = "../../dist/specification/specRepository.js";
 const hooksModulePath = "../../dist/stage/hooks.js";
 const specFormatModulePath = "../../dist/specification/specFormat.js";
+const specLintModulePath = "../../dist/specification/specLint.js";
 const evalsModulePath = "../../dist/commands/evals.js";
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -312,7 +313,8 @@ test("the reader folds filed marks over entries: unfiled entries carry no issue-
 });
 
 test("observations.md is linted like any working spec document: over the line cap is a finding", async () => {
-  const { lintSpecFolder, specDocumentLineCap } = await import(specFormatModulePath);
+  const { lintSpecFolder } = await import(specLintModulePath);
+  const { specDocumentLineCap } = await import(specFormatModulePath);
   const specDirectory = mkdtempSync(join(tmpdir(), "devpipe-observations-lint-"));
   writeFileSync(join(specDirectory, "requirements.md"), "# r\n");
   const observationLines = Array.from({ length: specDocumentLineCap + 1 }, (_, index) => `friction ${index + 1}`);

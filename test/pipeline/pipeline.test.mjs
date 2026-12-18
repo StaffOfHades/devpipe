@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseBaseCommitSha } from "../../dist/pipeline/baseCommit.js";
-import { extractUnresolvedMarkerLines, reviewVerdict } from "../../dist/specification/specFormat.js";
+import { extractUnresolvedMarkerLines, reviewVerdict } from "../../dist/specification/specMarkers.js";
 
 const unresolvedCount = (documentText) => extractUnresolvedMarkerLines(documentText, "OPEN:").length;
 
@@ -82,7 +82,7 @@ test("parseBaseCommitSha reads the BASE-COMMIT marker and rejects anything else"
 });
 
 test("format 2: decorated markers gate like bare ones", async () => {
-  const { extractMarkerLines } = await import("../../dist/specification/specFormat.js");
+  const { extractMarkerLines } = await import("../../dist/specification/specMarkers.js");
   for (const openLine of ["- OPEN: which db?", "  * OPEN: which db?", "6. OPEN: which db?", "**OPEN:** which db?", "**OPEN**: which db?", "> - OPEN-2: which db?"]) {
     assert.equal(unresolvedCount(`${openLine}\n`), 1, openLine);
   }

@@ -3,9 +3,9 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { HookCallback } from "@anthropic-ai/claude-agent-sdk";
 import { canonicalPath, summaryFileRelativePath } from "../specification/specRepository.js";
-import { implementationNotesFileName, observationsFileName, tddPlanFileName } from "../specification/specFormat.js";
+import { implementationNotesFileName, observationsFileName, tddPlanFileName } from "../specification/specFileNames.js";
 import { devpipeConfigFileName } from "../platform/worktree.js";
-import { isTddWritablePath, tddStubToken } from "../tdd/tdd.js";
+import { isTddWritablePath, tddStubToken } from "../tdd/tddPaths.js";
 
 // What a stage may write with Write/Edit. Bash writes are bounded only by the
 // command deny list below — the shell cannot be path-scoped reliably.

@@ -1,4 +1,4 @@
-import { formatSpecFormatFinding, type SpecFormatFinding } from "./specFormat.js";
+import { formatSpecFormatFinding, type SpecFormatFinding } from "./specLint.js";
 import { paint } from "../platform/terminal.js";
 
 // The folder is cumulative, so drift a previous stage left reprints after every later one:

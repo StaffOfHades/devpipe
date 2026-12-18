@@ -2,7 +2,11 @@ import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { createInterface } from "node:readline/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { locateUnresolvedMarkerLines, wrappedMarkerHint, type UnresolvedMarkerLine } from "../specification/specFormat.js";
+import {
+  locateUnresolvedMarkerLines,
+  wrappedMarkerHint,
+  type UnresolvedMarkerLine,
+} from "../specification/specMarkers.js";
 import type { PipelineStageDefinition } from "./stages.js";
 import { stageSessionOptions, type StageRunResult } from "./stageSession.js";
 import { paint, StageProgress } from "../platform/terminal.js";

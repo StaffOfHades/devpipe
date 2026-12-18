@@ -4,15 +4,15 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { lintSpecFolder } from "../../dist/specification/specLint.js";
 import {
-  lintSpecFolder,
   parseReviewMapEntries,
-  reviewMapFileNames,
   reviewMapFindings,
   reviewMapHaltCondition,
   reviewTierOneEntryCap,
-  specDocumentLineCap,
-} from "../../dist/specification/specFormat.js";
+} from "../../dist/specification/reviewMap.js";
+import { reviewMapFileNames } from "../../dist/specification/specFileNames.js";
+import { specDocumentLineCap } from "../../dist/specification/specFormat.js";
 import {
   implementModelAfterPreemptedReviewEdge,
   implementResumeFlagsAfterPreemptedReviewEdge,

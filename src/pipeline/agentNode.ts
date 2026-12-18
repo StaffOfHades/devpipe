@@ -22,7 +22,7 @@ import {
   lintSpecFolder,
   snapshotSpecDocuments,
   type SpecDocumentSnapshot,
-} from "../specification/specFormat.js";
+} from "../specification/specLint.js";
 import { devpipeHomeDirectory } from "../platform/worktree.js";
 import type { PipelineNodeName } from "./nodes.js";
 import { readBaseCommitSha } from "./baseCommit.js";

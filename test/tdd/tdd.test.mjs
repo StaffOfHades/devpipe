@@ -7,16 +7,14 @@ import { join } from "node:path";
 import { fileWriteDenialReason, bashDenialReason } from "../../dist/stage/guardrails.js";
 import {
   addedLineNumbersOfDiff,
-  confirmTddTestsRed,
-  countTddMarkers,
-  countTestDeclarations,
-  detectTestFrameworks,
-  isTddWritablePath,
-  stripTddMarkers,
   tddFilesChangedSinceUnmark,
   tddUnmarkCommitSubject,
   tddValidationFailures,
-} from "../../dist/tdd/tdd.js";
+} from "../../dist/tdd/tddRecord.js";
+import { confirmTddTestsRed } from "../../dist/tdd/tddRedCheck.js";
+import { countTddMarkers, countTestDeclarations, stripTddMarkers } from "../../dist/tdd/tddMarkers.js";
+import { detectTestFrameworks } from "../../dist/tdd/testFrameworks.js";
+import { isTddWritablePath } from "../../dist/tdd/tddPaths.js";
 import {
   implementEntryHaltDecision,
   implementExitHaltDecision,

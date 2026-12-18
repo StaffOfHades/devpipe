@@ -2,16 +2,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { findProjectForge, parseMergeRequestNumber, type Forge, type ForgeMergeRequestState } from "../forge/forge.js";
 import { gitOutput } from "../platform/git.js";
-import {
-  baseCommitFileName,
-  cleanupRecordFileName,
-  devpipeCommit,
-  formatSpecFormatFinding,
-  lintSpecFolder,
-  parseSpecFormatVersion,
-  publishRecordFileName,
-  type SpecFormatFinding,
-} from "../specification/specFormat.js";
+import { baseCommitFileName, cleanupRecordFileName, publishRecordFileName } from "../specification/specFileNames.js";
+import { devpipeCommit, parseSpecFormatVersion } from "../specification/specFormat.js";
+import { formatSpecFormatFinding, lintSpecFolder, type SpecFormatFinding } from "../specification/specLint.js";
 import { archiveSpecFolder, canonicalPath, specDirectoryPath, writeSpecFile } from "../specification/specRepository.js";
 import { archiveRootForRepository, specDirectoryNameFromRunBranch, worktreesRootForRepository } from "../platform/worktree.js";
 
