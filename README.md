@@ -37,7 +37,7 @@ Two ideas drive the design:
    skips. A move of one rung applies on its own; two rungs (trivial ↔ deep) halts
    before research with a `--route-tier <second>` resume to approve and a
    `--route-tier <first>` one to keep; a failed or unparseable second answer halts
-   with no fallback tier. Each tier picks models from the table in `src/router.ts`;
+   with no fallback tier. Each tier picks models from the table in `src/routing/router.ts`;
    both ratings are recorded in `complexity.md`, line 1 the tier in force — edit
    it before a resume to override (a hand edit binds; no further rating happens),
    or delete it to rate both passes again.

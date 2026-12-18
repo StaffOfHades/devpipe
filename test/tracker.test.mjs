@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { projectTracker } from "../dist/tracker.js";
+import { projectTracker } from "../dist/tracker/tracker.js";
 
 function repositoryWith(devpipeConfig, remoteUrl) {
   const repositoryDirectory = mkdtempSync(join(tmpdir(), "devpipe-tracker-test-"));

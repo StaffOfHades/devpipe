@@ -4,14 +4,14 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ensureSpecRepository, specDirectoryPath, writeSpecFile } from "../dist/specRepository.js";
+import { ensureSpecRepository, specDirectoryPath, writeSpecFile } from "../dist/spec/specRepository.js";
 import {
   archiveRootForRepository,
   archivedRunNumbers,
   ensureRunWorktree,
   existingRunBranchNumbers,
   runBranchName,
-} from "../dist/worktree.js";
+} from "../dist/platform/worktree.js";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 

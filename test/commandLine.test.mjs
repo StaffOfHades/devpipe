@@ -8,7 +8,7 @@ import {
   takeChoiceFlag,
   takeFlagValue,
 } from "../dist/commandLine.js";
-import { evalKinds } from "../dist/evals.js";
+import { evalKinds } from "../dist/commands/evals.js";
 
 test("--help and -h are recognized anywhere, a task mentioning help is not", () => {
   assert.equal(isHelpRequested(["--help"]), true);

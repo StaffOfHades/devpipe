@@ -7,8 +7,8 @@ import { join } from "node:path";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 
-const cleanupModulePath = "../dist/cleanup.js";
-const worktreeModulePath = "../dist/worktree.js";
+const cleanupModulePath = "../dist/commands/cleanup.js";
+const worktreeModulePath = "../dist/platform/worktree.js";
 const pipelineModulePath = "../dist/pipeline/runPipeline.js";
 const mergeRequestUrl = "https://github.com/owner/repo/pull/4";
 

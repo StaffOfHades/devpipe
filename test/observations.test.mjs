@@ -8,11 +8,11 @@ import { fileURLToPath } from "node:url";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 
-const observationsModulePath = "../dist/observations.js";
-const specRepositoryModulePath = "../dist/specRepository.js";
-const hooksModulePath = "../dist/hooks.js";
-const specFormatModulePath = "../dist/specFormat.js";
-const evalsModulePath = "../dist/evals.js";
+const observationsModulePath = "../dist/run/observations.js";
+const specRepositoryModulePath = "../dist/spec/specRepository.js";
+const hooksModulePath = "../dist/stage/hooks.js";
+const specFormatModulePath = "../dist/spec/specFormat.js";
+const evalsModulePath = "../dist/commands/evals.js";
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 
 function git(directory, ...gitArguments) {

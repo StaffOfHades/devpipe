@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { maximumReviewIterations, maximumValidationRetries } from "../dist/pipeline/nodes.js";
-import { reviewTierOneEntryCap, specDocumentLineCap } from "../dist/specFormat.js";
-import { ticketSummaryPercentLimit } from "../dist/ticketSummary.js";
-import { summaryTriggerCharacterCount } from "../dist/tracker.js";
-import { maximumRecordedRemoteLinks } from "../dist/trackers/ticketContext.js";
+import { reviewTierOneEntryCap, specDocumentLineCap } from "../dist/spec/specFormat.js";
+import { ticketSummaryPercentLimit } from "../dist/routing/ticketSummary.js";
+import { summaryTriggerCharacterCount } from "../dist/tracker/tracker.js";
+import { maximumRecordedRemoteLinks } from "../dist/tracker/ticketContext.js";
 
 // Markdown cannot import a constant, so the sentences that restate one are checked against it:
 // a cap changed in code fails here until every document that names it says the same number.

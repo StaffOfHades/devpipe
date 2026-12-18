@@ -12,22 +12,22 @@ import {
   reviewMapHaltCondition,
   reviewTierOneEntryCap,
   specDocumentLineCap,
-} from "../dist/specFormat.js";
+} from "../dist/spec/specFormat.js";
 import {
   implementModelAfterPreemptedReviewEdge,
   implementResumeFlagsAfterPreemptedReviewEdge,
   reviewGateBeforeVerdictEdge,
   reviewMapHaltDecision,
 } from "../dist/pipeline/reviewGate.js";
-import { reviewMapChangedPaths, reviewMapReport } from "../dist/reviewMapReport.js";
-import { opusModelIdentifier, sonnetModelIdentifier } from "../dist/router.js";
-import { formatReviewMapReport } from "../dist/terminal.js";
+import { reviewMapChangedPaths, reviewMapReport } from "../dist/spec/reviewMapReport.js";
+import { opusModelIdentifier, sonnetModelIdentifier } from "../dist/routing/router.js";
+import { formatReviewMapReport } from "../dist/spec/reviewMapReport.js";
 import {
   assembleReviewPostBody,
   noteReviewMapConditionInReview,
   reviewPostBodyCapUtf16CodeUnits,
   reviewPostBodyOverCapMessage,
-} from "../dist/review.js";
+} from "../dist/commands/review.js";
 
 const withoutAnsi = (text) => text.replace(/\x1b\[[0-9;]*m/g, "");
 

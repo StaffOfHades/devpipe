@@ -1,4 +1,4 @@
-import type { StageName } from "../stages.js";
+import type { StageName } from "../stage/stages.js";
 
 export type PipelineNodeName = Exclude<StageName, "tickets"> | "validate";
 

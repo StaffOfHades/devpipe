@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { captureConsoleLines, installFakeTrackerClis, markdownSection, trackerRepository } from "./helpers/fakeTrackerCli.mjs";
-import { maximumRecordedComments, maximumRecordedRemoteLinks } from "../dist/trackers/ticketContext.js";
+import { maximumRecordedComments, maximumRecordedRemoteLinks } from "../dist/tracker/ticketContext.js";
 
 // specs/0031 AC6, AC6b: issue.md records at most maximumRecordedRemoteLinks after deduplication,
 // ranked tracker-stored, body, recorded comments newest first, comments the comment cap dropped.
-const trackerModulePath = "../dist/tracker.js";
+const trackerModulePath = "../dist/tracker/tracker.js";
 const jiraBaseUrl = "https://jira.example.com";
 
 async function fetchTicket(trackerSetting, fixture, ticketReference, environment = {}) {

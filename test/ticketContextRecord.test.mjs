@@ -1,19 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { captureConsoleLines, installFakeTrackerClis, trackerRepository } from "./helpers/fakeTrackerCli.mjs";
-import { summaryTriggerCharacterCount } from "../dist/tracker.js";
+import { summaryTriggerCharacterCount } from "../dist/tracker/tracker.js";
 import {
   maximumFullChildTickets,
   maximumFullLinkedTickets,
   maximumRecordedComments,
   maximumRecordedRemoteLinks,
   maximumRecordedTextCharacters,
-} from "../dist/trackers/ticketContext.js";
+} from "../dist/tracker/ticketContext.js";
 
 // specs/0031: ticketContextRecord(trackerTicket) is the typed carrier index.ts threads into the
 // pipeline — whether the summary runs (AC1, AC1b; size-only since 2026-12-07) and every cap's omitted count (AC6c). Built from
 // the fetched ticket's fields, never from issue.md text, so a ticket body cannot spoof it.
-const trackerModulePath = "../dist/tracker.js";
+const trackerModulePath = "../dist/tracker/tracker.js";
 
 async function fetchGithubTicket(ticketFields, otherIssues = {}) {
   const { projectTracker, trackerTicketMarkdown } = await import(trackerModulePath);

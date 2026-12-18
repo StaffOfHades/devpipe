@@ -4,8 +4,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { reviewMapFileNames, specDocumentLineCap } from "../dist/specFormat.js";
-import { pipelineStages } from "../dist/stages.js";
+import { reviewMapFileNames, specDocumentLineCap } from "../dist/spec/specFormat.js";
+import { pipelineStages } from "../dist/stage/stages.js";
 
 const specDirectory = "specs/0042-thing";
 const stageByName = (stageName) => pipelineStages.find((stageDefinition) => stageDefinition.stageName === stageName);
@@ -67,7 +67,7 @@ test("implement prompts describe a decision log, never a running log", () => {
 });
 
 test("the review asks for every map file, each under the cap, beside review.md", async () => {
-  const { reviewMapInstruction } = await import("../dist/stages.js");
+  const { reviewMapInstruction } = await import("../dist/stage/stages.js");
   const reviewPrompt = stageByName("review").buildPrompt(specDirectory, "task", "0123abcd");
   assert.ok(reviewPrompt.includes(reviewMapInstruction(specDirectory)));
   assert.equal(reviewMapFileNames.length, 5);

@@ -4,10 +4,10 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { lintExpectationFindings } from "../dist/evals.js";
+import { lintExpectationFindings } from "../dist/commands/evals.js";
 import { stageEndFormatLintReport } from "../dist/pipeline/agentNode.js";
-import { changedSpecDocuments, lintSpecFolder, snapshotSpecDocuments, specDocumentLineCap } from "../dist/specFormat.js";
-import { formatStageLintReport } from "../dist/terminal.js";
+import { changedSpecDocuments, lintSpecFolder, snapshotSpecDocuments, specDocumentLineCap } from "../dist/spec/specFormat.js";
+import { formatStageLintReport } from "../dist/spec/specLintReport.js";
 
 const withoutAnsi = (text) => text.replace(/\x1b\[[0-9;]*m/g, "");
 

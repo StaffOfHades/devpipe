@@ -8,9 +8,9 @@ import {
   markdownSection,
   trackerRepository,
 } from "./helpers/fakeTrackerCli.mjs";
-import { maximumRecordedComments } from "../dist/trackers/ticketContext.js";
+import { maximumRecordedComments } from "../dist/tracker/ticketContext.js";
 
-const trackerModulePath = "../dist/tracker.js";
+const trackerModulePath = "../dist/tracker/tracker.js";
 const jiraBaseUrl = "https://jira.example.com";
 const browseUrl = (issueKey) => `${jiraBaseUrl}/browse/${issueKey}`;
 

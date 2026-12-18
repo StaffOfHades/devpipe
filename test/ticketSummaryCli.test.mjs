@@ -92,9 +92,9 @@ function runDevpipeIssue(ticketFields) {
 }
 
 test("`devpipe --issue` on a ticket over the summary trigger calls the summary model before the router, and a failed summary continues to routing (AC1, AC3)", async () => {
-  const { summaryTriggerCharacterCount } = await import("../dist/tracker.js");
-  const { ticketSummaryModelIdentifier } = await import("../dist/ticketSummary.js");
-  const { routerModelIdentifier } = await import("../dist/router.js");
+  const { summaryTriggerCharacterCount } = await import("../dist/tracker/tracker.js");
+  const { ticketSummaryModelIdentifier } = await import("../dist/routing/ticketSummary.js");
+  const { routerModelIdentifier } = await import("../dist/routing/router.js");
   const run = runDevpipeIssue({ body: "x".repeat(summaryTriggerCharacterCount + 500) });
   assert.deepEqual(run.calledModels, [`--model=${ticketSummaryModelIdentifier}`, `--model=${routerModelIdentifier}`], run.combinedOutput);
   const summaryLines = run.combinedOutput.split("\n").filter((line) => line.startsWith("issue-summary:"));
@@ -107,7 +107,7 @@ test("`devpipe --issue` on a ticket over the summary trigger calls the summary m
 });
 
 test("`devpipe --issue` on a ticket with no context makes no summary call; the router is the only model call (AC1b)", async () => {
-  const { routerModelIdentifier } = await import("../dist/router.js");
+  const { routerModelIdentifier } = await import("../dist/routing/router.js");
   const run = runDevpipeIssue({});
   assert.deepEqual(run.calledModels, [`--model=${routerModelIdentifier}`], run.combinedOutput);
   assert.ok(!run.combinedOutput.split("\n").some((line) => line.startsWith("issue-summary:")), run.combinedOutput);
@@ -133,7 +133,7 @@ async function waitForFile(filePath, timeoutMs) {
 }
 
 test("Ctrl+C during the summary call exits through the interrupt path with one run-log line naming issue-summary (AC3b)", async () => {
-  const { summaryTriggerCharacterCount } = await import("../dist/tracker.js");
+  const { summaryTriggerCharacterCount } = await import("../dist/tracker/tracker.js");
   const fakeClis = installFakeTrackerClis(githubFixture({ body: "x".repeat(summaryTriggerCharacterCount + 500) }));
   const scratchDirectory = mkdtempSync(join(tmpdir(), "devpipe-summary-interrupt-"));
   const callStartedPath = join(scratchDirectory, "call-started");

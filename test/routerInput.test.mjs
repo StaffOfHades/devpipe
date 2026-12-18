@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveComplexityTier } from "../dist/routing/tierResolution.js";
 import { resolveTaskDescription } from "../dist/pipeline/runStart.js";
-import { parseComplexityAnswer, parseComplexityTier } from "../dist/router.js";
+import { parseComplexityAnswer, parseComplexityTier } from "../dist/routing/router.js";
 import {
   composeRouterInput,
   isRouterSelfReportComplete,
@@ -14,9 +14,9 @@ import {
   renderRouterPrompt,
   routerInputForRun,
   routerTicketCharacterCap,
-} from "../dist/routerInput.js";
-import { runLogRouting } from "../dist/runLog.js";
-import { issueTaskDescription, trackerTicketMarkdown } from "../dist/tracker.js";
+} from "../dist/routing/routerInput.js";
+import { runLogRouting } from "../dist/run/runLog.js";
+import { issueTaskDescription, trackerTicketMarkdown } from "../dist/tracker/tracker.js";
 
 const ticket = (body) => ({
   trackerType: "github",

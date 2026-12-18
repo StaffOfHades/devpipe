@@ -10,9 +10,9 @@ import { fileURLToPath } from "node:url";
 // second pass's own router prompt.
 const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const devpipeEntryPath = join(repositoryRoot, "dist", "index.js");
-const routerInputModulePath = "../dist/routerInput.js";
+const routerInputModulePath = "../dist/routing/routerInput.js";
 const commandLineModulePath = "../dist/commandLine.js";
-const specRepositoryModulePath = "../dist/specRepository.js";
+const specRepositoryModulePath = "../dist/spec/specRepository.js";
 
 test("a self-report on a requirements input reads judged context level 3 (requirements decision 2026-12-10)", async () => {
   const { isRouterSelfReportComplete, parseRouterSelfReport } = await import(routerInputModulePath);
@@ -30,7 +30,7 @@ test("a self-report on a requirements input reads judged context level 3 (requir
 
 test("takeChoiceFlag over the tiers takes a valid tier and removes it; anything else is a usage error (AC6a)", async () => {
   const { CommandLineUsageError, takeChoiceFlag } = await import(commandLineModulePath);
-  const { complexityTiers } = await import("../dist/router.js");
+  const { complexityTiers } = await import("../dist/routing/router.js");
   const takeRouteTierFlag = (commandLineArguments) => takeChoiceFlag(commandLineArguments, "--route-tier", complexityTiers);
   const commandLineArguments = ["--spec", "0001-x", "--route-tier", "trivial", "--from", "research"];
   assert.equal(takeRouteTierFlag(commandLineArguments), "trivial");
