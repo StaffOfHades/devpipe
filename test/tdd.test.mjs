@@ -20,13 +20,13 @@ import {
 import {
   implementEntryHaltDecision,
   implementExitHaltDecision,
-  pipelineNodeNames,
-  runValidationNode,
   solutionGateHaltDecision,
-  stageSkippedAtTier,
   tddEntryHaltDecision,
   tddExitHaltDecision,
-} from "../dist/pipeline.js";
+} from "../dist/pipeline/gates.js";
+import { pipelineNodeNames } from "../dist/pipeline/nodes.js";
+import { runValidationNode } from "../dist/pipeline/validation.js";
+import { stageSkippedAtTier } from "../dist/pipeline/tierSkip.js";
 import { pipelineStages } from "../dist/stages.js";
 import { RunInterruptedError } from "../dist/runInterruption.js";
 

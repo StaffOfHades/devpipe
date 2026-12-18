@@ -16,7 +16,7 @@ const fakeClaudeBinaryPath = join(mkdtempSync(join(tmpdir(), "devpipe-fake-claud
 writeFileSync(fakeClaudeBinaryPath, `#!/bin/sh\necho called >> "${claudeCallMarkerPath}"\nexit 1\n`, { mode: 0o755 });
 process.env.DEVPIPE_CLAUDE_BINARY = fakeClaudeBinaryPath;
 
-const pipelineModulePath = "../dist/pipeline.js";
+const pipelineModulePath = "../dist/pipeline/runPipeline.js";
 const devpipeEntryPath = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 
 const issueMarkdownText = "# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\nExtras: issue-extras.md\n\nBody.\n";

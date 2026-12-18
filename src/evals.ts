@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitOutput } from "./git.js";
-import { runPipeline, type RunPipelineOptions } from "./pipeline.js";
+import { runPipeline, type RunPipelineOptions } from "./pipeline/runPipeline.js";
 import {
   askRouter,
   complexityTierRungDistance,

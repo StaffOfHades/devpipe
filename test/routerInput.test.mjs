@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveComplexityTier, resolveTaskDescription } from "../dist/pipeline.js";
+import { resolveComplexityTier } from "../dist/routing/tierResolution.js";
+import { resolveTaskDescription } from "../dist/pipeline/runStart.js";
 import { parseComplexityAnswer, parseComplexityTier } from "../dist/router.js";
 import {
   composeRouterInput,

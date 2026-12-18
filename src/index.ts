@@ -22,7 +22,8 @@ import {
   resolveObserveSpecTarget,
   unfiledObservationsNewestFirst,
 } from "./observations.js";
-import { pipelineNodeNames, runPipeline, type PipelineNodeName } from "./pipeline.js";
+import { pipelineNodeNames, type PipelineNodeName } from "./pipeline/nodes.js";
+import { runPipeline } from "./pipeline/runPipeline.js";
 import { complexityTiers } from "./router.js";
 import { postStandaloneReview, runStandaloneReview } from "./review.js";
 import { interruptExitCode, RunInterruptedError } from "./runInterruption.js";

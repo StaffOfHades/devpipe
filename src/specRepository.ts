@@ -114,6 +114,11 @@ export function writeSpecFile(specDirectory: string, fileName: string, fileConte
   commitSpecFile(specDirectory, join(specDirectory, fileName), `devpipe: write ${fileName}`);
 }
 
+export function readSpecArtifact(specDirectory: string, artifactFileName: string): string {
+  const artifactPath = join(specDirectory, artifactFileName);
+  return existsSync(artifactPath) ? readFileSync(artifactPath, "utf8") : "";
+}
+
 // A code-written spec file commits on write, so it is the human's when it is dirty or its last
 // commit is anything else: a committed `human: edit …` or an agent checkpoint. Read-only, so
 // the next stage still announces the edit. A git failure reads as edited: the file is
