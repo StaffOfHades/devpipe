@@ -27,7 +27,8 @@ DECIDED: `unansweredWebQuestions` names the two documents that may ask (requirem
 DECIDED: `nodeAfter` is the edge a node leaves by once its gates pass, and the edge a skipped node leaves by — the full loop's chain of conditionals becomes one lookup.
 DECIDED: review's gate stays `reviewGateBeforeVerdictEdge` and validate stays `runValidationNode`, already shared; what follows them is each loop's own edge (retry and escalate, or halt), so they are not table rows.
 DECIDED: the six gate functions keep their names and exports — their tests are unchanged.
-DECIDED: a test reads `src/pipeline.ts` and fails when either loop names a gate function itself — the invariant is the table being the only caller.
+DECIDED: a test reads every file under `src/` and fails when a gate function is named outside its definition, an import and the table — the invariant is the table being the only caller, wherever step 4 moves it.
+DECIDED: a skipped node with no `nodeAfter` entry throws instead of staying on the node — unreachable today (solution and tdd both have one), loud if the skip list grows.
 
 ## Deferred
 
