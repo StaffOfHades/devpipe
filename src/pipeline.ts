@@ -625,7 +625,8 @@ function unansweredWebQuestions(nodeName: GatedNodeName, specDirectory: string):
 }
 
 // The edge a node leaves by once its gates pass; a tier that skips a node leaves by the same
-// one. Review and merge-request are absent: a verdict picks review's edge, and merge-request ends the run.
+// one. Validate, review and merge-request are absent: validate leaves by its result, review by
+// its verdict, and merge-request ends the run.
 const nodeAfter: Partial<Record<PipelineNodeName, PipelineNodeName>> = {
   plan: "research",
   research: "solution",
@@ -1321,7 +1322,10 @@ export async function runPipeline(
     runStepTracker.currentStep = currentNode;
     if (stageSkippedAtTier(currentNode, complexityTier)) {
       announceTrivialTierSkip(currentNode, specDirectory);
-      currentNode = nodeAfter[currentNode] ?? currentNode;
+      const nodeAfterSkippedNode = nodeAfter[currentNode];
+      // Staying on the node would skip it again forever.
+      if (nodeAfterSkippedNode === undefined) throw new Error(`${currentNode} is skipped at the ${complexityTier} tier but no node follows it`);
+      currentNode = nodeAfterSkippedNode;
       continue;
     }
 

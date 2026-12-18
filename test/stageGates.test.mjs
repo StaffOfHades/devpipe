@@ -167,15 +167,26 @@ test("the gate table answers for every node: plan halts on an open question, a n
   for (const nodeName of ["plan", "solution"]) assert.equal(nodeEntryHaltDecision(nodeName, workingDirectory, specDirectory), undefined, nodeName);
 });
 
-test("both loops read the gate table: neither names a node's halt decision itself", async () => {
-  const { readFileSync } = await import("node:fs");
-  const pipelineSource = readFileSync(new URL("../src/pipeline.ts", import.meta.url), "utf8");
-  const tableEnd = pipelineSource.indexOf("export function nodeEntryHaltDecision");
-  assert.notEqual(tableEnd, -1);
-  const afterTable = pipelineSource.slice(tableEnd);
+test("the gate table is the only caller of a node's halt decision, and both table readers are called", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const sourceDirectory = new URL("../src/", import.meta.url);
+  const sourceText = readdirSync(sourceDirectory, { recursive: true })
+    .filter((relativePath) => relativePath.endsWith(".ts"))
+    .map((relativePath) => readFileSync(new URL(relativePath, sourceDirectory), "utf8"))
+    .join("\n");
+
+  // Whichever file holds them, a gate may be named where it is defined, where it is imported
+  // and inside the table; any mention left over is a caller going around the table.
+  const gateTableLiteral = /const nodeGates\b[\s\S]*?\n};/g;
+  assert.equal(sourceText.match(gateTableLiteral)?.length, 1);
+  const sourceOutsideTable = sourceText
+    .replace(gateTableLiteral, "")
+    .replace(/^(?:import|export) [^;]*? from "[^"]+";/gm, "")
+    .replace(/\bfunction \w+\(/g, "");
   for (const gateName of ["planExitHaltDecision", "solutionGateHaltDecision", "tddEntryHaltDecision", "tddExitHaltDecision", "implementEntryHaltDecision", "implementExitHaltDecision"]) {
-    assert.equal(afterTable.includes(`${gateName}(`), false, gateName);
+    assert.equal(sourceOutsideTable.includes(gateName), false, gateName);
   }
-  assert.equal(afterTable.match(/nodeEntryHaltDecision\(/g).length, 3);
-  assert.equal(afterTable.match(/nodeExitHaltDecision\(/g).length, 3);
+  for (const tableReaderName of ["nodeEntryHaltDecision", "nodeExitHaltDecision"]) {
+    assert.equal(sourceOutsideTable.includes(`${tableReaderName}(`), true, tableReaderName);
+  }
 });
