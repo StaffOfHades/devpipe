@@ -204,7 +204,8 @@ test("a tickets run harvests its document folder's observations as the tickets s
     DEVPIPE_CLAUDE_BINARY: process.env.DEVPIPE_CLAUDE_BINARY,
   };
   process.env.DEVPIPE_OBSERVATIONS_LOG = observationsLogPath;
-  process.env.DEVPIPE_RUN_LOG = join(mkdtempSync(join(tmpdir(), "devpipe-harvest-runlog-")), "runs.jsonl");
+  const runLogPath = join(mkdtempSync(join(tmpdir(), "devpipe-harvest-runlog-")), "runs.jsonl");
+  process.env.DEVPIPE_RUN_LOG = runLogPath;
   process.env.DEVPIPE_CLAUDE_BINARY = fakeClaudePath;
   try {
     await assert.rejects(runTicketBreakdown(repositoryDirectory, "docs/roadmap/plan.md"));
@@ -223,4 +224,12 @@ test("a tickets run harvests its document folder's observations as the tickets s
   assert.equal(loggedLines[0].model, modelForStageAtTier("tickets", "standard"));
   assert.equal(loggedLines[0].spec, "roadmap");
   assert.equal(loggedLines[0].repository, repositoryDirectory);
+
+  const runLogLines = readFileSync(runLogPath, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(runLogLines.length, 1, "a standalone stage run writes one run log line, failed or not");
+  assert.deepEqual(runLogLines[0].manualStages, ["tickets"]);
+  assert.equal(runLogLines[0].specDirectoryName, "roadmap");
+  assert.equal(runLogLines[0].taskDescription, `ticket breakdown: ${join(documentDirectory, "plan.md")}`);
+  assert.equal(runLogLines[0].complexityTier, "standard");
+  assert.match(runLogLines[0].outcome, /^error: /);
 });

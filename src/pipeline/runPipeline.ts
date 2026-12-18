@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { stageDefinitionByName } from "../stages.js";
 import { formatStageBanner } from "../terminal.js";
 import { UsageLimitReachedError } from "../claudeCli.js";
 import {
@@ -39,7 +40,7 @@ import {
   nodeAfter,
 } from "./nodes.js";
 import { recordedBaseCommitSha } from "./baseCommit.js";
-import { stageSessionPrompt, stageDefinitionByName } from "./stagePrompt.js";
+import { stageSessionPrompt } from "./stagePrompt.js";
 import {
   nextSpecDirectoryName,
   type RunStepTracker,
