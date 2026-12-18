@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { formatSpecFormatFinding, lintSpecFolder } from "../../dist/specification/specLint.js";
 import {
-  formatSpecFormatFinding,
-  lintSpecFolder,
   parseSpecFormatVersion,
   specDocumentLineCap,
   specFormatStampLines,

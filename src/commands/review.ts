@@ -11,10 +11,10 @@ import {
   reviewFileName,
   reviewMapFileNames,
   reviewMapFiles,
-  reviewMapHaltCondition,
   reviewPostBodyFileName,
-  reviewVerdict,
-} from "../specification/specFormat.js";
+} from "../specification/specFileNames.js";
+import { reviewMapHaltCondition } from "../specification/reviewMap.js";
+import { reviewVerdict } from "../specification/specMarkers.js";
 import { observationsInstruction, reviewMapInstruction } from "../stage/stages.js";
 import { reviewsRootForRepository, worktreesRootForRepository } from "../platform/worktree.js";
 

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BitbucketForge } from "../forge/bitbucket.js";
 import { findProjectForge, forgeNames, projectForgeName, type Forge } from "../forge/forge.js";
-import { issueExtrasFileName, ticketNoteFileName } from "../specification/specFormat.js";
+import { issueExtrasFileName, ticketNoteFileName } from "../specification/specFileNames.js";
 import { devpipeConfigFileName } from "../platform/worktree.js";
 import { ForgeIssueTracker } from "./forgeIssueTracker.js";
 import { GithubTracker } from "./github.js";

@@ -1,6 +1,6 @@
 import { relative } from "node:path";
 import { gitRawOutput } from "../platform/git.js";
-import { reviewMapFindings, type ReviewMapFindings } from "./specFormat.js";
+import { reviewMapFindings, type ReviewMapFindings } from "./reviewMap.js";
 import { canonicalPath } from "./specRepository.js";
 import { paint } from "../platform/terminal.js";
 

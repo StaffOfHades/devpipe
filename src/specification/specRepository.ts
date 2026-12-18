@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { gitOutput } from "../platform/git.js";
-import { reviewFileName, reviewMapFileNames } from "./specFormat.js";
+import { reviewFileName, reviewMapFileNames } from "./specFileNames.js";
 
 const humanEditDiffCharacterCap = 4000;
 

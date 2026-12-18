@@ -6,7 +6,7 @@ import { modelForStageAtTier, requirementsRoutingStepName, type ComplexityTier }
 import type { StageRunResult } from "../stage/stageSession.js";
 import type { Forge } from "../forge/forge.js";
 import { writeSpecFile } from "../specification/specRepository.js";
-import { validationFileName, webResearchFileName } from "../specification/specFormat.js";
+import { validationFileName, webResearchFileName } from "../specification/specFileNames.js";
 import type { PipelineNodeName } from "./nodes.js";
 import { recordedBaseCommitSha } from "./baseCommit.js";
 import { stageSessionPrompt } from "./stagePrompt.js";

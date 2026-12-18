@@ -1,6 +1,8 @@
 import { resolveRetryStep } from "../routing/router.js";
 import { readSpecArtifact } from "../specification/specRepository.js";
-import { reviewFileName, reviewMapHaltCondition, reviewVerdict, type ReviewVerdict } from "../specification/specFormat.js";
+import { reviewFileName } from "../specification/specFileNames.js";
+import { reviewMapHaltCondition } from "../specification/reviewMap.js";
+import { reviewVerdict, type ReviewVerdict } from "../specification/specMarkers.js";
 import type { PipelineNodeName } from "./nodes.js";
 import { issueResumeFlagsOf, haltPipeline } from "./halt.js";
 

@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { confirmTddTestsRed, existingTestFilesChangedByTdd, tddValidationFailures } from "../../dist/tdd/tdd.js";
+import { confirmTddTestsRed } from "../../dist/tdd/tddRedCheck.js";
+import { existingTestFilesChangedByTdd, tddValidationFailures } from "../../dist/tdd/tddRecord.js";
 import { pipelineStages } from "../../dist/stage/stages.js";
 
 function gitIn(directory, ...gitArguments) {

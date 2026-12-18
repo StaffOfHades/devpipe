@@ -1,13 +1,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { PipelineStageDefinition, TddPromptContext } from "../stage/stages.js";
-import {
-  existingTestFilesChangedByTdd,
-  detectTestFrameworks,
-  readTddRecord,
-  tddFilesChangedSinceUnmark,
-} from "../tdd/tdd.js";
-import { tddPlanFileName } from "../specification/specFormat.js";
+import { existingTestFilesChangedByTdd, readTddRecord, tddFilesChangedSinceUnmark } from "../tdd/tddRecord.js";
+import { detectTestFrameworks } from "../tdd/testFrameworks.js";
+import { tddPlanFileName } from "../specification/specFileNames.js";
 import { readBaseCommitSha, tddBaseCommitSha } from "./baseCommit.js";
 
 // Only a run whose spec folder holds plan.md hands implement and review anything about tdd,

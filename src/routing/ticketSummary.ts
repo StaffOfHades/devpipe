@@ -1,6 +1,6 @@
 import { runToolLessCall, type StageTokenUsage } from "../agent/agentSession.js";
 import { loadPromptFile } from "../platform/prompts.js";
-import { issueExtrasFileName, issueFileName } from "../specification/specFormat.js";
+import { issueExtrasFileName, issueFileName } from "../specification/specFileNames.js";
 import { sonnetModelIdentifier } from "./router.js";
 
 // The summary runs before routing and the router reads its output, so its model cannot be

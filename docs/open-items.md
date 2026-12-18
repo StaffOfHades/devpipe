@@ -34,6 +34,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 ### Signals and run start
 
 - Run-start logging and interrupts (0027): SIGINT/SIGTERM in a real stage session and at an interactive prompt (readline forwarding), an interrupted node keeping its finished stage entries, Ctrl+C during a real push, MR or ticket note, a forced spec-less cleanup — unit-tested only, with a fake stage CLI, fake setup commands and fake `git`/`gh`.
+- specFormat and tdd splits (0044, 2026-12-18): verbatim moves into five and five files, unit-tested only; the red check at implement's entry has not run from the new files in a real run.
 - Folder layout (0042, 2026-12-18): every `src/` file but the entry and the flag parser moved into a folder; prompts, bundled skills, the eval root and the devpipe commit stamp are found two levels above the compiled file now — prompt and skill loading run in the unit suite, the eval root and the commit stamp do not, and no run has executed.
 - Standalone stage runner (0041, 2026-12-18): `devpipe review` and `devpipe tickets` on `runStandaloneStage` — only the tickets failure path runs in a test (harvest and run log line); a successful run of either, and the review command end to end, are untried.
 - Pipeline split (0040, 2026-12-18): `src/pipeline.ts` became `src/pipeline/` and `src/routing/tierResolution.ts` by verbatim moves, unit-tested only; no run has executed from the new module paths.

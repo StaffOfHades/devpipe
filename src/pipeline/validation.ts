@@ -1,7 +1,8 @@
 import { execSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tddValidationFailures, type SuiteResult } from "../tdd/tdd.js";
+import { tddValidationFailures } from "../tdd/tddRecord.js";
+import type { SuiteResult } from "../tdd/tddRedCheck.js";
 import { gitRawOutput } from "../platform/git.js";
 import { paint } from "../platform/terminal.js";
 import { interruptSignalOfChildError, RunInterruptedError } from "../platform/runInterruption.js";
