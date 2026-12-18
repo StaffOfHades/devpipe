@@ -2,8 +2,8 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { HookCallback } from "@anthropic-ai/claude-agent-sdk";
-import { canonicalPath, summaryFileRelativePath } from "../spec/specRepository.js";
-import { implementationNotesFileName, observationsFileName, tddPlanFileName } from "../spec/specFormat.js";
+import { canonicalPath, summaryFileRelativePath } from "../specification/specRepository.js";
+import { implementationNotesFileName, observationsFileName, tddPlanFileName } from "../specification/specFormat.js";
 import { devpipeConfigFileName } from "../platform/worktree.js";
 import { isTddWritablePath, tddStubToken } from "../tdd/tdd.js";
 

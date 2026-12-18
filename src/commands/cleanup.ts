@@ -11,8 +11,8 @@ import {
   parseSpecFormatVersion,
   publishRecordFileName,
   type SpecFormatFinding,
-} from "../spec/specFormat.js";
-import { archiveSpecFolder, canonicalPath, specDirectoryPath, writeSpecFile } from "../spec/specRepository.js";
+} from "../specification/specFormat.js";
+import { archiveSpecFolder, canonicalPath, specDirectoryPath, writeSpecFile } from "../specification/specRepository.js";
 import { archiveRootForRepository, specDirectoryNameFromRunBranch, worktreesRootForRepository } from "../platform/worktree.js";
 
 export type MergeRequestState = ForgeMergeRequestState | "unknown";

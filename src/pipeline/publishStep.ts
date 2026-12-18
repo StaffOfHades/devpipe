@@ -2,10 +2,10 @@ import { basename, join } from "node:path";
 import { gitOutput } from "../platform/git.js";
 import type { Forge } from "../forge/forge.js";
 import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
-import { finalizeKnowledgeBundle } from "../spec/knowledgeBundle.js";
-import { archiveSpecFolder, readSpecArtifact, writeSpecFile } from "../spec/specRepository.js";
+import { finalizeKnowledgeBundle } from "../specification/knowledgeBundle.js";
+import { archiveSpecFolder, readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
 import { rethrowRunInterruption } from "../platform/runInterruption.js";
-import { issueFileName, mergeRequestFileName, publishRecordFileName } from "../spec/specFormat.js";
+import { issueFileName, mergeRequestFileName, publishRecordFileName } from "../specification/specFormat.js";
 import { publishMergeRequestTicketNote, readTrackerConfig, type RunCollaborators } from "../tracker/tracker.js";
 import { runBranchName } from "../platform/worktree.js";
 

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { installStageSkillsAnnounced } from "../stage/stageSkills.js";
 import { runStandaloneStage } from "./standaloneStage.js";
-import { ticketsFileName } from "../spec/specFormat.js";
+import { ticketsFileName } from "../specification/specFormat.js";
 import { projectTracker, type Tracker } from "../tracker/tracker.js";
 
 interface TicketProposalSection {

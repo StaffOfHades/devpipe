@@ -27,7 +27,7 @@ import { runPipeline } from "./pipeline/runPipeline.js";
 import { complexityTiers } from "./routing/router.js";
 import { postStandaloneReview, runStandaloneReview } from "./commands/review.js";
 import { interruptExitCode, RunInterruptedError } from "./platform/runInterruption.js";
-import { specDirectoryPath } from "./spec/specRepository.js";
+import { specDirectoryPath } from "./specification/specRepository.js";
 import { publishTicketBreakdown, runTicketBreakdown } from "./commands/tickets.js";
 import {
   issueExtrasMarkdown,

@@ -13,7 +13,7 @@ import {
   type ComplexityTier,
 } from "../routing/router.js";
 import type { StageRunResult } from "../stage/stageSession.js";
-import { readSpecArtifact, writeSpecFile } from "../spec/specRepository.js";
+import { readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
 import { appendRunLogEntry, type RunLogTicketContext } from "../run/runLog.js";
 import {
   installRunInterruptListeners,
@@ -29,7 +29,7 @@ import {
   reviewFileName,
   validationFileName,
   webResearchFileName,
-} from "../spec/specFormat.js";
+} from "../specification/specFormat.js";
 import type { RunCollaborators, TicketContextRecord } from "../tracker/tracker.js";
 import { askTicketSummary as askTicketSummaryModel, ticketSummaryStepName } from "../routing/ticketSummary.js";
 import {

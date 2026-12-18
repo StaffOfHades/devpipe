@@ -10,7 +10,7 @@ import {
   specDocumentLineCap,
   specFormatStampLines,
   specFormatVersion,
-} from "../dist/spec/specFormat.js";
+} from "../dist/specification/specFormat.js";
 
 function specFolder(files) {
   const specDirectory = mkdtempSync(join(tmpdir(), "devpipe-spec-format-test-"));

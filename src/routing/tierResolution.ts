@@ -11,7 +11,7 @@ import {
   type ComplexityTier,
 } from "./router.js";
 import type { StageRunResult } from "../stage/stageSession.js";
-import { specFileEditedSinceCodeWrote, readSpecArtifact, writeSpecFile } from "../spec/specRepository.js";
+import { specFileEditedSinceCodeWrote, readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
 import { letPendingSignalArrive, rethrowRunInterruption } from "../platform/runInterruption.js";
 import {
   approvedRouteTierRecordText,
@@ -23,7 +23,7 @@ import {
   type RouterInput,
   type RoutingDecision,
 } from "./routerInput.js";
-import { complexityFileName, requirementsFileName } from "../spec/specFormat.js";
+import { complexityFileName, requirementsFileName } from "../specification/specFormat.js";
 
 export async function resolveComplexityTier(
   routerInput: RouterInput,

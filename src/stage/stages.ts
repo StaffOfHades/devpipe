@@ -17,7 +17,7 @@ import {
   tddPlanFileName,
   ticketsFileName,
   webResearchFileName,
-} from "../spec/specFormat.js";
+} from "../specification/specFormat.js";
 import { tddStubToken, type TestFramework } from "../tdd/tdd.js";
 
 // What code knows about the tdd stage's work, computed by the pipeline from the worktree;

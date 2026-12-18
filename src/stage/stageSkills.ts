@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitOutput } from "../platform/git.js";
-import { excludeFromProject } from "../spec/specRepository.js";
+import { excludeFromProject } from "../specification/specRepository.js";
 
 // Stages load skills from the run directory's .claude/skills only (settingSources is
 // project-only), so the skills devpipe's own prompts depend on travel with devpipe.

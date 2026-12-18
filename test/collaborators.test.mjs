@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fetchMergeRequestStatus } from "../dist/commands/cleanup.js";
 import { publishMergeRequest } from "../dist/pipeline/publish.js";
 import { postStandaloneReview } from "../dist/commands/review.js";
-import { reviewPostBodyFileName } from "../dist/spec/specFormat.js";
+import { reviewPostBodyFileName } from "../dist/specification/specFormat.js";
 import { publishTicketBreakdown } from "../dist/commands/tickets.js";
 import { publishMergeRequestTicketNote } from "../dist/tracker/tracker.js";
 import { ForgeIssueTracker } from "../dist/tracker/forgeIssueTracker.js";

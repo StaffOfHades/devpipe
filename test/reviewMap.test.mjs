@@ -12,16 +12,16 @@ import {
   reviewMapHaltCondition,
   reviewTierOneEntryCap,
   specDocumentLineCap,
-} from "../dist/spec/specFormat.js";
+} from "../dist/specification/specFormat.js";
 import {
   implementModelAfterPreemptedReviewEdge,
   implementResumeFlagsAfterPreemptedReviewEdge,
   reviewGateBeforeVerdictEdge,
   reviewMapHaltDecision,
 } from "../dist/pipeline/reviewGate.js";
-import { reviewMapChangedPaths, reviewMapReport } from "../dist/spec/reviewMapReport.js";
+import { reviewMapChangedPaths, reviewMapReport } from "../dist/specification/reviewMapReport.js";
 import { opusModelIdentifier, sonnetModelIdentifier } from "../dist/routing/router.js";
-import { formatReviewMapReport } from "../dist/spec/reviewMapReport.js";
+import { formatReviewMapReport } from "../dist/specification/reviewMapReport.js";
 import {
   assembleReviewPostBody,
   noteReviewMapConditionInReview,

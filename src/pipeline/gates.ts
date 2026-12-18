@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { PipelineStageDefinition, StageName } from "../stage/stages.js";
 import { confirmTddTestsRed, detectTestFrameworks, readTddRecord } from "../tdd/tdd.js";
 import { paint } from "../platform/terminal.js";
-import { readSpecArtifact } from "../spec/specRepository.js";
+import { readSpecArtifact } from "../specification/specRepository.js";
 import {
   complexityFileName,
   extractMarkerLines,
@@ -14,7 +14,7 @@ import {
   researchFileName,
   solutionFileName,
   tddPlanFileName,
-} from "../spec/specFormat.js";
+} from "../specification/specFormat.js";
 import type { PipelineNodeName } from "./nodes.js";
 import { tddBaseCommitSha } from "./baseCommit.js";
 import { readValidationConfig, runValidationCommands } from "./validation.js";

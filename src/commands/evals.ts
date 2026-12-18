@@ -36,8 +36,8 @@ import {
   reviewFileName,
   reviewVerdict,
   ticketSummaryFileName,
-} from "../spec/specFormat.js";
-import { specsDirectoryName } from "../spec/specRepository.js";
+} from "../specification/specFormat.js";
+import { specsDirectoryName } from "../specification/specRepository.js";
 import type { RunLogEntry } from "../run/runLog.js";
 import {
   askTicketSummary,

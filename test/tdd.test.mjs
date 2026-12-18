@@ -52,7 +52,7 @@ test("AC2: tdd writes only test-shaped worktree paths and only plan.md in the sp
   ]) {
     assert.equal(isTddWritablePath(relativePath), true, relativePath);
   }
-  for (const relativePath of ["src/average.js", "app/models/user.rb", "README.md", "specs/0001-x.md", "src/average.specs.ts", "src/spec.ts", "package.json"]) {
+  for (const relativePath of ["src/average.js", "app/models/user.rb", "README.md", "specs/0001-x.md", "src/average.specs.ts", "src/spec.ts", "src/specification/specFormat.ts", "package.json"]) {
     assert.equal(isTddWritablePath(relativePath), false, relativePath);
   }
 

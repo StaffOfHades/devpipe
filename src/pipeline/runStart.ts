@@ -11,10 +11,10 @@ import {
   specDirectoryPath,
   specsDirectoryName,
   writeSpecFile,
-} from "../spec/specRepository.js";
+} from "../specification/specRepository.js";
 import { runLogRatedRouting, runLogStageEntries, type RunLogEntry, type RunLogTicketContext } from "../run/runLog.js";
 import type { RoutingDecision } from "../routing/routerInput.js";
-import { issueExtrasFileName, issueFileName, taskFileName } from "../spec/specFormat.js";
+import { issueExtrasFileName, issueFileName, taskFileName } from "../specification/specFormat.js";
 import {
   ensureRunWorktree,
   archiveRootForRepository,
