@@ -37,6 +37,8 @@ One line per file: what it owns. Behavior detail lives in the code and in the sp
 - `src/tdd.ts`, `src/tddReporter.ts` — tdd's code side: test-path rule, framework detection, red check and unmark at implement's entry, leftover-marker/placeholder validate check; node:test event reporter injected via NODE_OPTIONS
 - `src/agentSession.ts` — the one `query()` call: headless session run to its result, tool-less call (router, issue summary), token usage reading
 - `src/stageSession.ts` — a stage definition as session options (tools, hooks, effort), `runStage`, `StageRunResult`
+- `src/standaloneStage.ts` — one stage outside the pipeline (`devpipe review`, `devpipe tickets`): route, banner, run, harvest, its run log line
+- `src/reviewMapReport.ts` — the print-only review map check: changed paths, report line
 - `src/interactive.ts` — conversational stage session (TTY only, headless fallback)
 - `src/specFormat.ts` — the spec format's one owner: `specFormatVersion`, marker-line parsers, stamp lines, `lintSpecFolder`
 - `src/specRepository.ts` — working spec folders: exclude line, per-folder repo, commit-on-write, checkpoint commit subject, human-edit detection, stage leftovers

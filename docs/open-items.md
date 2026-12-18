@@ -34,6 +34,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 ### Signals and run start
 
 - Run-start logging and interrupts (0027): SIGINT/SIGTERM in a real stage session and at an interactive prompt (readline forwarding), an interrupted node keeping its finished stage entries, Ctrl+C during a real push, MR or ticket note, a forced spec-less cleanup — unit-tested only, with a fake stage CLI, fake setup commands and fake `git`/`gh`.
+- Standalone stage runner (0041, 2026-12-18): `devpipe review` and `devpipe tickets` on `runStandaloneStage` — only the tickets failure path runs in a test (harvest and run log line); a successful run of either, and the review command end to end, are untried.
 - Pipeline split (0040, 2026-12-18): `src/pipeline.ts` became `src/pipeline/` and `src/routing/tierResolution.ts` by verbatim moves, unit-tested only; no run has executed from the new module paths.
 - Gate table (0039, 2026-12-17): both loops reading `nodeGates`, `nodeAfter` and `unansweredWebQuestions` is unit-tested only (fake CLI runs of the full loop and of `--stages`); no real run has halted or advanced through the table.
 - Session seam (0038, 2026-12-17): the interactive session's move onto `openAgentSession` and `stageSessionOptions` has no test (TTY only) and no live run; the router now turns a thrown session error into a usage-limit halt when the limit was reached, as the summary and stages already did — no test fires it.

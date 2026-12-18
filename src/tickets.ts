@@ -1,17 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { runInteractiveStage } from "./interactive.js";
-import { harvestObservations } from "./observations.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
-import { formatStageBanner, formatStageDone } from "./terminal.js";
-import { resolveComplexityTier } from "./routing/tierResolution.js";
-import { runStage, type StageRunResult } from "./stageSession.js";
-import { modelForStageAtTier, type ComplexityTier } from "./router.js";
-import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "./runLog.js";
-import { levelOneRouterInput, type RoutingDecision } from "./routerInput.js";
+import { runStandaloneStage } from "./standaloneStage.js";
 import { ticketsFileName } from "./specFormat.js";
-import { pipelineStages } from "./stages.js";
 import { projectTracker, type Tracker } from "./tracker.js";
 
 interface TicketProposalSection {
@@ -150,92 +141,27 @@ export async function runTicketBreakdown(
   const documentDirectory = dirname(documentPath);
   const documentText = readFileSync(documentPath, "utf8");
 
-  const ticketsStageDefinition = pipelineStages.find((candidate) => candidate.stageName === "tickets");
-  if (!ticketsStageDefinition) throw new Error("tickets stage definition missing");
-
-  const runStartedAt = new Date();
   installStageSkillsAnnounced(repositoryDirectory);
-  const stageResults: StageRunResult[] = [];
-  let breakdownOutcome = "error: unknown";
-  let complexityTier: ComplexityTier | undefined;
-  let routingDecision: RoutingDecision | undefined;
-  let stageModelIdentifier: string | undefined;
-  try {
-    routingDecision = await resolveComplexityTier(
-      levelOneRouterInput(
-        `Break a document down into tracker tickets: ${basename(documentPath)}\n${documentText.slice(0, 2000)}`,
-      ),
-      repositoryDirectory,
-      documentDirectory,
-      stageResults,
-    );
-    complexityTier = routingDecision.complexityTier;
-    const modelIdentifier = modelForStageAtTier("tickets", complexityTier);
-    stageModelIdentifier = modelIdentifier;
-    const runInteractively = process.stdin.isTTY === true;
-    const stagePrompt = runInteractively
-      ? ticketsStageDefinition.buildInteractivePrompt!(documentDirectory, documentPath)
-      : ticketsStageDefinition.buildPrompt(documentDirectory, documentPath);
-    console.log(formatStageBanner("tickets", modelIdentifier, runInteractively ? "ai+human" : "ai"));
-    const stageResult = runInteractively
-      ? await runInteractiveStage(
-          ticketsStageDefinition,
-          modelIdentifier,
-          stagePrompt,
-          documentDirectory,
-          repositoryDirectory,
-          false,
-        )
-      : await runStage(
-          ticketsStageDefinition,
-          modelIdentifier,
-          stagePrompt,
-          documentDirectory,
-          repositoryDirectory,
-          false,
-        );
-    stageResults.push(stageResult);
-    console.log(formatStageDone("tickets", stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
-
-    const ticketsFilePath = join(documentDirectory, ticketsFileName);
-    const proposedSections = existsSync(ticketsFilePath)
-      ? parseTicketsDocument(readFileSync(ticketsFilePath, "utf8"))
-      : [];
-    breakdownOutcome = `tickets: proposed ${proposedSections.length}`;
-    console.log(`\nProposal written to ${ticketsFilePath} (${proposedSections.length} tickets)`);
-    console.log(`Read (and edit) it, then create the tickets with:\n  devpipe tickets ${documentPathArgument} --post`);
-  } catch (breakdownError) {
-    breakdownOutcome = `error: ${breakdownError instanceof Error ? breakdownError.message : String(breakdownError)}`;
-    throw breakdownError;
-  } finally {
-    // The document folder has no history and one stage writes it, so every new line is the
-    // stage's; a stage that never started leaves nothing of its own to harvest.
-    if (stageModelIdentifier !== undefined) {
-      harvestObservations({
-        workingFolder: documentDirectory,
-        specName: basename(documentDirectory),
-        stageName: "tickets",
-        modelIdentifier: stageModelIdentifier,
-        repositoryPath: repositoryDirectory,
-        attributeWritersByCheckpointCommits: false,
-      });
-    }
-    appendRunLogEntry({
-      schemaVersion: 1,
-      runId: randomUUID(),
-      startedAt: runStartedAt.toISOString(),
-      finishedAt: new Date().toISOString(),
-      repositoryPath: repositoryDirectory,
-      specDirectoryName: basename(documentDirectory),
-      taskDescription: `ticket breakdown: ${documentPath}`,
-      complexityTier: complexityTier ?? null,
-      routing: runLogRouting(routingDecision),
-      resumedFromNode: null,
-      manualStages: ["tickets"],
-      outcome: breakdownOutcome,
-      escalations: [],
-      totalCostUsd: stageResults.reduce((runningTotal, stageResult) => runningTotal + stageResult.costUsd, 0),
-      stages: runLogStageEntries(stageResults),
-    });
-  }
+  await runStandaloneStage({
+    stageName: "tickets",
+    repositoryDirectory,
+    workingFolder: documentDirectory,
+    executionDirectory: repositoryDirectory,
+    routerTaskText: `Break a document down into tracker tickets: ${basename(documentPath)}\n${documentText.slice(0, 2000)}`,
+    runLogTaskDescription: `ticket breakdown: ${documentPath}`,
+    conversationalOnTerminal: true,
+    buildPrompt: (ticketsStageDefinition, runInteractively) =>
+      runInteractively
+        ? ticketsStageDefinition.buildInteractivePrompt!(documentDirectory, documentPath)
+        : ticketsStageDefinition.buildPrompt(documentDirectory, documentPath),
+    reportOutcome: () => {
+      const ticketsFilePath = join(documentDirectory, ticketsFileName);
+      const proposedSections = existsSync(ticketsFilePath)
+        ? parseTicketsDocument(readFileSync(ticketsFilePath, "utf8"))
+        : [];
+      console.log(`\nProposal written to ${ticketsFilePath} (${proposedSections.length} tickets)`);
+      console.log(`Read (and edit) it, then create the tickets with:\n  devpipe tickets ${documentPathArgument} --post`);
+      return `tickets: proposed ${proposedSections.length}`;
+    },
+  });
 }

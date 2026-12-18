@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { pipelineStages, type PipelineStageDefinition, type TddPromptContext } from "../stages.js";
+import type { PipelineStageDefinition, TddPromptContext } from "../stages.js";
 import {
   existingTestFilesChangedByTdd,
   detectTestFrameworks,
@@ -56,10 +56,4 @@ export function stageSessionPrompt(
     return stageDefinition.buildInteractivePrompt(specDirectory, taskDescription, tddPromptContext);
   }
   return defaultStagePrompt(stageDefinition, specDirectory, taskDescription, executionDirectory);
-}
-
-export function stageDefinitionByName(stageName: string): PipelineStageDefinition {
-  const stageDefinition = pipelineStages.find((candidate) => candidate.stageName === stageName);
-  if (!stageDefinition) throw new Error(`unknown stage: ${stageName}`);
-  return stageDefinition;
 }
