@@ -582,6 +582,59 @@ export function implementExitHaltDecision(specDirectory: string): NodeHaltDecisi
   };
 }
 
+export function planExitHaltDecision(specDirectory: string): NodeHaltDecision | undefined {
+  const openQuestionLines = formatUnresolvedMarkerLines(requirementsFileName, readSpecArtifact(specDirectory, requirementsFileName), "OPEN:");
+  if (openQuestionLines.length === 0) return undefined;
+  return { haltReason: "open questions in requirements.md", detailLines: openQuestionLines, resumeNode: "research" };
+}
+
+type NodeGate = (workingDirectory: string, specDirectory: string) => NodeHaltDecision | undefined;
+
+// The gates a node carries on every path through it. The transition loop and a --stages list
+// both read this table, so a hand-picked list picks stages, never gates. Review's gate is
+// reviewGateBeforeVerdictEdge and implement's second one is the validate node: each loop
+// follows those with its own edge (retry and escalate, or halt).
+const nodeGates: Partial<Record<StageName, { entry?: NodeGate; exit?: NodeGate }>> = {
+  plan: { exit: (_workingDirectory, specDirectory) => planExitHaltDecision(specDirectory) },
+  solution: { exit: (_workingDirectory, specDirectory) => solutionGateHaltDecision(specDirectory) },
+  tdd: { entry: tddEntryHaltDecision, exit: tddExitHaltDecision },
+  implement: {
+    entry: implementEntryHaltDecision,
+    exit: (_workingDirectory, specDirectory) => implementExitHaltDecision(specDirectory),
+  },
+};
+
+type GatedNodeName = StageName | PipelineNodeName;
+
+export function nodeEntryHaltDecision(nodeName: GatedNodeName, workingDirectory: string, specDirectory: string): NodeHaltDecision | undefined {
+  return nodeName === "validate" ? undefined : nodeGates[nodeName]?.entry?.(workingDirectory, specDirectory);
+}
+
+// Read after the node's NEEDS-WEB round, so a question web-research answered never halts.
+export function nodeExitHaltDecision(nodeName: GatedNodeName, workingDirectory: string, specDirectory: string): NodeHaltDecision | undefined {
+  return nodeName === "validate" ? undefined : nodeGates[nodeName]?.exit?.(workingDirectory, specDirectory);
+}
+
+// Only plan and research may ask for web research, each in its own output document.
+const webQuestionDocuments: Partial<Record<GatedNodeName, string>> = { plan: requirementsFileName, research: researchFileName };
+
+function unansweredWebQuestions(nodeName: GatedNodeName, specDirectory: string): string[] {
+  const documentFileName = webQuestionDocuments[nodeName];
+  if (documentFileName === undefined) return [];
+  return extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, documentFileName), "NEEDS-WEB:");
+}
+
+// The edge a node leaves by once its gates pass; a tier that skips a node leaves by the same
+// one. Validate, review and merge-request are absent: validate leaves by its result, review by
+// its verdict, and merge-request ends the run.
+const nodeAfter: Partial<Record<PipelineNodeName, PipelineNodeName>> = {
+  plan: "research",
+  research: "solution",
+  solution: "tdd",
+  tdd: "implement",
+  implement: "validate",
+};
+
 function stageRunsInteractively(stageDefinition: PipelineStageDefinition, interactiveEnabled: boolean): boolean {
   return interactiveEnabled && stageDefinition.interactive === true && process.stdin.isTTY === true;
 }
@@ -1269,16 +1322,14 @@ export async function runPipeline(
     runStepTracker.currentStep = currentNode;
     if (stageSkippedAtTier(currentNode, complexityTier)) {
       announceTrivialTierSkip(currentNode, specDirectory);
-      currentNode = currentNode === "solution" ? "tdd" : "implement";
+      const nodeAfterSkippedNode = nodeAfter[currentNode];
+      // Staying on the node would skip it again forever.
+      if (nodeAfterSkippedNode === undefined) throw new Error(`${currentNode} is skipped at the ${complexityTier} tier but no node follows it`);
+      currentNode = nodeAfterSkippedNode;
       continue;
     }
 
-    const nodeEntryHalt =
-      currentNode === "tdd"
-        ? tddEntryHaltDecision(executionDirectory, specDirectory)
-        : currentNode === "implement"
-          ? implementEntryHaltDecision(executionDirectory, specDirectory)
-          : undefined;
+    const nodeEntryHalt = nodeEntryHaltDecision(currentNode, executionDirectory, specDirectory);
     if (nodeEntryHalt) {
       pipelineOutcome = haltPipeline(nodeEntryHalt.haltReason, nodeEntryHalt.detailLines, specDirectory, nodeEntryHalt.resumeNode, persistentResumeFlags);
       return stageResults;
@@ -1361,72 +1412,48 @@ export async function runPipeline(
       return stageResults;
     }
 
-    if (currentNode === "plan" || currentNode === "research") {
-      const emittedArtifactFileName = currentNode === "plan" ? requirementsFileName : researchFileName;
-      const needsWebQuestions = extractUnresolvedMarkerLines(
-        readSpecArtifact(specDirectory, emittedArtifactFileName),
-        "NEEDS-WEB:",
-      );
-      if (needsWebQuestions.length > 0) {
-        if (webResearchCompletedStages.has(currentNode)) {
-          console.log(
-            `web-research: NEEDS-WEB lines remain in ${emittedArtifactFileName} after one round — continuing (cap 1 per stage)`,
-          );
-        } else {
-          webResearchCompletedStages.add(currentNode);
-          runStepTracker.currentStep = "web-research";
-          const webResearchStage = stageDefinitionByName("web-research");
-          const webResearchOutputHalt = await runAgentNode(
-            "web-research",
-            modelForStageAtTier("web-research", complexityTier),
-            webResearchStage.buildPrompt(specDirectory, needsWebQuestions.join("\n")),
-            stageLocation,
-            stageResults,
-          );
-          if (webResearchOutputHalt) {
-            pipelineOutcome = haltPipeline(webResearchOutputHalt, [], specDirectory, currentNode, persistentResumeFlags);
-            return stageResults;
-          }
-          retryContextFileName = webResearchFileName;
-          continue;
+    const needsWebQuestions = unansweredWebQuestions(currentNode, specDirectory);
+    if (needsWebQuestions.length > 0) {
+      if (webResearchCompletedStages.has(currentNode)) {
+        console.log(
+          `web-research: NEEDS-WEB lines remain in ${webQuestionDocuments[currentNode]} after one round — continuing (cap 1 per stage)`,
+        );
+      } else {
+        webResearchCompletedStages.add(currentNode);
+        runStepTracker.currentStep = "web-research";
+        const webResearchStage = stageDefinitionByName("web-research");
+        const webResearchOutputHalt = await runAgentNode(
+          "web-research",
+          modelForStageAtTier("web-research", complexityTier),
+          webResearchStage.buildPrompt(specDirectory, needsWebQuestions.join("\n")),
+          stageLocation,
+          stageResults,
+        );
+        if (webResearchOutputHalt) {
+          pipelineOutcome = haltPipeline(webResearchOutputHalt, [], specDirectory, currentNode, persistentResumeFlags);
+          return stageResults;
         }
+        retryContextFileName = webResearchFileName;
+        continue;
       }
     }
 
-    if (currentNode === "plan") {
-      const openQuestionLines = formatUnresolvedMarkerLines(requirementsFileName, readSpecArtifact(specDirectory, requirementsFileName), "OPEN:");
-      if (openQuestionLines.length > 0) {
-        pipelineOutcome = haltPipeline(
-          "open questions in requirements.md",
-          openQuestionLines,
-          specDirectory,
-          "research",
-          persistentResumeFlags,
-        );
-        return stageResults;
-      }
-      currentNode = "research";
-    } else if (currentNode === "research") {
-      currentNode = "solution";
-    } else if (currentNode === "solution" || currentNode === "tdd" || currentNode === "implement") {
-      const nodeExitHalt =
-        currentNode === "solution"
-          ? solutionGateHaltDecision(specDirectory)
-          : currentNode === "tdd"
-            ? tddExitHaltDecision(executionDirectory, specDirectory)
-            : implementExitHaltDecision(specDirectory);
-      if (nodeExitHalt) {
-        // usageLimitResumeFlags still holds this node's attempt flags: implement's model survives.
-        pipelineOutcome = haltPipeline(
-          nodeExitHalt.haltReason,
-          nodeExitHalt.detailLines,
-          specDirectory,
-          nodeExitHalt.resumeNode,
-          nodeExitHalt.resumeNode === "implement" ? usageLimitResumeFlags : persistentResumeFlags,
-        );
-        return stageResults;
-      }
-      currentNode = currentNode === "solution" ? "tdd" : currentNode === "tdd" ? "implement" : "validate";
+    const nodeExitHalt = nodeExitHaltDecision(currentNode, executionDirectory, specDirectory);
+    if (nodeExitHalt) {
+      // usageLimitResumeFlags still holds this node's attempt flags: implement's model survives.
+      pipelineOutcome = haltPipeline(
+        nodeExitHalt.haltReason,
+        nodeExitHalt.detailLines,
+        specDirectory,
+        nodeExitHalt.resumeNode,
+        nodeExitHalt.resumeNode === "implement" ? usageLimitResumeFlags : persistentResumeFlags,
+      );
+      return stageResults;
+    }
+
+    const nextNode = nodeAfter[currentNode];
+    if (nextNode !== undefined) {
+      currentNode = nextNode;
     } else if (currentNode === "review") {
       const reviewGate = reviewGateBeforeVerdictEdge(
         specDirectory,
@@ -1949,12 +1976,7 @@ async function runManualStageSequence(
       announceTrivialTierSkip(stageDefinition.stageName, specDirectory);
       continue;
     }
-    const nodeEntryHalt =
-      stageDefinition.stageName === "tdd"
-        ? tddEntryHaltDecision(workingDirectory, specDirectory)
-        : stageDefinition.stageName === "implement"
-          ? implementEntryHaltDecision(workingDirectory, specDirectory)
-          : undefined;
+    const nodeEntryHalt = nodeEntryHaltDecision(stageDefinition.stageName, workingDirectory, specDirectory);
     if (nodeEntryHalt) {
       return haltPipeline(nodeEntryHalt.haltReason, nodeEntryHalt.detailLines, specDirectory, nodeEntryHalt.resumeNode, persistentResumeFlags);
     }
@@ -1983,15 +2005,8 @@ async function runManualStageSequence(
 
     // The NEEDS-WEB edge of the full pipeline, one round: web-research answers, then the
     // emitting stage folds the answers in. A list that names web-research runs it as listed.
-    if (
-      (stageDefinition.stageName === "plan" || stageDefinition.stageName === "research") &&
-      !onlyStages.includes("web-research") &&
-      stageDefinition.buildRetryPrompt
-    ) {
-      const needsWebQuestions = extractUnresolvedMarkerLines(
-        readSpecArtifact(specDirectory, stageDefinition.outputArtifact),
-        "NEEDS-WEB:",
-      );
+    if (!onlyStages.includes("web-research") && stageDefinition.buildRetryPrompt) {
+      const needsWebQuestions = unansweredWebQuestions(stageDefinition.stageName, specDirectory);
       if (needsWebQuestions.length > 0) {
         runStepTracker.currentStep = "web-research";
         const webResearchOutputHalt =
@@ -2021,11 +2036,11 @@ async function runManualStageSequence(
       }
     }
 
+    const nodeExitHalt = nodeExitHaltDecision(stageDefinition.stageName, workingDirectory, specDirectory);
+    if (nodeExitHalt) {
+      return haltPipeline(nodeExitHalt.haltReason, nodeExitHalt.detailLines, specDirectory, nodeExitHalt.resumeNode, persistentResumeFlags);
+    }
     if (stageDefinition.stageName === "plan") {
-      const openQuestionLines = formatUnresolvedMarkerLines(requirementsFileName, readSpecArtifact(specDirectory, requirementsFileName), "OPEN:");
-      if (openQuestionLines.length > 0) {
-        return haltPipeline("open questions in requirements.md", openQuestionLines, specDirectory, "research", persistentResumeFlags);
-      }
       // AC3b: a list holding plan and a later stage rates twice; plan alone rates once.
       const stagesAfterPlan = requestedStageNames.slice(requestedStageNames.indexOf("plan") + 1);
       if (stagesAfterPlan.length > 0) {
@@ -2040,17 +2055,6 @@ async function runManualStageSequence(
           );
         }
       }
-    }
-    const nodeExitHalt =
-      stageDefinition.stageName === "solution"
-        ? solutionGateHaltDecision(specDirectory)
-        : stageDefinition.stageName === "tdd"
-          ? tddExitHaltDecision(workingDirectory, specDirectory)
-          : stageDefinition.stageName === "implement"
-            ? implementExitHaltDecision(specDirectory)
-            : undefined;
-    if (nodeExitHalt) {
-      return haltPipeline(nodeExitHalt.haltReason, nodeExitHalt.detailLines, specDirectory, nodeExitHalt.resumeNode, persistentResumeFlags);
     }
     // A hand-picked stage list picks stages, not gates: implement is still followed by the
     // validate code gate, and a review without a verdict never reaches merge-request.
