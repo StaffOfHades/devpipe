@@ -1,14 +1,10 @@
-import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { forgeIssueMarkdown, parseMergeRequestNumber, requireProjectForge, type Forge, type ForgeMergeRequest } from "./forge.js";
 import { gitOutput } from "./git.js";
-import { harvestObservations } from "./observations.js";
 import { installStageSkillsAnnounced } from "./stageSkills.js";
-import { formatStageBanner, formatStageDone } from "./terminal.js";
-import { reviewMapChangedPaths, reviewMapReport } from "./pipeline/reviewGate.js";
-import { resolveComplexityTier } from "./routing/tierResolution.js";
-import { runStage, type StageRunResult } from "./stageSession.js";
+import { reviewMapChangedPaths, reviewMapReport } from "./reviewMapReport.js";
+import { runStandaloneStage } from "./standaloneStage.js";
 import {
   issueFileName,
   mergeRequestRecordFileName,
@@ -19,10 +15,7 @@ import {
   reviewPostBodyFileName,
   reviewVerdict,
 } from "./specFormat.js";
-import { modelForStageAtTier, type ComplexityTier } from "./router.js";
-import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "./runLog.js";
-import { levelOneRouterInput, type RoutingDecision } from "./routerInput.js";
-import { observationsInstruction, pipelineStages, reviewMapInstruction } from "./stages.js";
+import { observationsInstruction, reviewMapInstruction } from "./stages.js";
 import { reviewsRootForRepository, worktreesRootForRepository } from "./worktree.js";
 
 function ensureReviewWorktree(repositoryDirectory: string, forge: Forge, mergeRequest: ForgeMergeRequest): string {
@@ -141,85 +134,33 @@ export async function runStandaloneReview(
   // Standalone keeps no rounds, so an earlier run's map would otherwise describe this diff.
   for (const mapFileName of reviewMapFileNames) rmSync(join(reviewWorkspace, mapFileName), { force: true });
 
-  const runStartedAt = new Date();
-  const stageResults: StageRunResult[] = [];
-  let reviewOutcome = "error: unknown";
-  let complexityTier: ComplexityTier | undefined;
-  let routingDecision: RoutingDecision | undefined;
-  let stageModelIdentifier: string | undefined;
-  try {
-    const routerTaskText =
+  await runStandaloneStage({
+    stageName: "review",
+    repositoryDirectory,
+    workingFolder: reviewWorkspace,
+    executionDirectory: worktreePath,
+    routerTaskText:
       `Review merge request: ${mergeRequest.title}\n${mergeRequest.body.slice(0, 2000)}\n\n` +
-      `Diff stat:\n${diffStat}`;
-    routingDecision = await resolveComplexityTier(
-      levelOneRouterInput(routerTaskText),
-      worktreePath,
-      reviewWorkspace,
-      stageResults,
-    );
-    complexityTier = routingDecision.complexityTier;
-
-    const reviewStageDefinition = pipelineStages.find((candidate) => candidate.stageName === "review");
-    if (!reviewStageDefinition) throw new Error("review stage definition missing");
-    const modelIdentifier = modelForStageAtTier("review", complexityTier);
-    stageModelIdentifier = modelIdentifier;
-    console.log(formatStageBanner("review", `${modelIdentifier}, standalone`, "ai"));
-    const stageResult = await runStage(
-      reviewStageDefinition,
-      modelIdentifier,
-      buildStandaloneReviewPrompt(reviewWorkspace, baseReference, issueMarkdown !== undefined),
-      reviewWorkspace,
-      worktreePath,
-      false,
-    );
-    stageResults.push(stageResult);
-    console.log(formatStageDone("review", stageResult.costUsd, stageResult.numTurns, stageResult.durationMs));
-
-    console.log(reviewMapReport(reviewWorkspace, () => reviewMapChangedPaths(worktreePath, `${baseReference}...HEAD`)));
-    const verdict = reviewVerdict(readFileSync(join(reviewWorkspace, reviewFileName), "utf8"));
-    const reviewOpensWithDevpipeNote = noteReviewMapConditionInReview(reviewWorkspace);
-    reviewOutcome = `review: ${verdict}`;
-    console.log(`\nVERDICT: ${verdict}`);
-    console.log(`Review written to ${join(reviewWorkspace, reviewFileName)}`);
-    console.log(
-      `Read (and edit) it and the review-tier-*.md / review-coverage.md map beside it — --post publishes them together` +
-        `${reviewOpensWithDevpipeNote ? ", the devpipe note line included unless you delete it" : ""}:\n` +
-        `  devpipe review ${mergeRequest.mergeRequestNumber} --post` +
-        `${verdict !== "MISSING" ? " [--formal]" : ""}`,
-    );
-  } catch (reviewError) {
-    reviewOutcome = `error: ${reviewError instanceof Error ? reviewError.message : String(reviewError)}`;
-    throw reviewError;
-  } finally {
-    // Same rule as a tickets run: no history in the workspace, one stage writing it.
-    if (stageModelIdentifier !== undefined) {
-      harvestObservations({
-        workingFolder: reviewWorkspace,
-        specName: basename(reviewWorkspace),
-        stageName: "review",
-        modelIdentifier: stageModelIdentifier,
-        repositoryPath: repositoryDirectory,
-        attributeWritersByCheckpointCommits: false,
-      });
-    }
-    appendRunLogEntry({
-      schemaVersion: 1,
-      runId: randomUUID(),
-      startedAt: runStartedAt.toISOString(),
-      finishedAt: new Date().toISOString(),
-      repositoryPath: repositoryDirectory,
-      specDirectoryName: basename(reviewWorkspace),
-      taskDescription: `standalone review: ${mergeRequest.url}`,
-      complexityTier: complexityTier ?? null,
-      routing: runLogRouting(routingDecision),
-      resumedFromNode: null,
-      manualStages: ["review"],
-      outcome: reviewOutcome,
-      escalations: [],
-      totalCostUsd: stageResults.reduce((runningTotal, stageResult) => runningTotal + stageResult.costUsd, 0),
-      stages: runLogStageEntries(stageResults),
-    });
-  }
+      `Diff stat:\n${diffStat}`,
+    runLogTaskDescription: `standalone review: ${mergeRequest.url}`,
+    bannerModelNote: "standalone",
+    conversationalOnTerminal: false,
+    buildPrompt: () => buildStandaloneReviewPrompt(reviewWorkspace, baseReference, issueMarkdown !== undefined),
+    reportOutcome: () => {
+      console.log(reviewMapReport(reviewWorkspace, () => reviewMapChangedPaths(worktreePath, `${baseReference}...HEAD`)));
+      const verdict = reviewVerdict(readFileSync(join(reviewWorkspace, reviewFileName), "utf8"));
+      const reviewOpensWithDevpipeNote = noteReviewMapConditionInReview(reviewWorkspace);
+      console.log(`\nVERDICT: ${verdict}`);
+      console.log(`Review written to ${join(reviewWorkspace, reviewFileName)}`);
+      console.log(
+        `Read (and edit) it and the review-tier-*.md / review-coverage.md map beside it — --post publishes them together` +
+          `${reviewOpensWithDevpipeNote ? ", the devpipe note line included unless you delete it" : ""}:\n` +
+          `  devpipe review ${mergeRequest.mergeRequestNumber} --post` +
+          `${verdict !== "MISSING" ? " [--formal]" : ""}`,
+      );
+      return `review: ${verdict}`;
+    },
+  });
 }
 
 // GitHub documents no figure; its 422 text says 65,536 characters and probes measured 262,144

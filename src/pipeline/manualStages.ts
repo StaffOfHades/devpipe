@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { pipelineStages } from "../stages.js";
+import { pipelineStages, stageDefinitionByName } from "../stages.js";
 import { formatStageBanner, paint } from "../terminal.js";
 import { UsageLimitReachedError } from "../claudeCli.js";
 import { modelForStageAtTier, requirementsRoutingStepName, type ComplexityTier } from "../router.js";
@@ -9,7 +9,7 @@ import { writeSpecFile } from "../specRepository.js";
 import { validationFileName, webResearchFileName } from "../specFormat.js";
 import type { PipelineNodeName } from "./nodes.js";
 import { recordedBaseCommitSha } from "./baseCommit.js";
-import { stageSessionPrompt, stageDefinitionByName } from "./stagePrompt.js";
+import { stageSessionPrompt } from "./stagePrompt.js";
 import { runValidationNode } from "./validation.js";
 import { stageSkippedAtTier, announceTrivialTierSkip } from "./tierSkip.js";
 import { nodeEntryHaltDecision, nodeExitHaltDecision, unansweredWebQuestions } from "./gates.js";
