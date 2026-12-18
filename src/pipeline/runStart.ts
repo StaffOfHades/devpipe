@@ -14,7 +14,7 @@ import {
 } from "../specification/specRepository.js";
 import { runLogRatedRouting, runLogStageEntries, type RunLogEntry, type RunLogTicketContext } from "../run/runLog.js";
 import type { RoutingDecision } from "../routing/routerInput.js";
-import { issueExtrasFileName, issueFileName, taskFileName } from "../specification/specFormat.js";
+import { issueExtrasFileName, issueFileName, taskFileName } from "../specification/specFileNames.js";
 import {
   ensureRunWorktree,
   archiveRootForRepository,

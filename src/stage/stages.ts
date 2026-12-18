@@ -13,12 +13,13 @@ import {
   reviewFileName,
   reviewTierFileNames,
   solutionFileName,
-  specDocumentLineCap,
   tddPlanFileName,
   ticketsFileName,
   webResearchFileName,
-} from "../specification/specFormat.js";
-import { tddStubToken, type TestFramework } from "../tdd/tdd.js";
+} from "../specification/specFileNames.js";
+import { specDocumentLineCap } from "../specification/specFormat.js";
+import { tddStubToken } from "../tdd/tddPaths.js";
+import type { TestFramework } from "../tdd/testFrameworks.js";
 
 // What code knows about the tdd stage's work, computed by the pipeline from the worktree;
 // each stage's prompt takes only the part it needs.
