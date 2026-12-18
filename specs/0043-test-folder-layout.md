@@ -28,4 +28,5 @@ DECIDED: no file is split — several span layers (stageGates, tdd, reviewMap) a
 
 ## Verification
 
-- 2026-12-18, unit: `npm test` from an emptied `dist/` runs the same 468 tests. Two of three full runs were green; one failed a single Ctrl+C-during-setup test in `test/pipeline/runInterruption.test.mjs`, which passed three times run alone — a timing test under parallel load, not reproduced.
+- 2026-12-18, unit: `npm test` from an emptied `dist/` runs the same 468 tests. Two of three full runs were green; one failed a single Ctrl+C-during-setup test in `test/pipeline/runInterruption.test.mjs`, which passed three times run alone — a timing test under parallel load.
+- 2026-12-18, unit: ten alternating full runs each — master 0 failed, this branch 1 failed, the same test. Its setup command slept 5 s against a 5 s exit limit; the sleep is now 30 s, and ten further full runs were green. Ten runs do not prove a one-in-ten failure gone, and the failing assertion was never captured.

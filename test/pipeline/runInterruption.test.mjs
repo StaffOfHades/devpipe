@@ -159,7 +159,7 @@ function assertOneInterruptLine(fixture, interruption, expectedOutcome, expected
 test("Ctrl+C (SIGINT to the process group) during a setup command logs one interrupt line naming setup and exits non-zero promptly", async () => {
   const scratchDirectory = mkdtempSync(join(tmpdir(), "devpipe-interrupt-setup-"));
   const setupStartedPath = join(scratchDirectory, "setup-started");
-  const fixture = interruptibleCheckout({ setupCommand: `touch "${setupStartedPath}" && sleep 5 && false` });
+  const fixture = interruptibleCheckout({ setupCommand: `touch "${setupStartedPath}" && sleep 30 && false` });
 
   const interruption = await interruptDevpipe(fixture, ["add thing", "--no-interactive"], {
     readyPath: setupStartedPath,
