@@ -80,7 +80,7 @@ function tddRoundFiles(repositoryDirectory: string, tddRecord: TddRecord): TddRo
     });
 }
 
-export function addedLineTexts(roundFile: TddRoundFile): string[] {
+function addedLineTexts(roundFile: TddRoundFile): string[] {
   return roundFile.currentText.split("\n").filter((_lineText, lineIndex) => roundFile.addedLineNumbers.has(lineIndex + 1));
 }
 

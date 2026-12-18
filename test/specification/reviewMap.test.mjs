@@ -9,8 +9,9 @@ import {
   parseReviewMapEntries,
   reviewMapFindings,
   reviewMapHaltCondition,
+  reviewTierOneEntryCap,
 } from "../../dist/specification/reviewMap.js";
-import { reviewMapFileNames, reviewTierOneEntryCap } from "../../dist/specification/specFileNames.js";
+import { reviewMapFileNames } from "../../dist/specification/specFileNames.js";
 import { specDocumentLineCap } from "../../dist/specification/specFormat.js";
 import {
   implementModelAfterPreemptedReviewEdge,

@@ -1,13 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { specDocumentLineCap } from "./specFormat.js";
-import {
-  reviewMapFileNames,
-  reviewTierFileNames,
-  reviewTierOneFileName,
-  reviewTierOneEntryCap,
-} from "./specFileNames.js";
-import { documentLineCount } from "./specLint.js";
+import { documentLineCount, specDocumentLineCap } from "./specFormat.js";
+import { reviewMapFileNames, reviewTierFileNames, reviewTierOneFileName } from "./specFileNames.js";
 import { listItemPattern } from "./specMarkers.js";
 
 export interface ReviewMapEntry {
@@ -186,6 +180,8 @@ export function reviewMapFindings(changedPaths: string[], specDirectory: string)
       .map(([placedPath]) => placedPath),
   };
 }
+
+export const reviewTierOneEntryCap = 4;
 
 // The AC8 conditions: each asks the human for next steps. Only a missing tier 1 file needs a
 // new review — the cap cannot be checked without it; the others are judged on the map as written.
