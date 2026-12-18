@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseMergeRequestDocument, pushRunBranch } from "../dist/publish.js";
+import { parseMergeRequestDocument, pushRunBranch } from "../dist/pipeline/publish.js";
 
 function git(repositoryDirectory, ...gitArguments) {
   return execFileSync("git", gitArguments, { cwd: repositoryDirectory, stdio: "pipe" }).toString().trim();

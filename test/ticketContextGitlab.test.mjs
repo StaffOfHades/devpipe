@@ -8,9 +8,9 @@ import {
   markdownSection,
   trackerRepository,
 } from "./helpers/fakeTrackerCli.mjs";
-import { maximumFullChildTickets } from "../dist/trackers/ticketContext.js";
+import { maximumFullChildTickets } from "../dist/tracker/ticketContext.js";
 
-const trackerModulePath = "../dist/tracker.js";
+const trackerModulePath = "../dist/tracker/tracker.js";
 const projectUrl = "https://gitlab.com/group/project";
 
 // Work-item hierarchy stub (UNCONFIRMED shape, web-research.md §2): the fake answers every

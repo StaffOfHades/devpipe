@@ -25,10 +25,10 @@ writeFileSync(
 process.env.DEVPIPE_CLAUDE_BINARY = fakeClaudeBinaryPath;
 
 const pipelineModulePath = "../dist/pipeline/runPipeline.js";
-const ticketSummaryModulePath = "../dist/ticketSummary.js";
-const claudeCliModulePath = "../dist/claudeCli.js";
-const runInterruptionModulePath = "../dist/runInterruption.js";
-const specRepositoryModulePath = "../dist/specRepository.js";
+const ticketSummaryModulePath = "../dist/routing/ticketSummary.js";
+const claudeCliModulePath = "../dist/agent/claudeCli.js";
+const runInterruptionModulePath = "../dist/platform/runInterruption.js";
+const specRepositoryModulePath = "../dist/specification/specRepository.js";
 
 const taskText = "Implement github ticket #27: Fetch ticket context. The full ticket text is in the spec directory's issue.md.";
 const issueHeader = "# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\n\n";
@@ -351,7 +351,7 @@ test("an owner's trim of a halted summary is committed as `human: edit issue-sum
 
 test("askTicketSummary makes one query() on the summary model with no tools and no MCP server (AC2)", async () => {
   const { askTicketSummary, ticketSummaryModelIdentifier } = await import(ticketSummaryModulePath);
-  const { sonnetModelIdentifier } = await import("../dist/router.js");
+  const { sonnetModelIdentifier } = await import("../dist/routing/router.js");
   assert.equal(ticketSummaryModelIdentifier, sonnetModelIdentifier);
   writeFileSync(claudeArgumentLogPath, "");
   const workingDirectory = mkdtempSync(join(tmpdir(), "devpipe-summary-ask-"));

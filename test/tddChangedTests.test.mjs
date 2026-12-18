@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { confirmTddTestsRed, existingTestFilesChangedByTdd, tddValidationFailures } from "../dist/tdd.js";
-import { pipelineStages } from "../dist/stages.js";
+import { confirmTddTestsRed, existingTestFilesChangedByTdd, tddValidationFailures } from "../dist/tdd/tdd.js";
+import { pipelineStages } from "../dist/stage/stages.js";
 
 function gitIn(directory, ...gitArguments) {
   return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...gitArguments], { cwd: directory, stdio: "pipe" }).toString().trim();

@@ -13,9 +13,9 @@ import {
   maximumFullLinkedTickets,
   maximumRecordedComments,
   maximumRecordedTextCharacters,
-} from "../dist/trackers/ticketContext.js";
+} from "../dist/tracker/ticketContext.js";
 
-const trackerModulePath = "../dist/tracker.js";
+const trackerModulePath = "../dist/tracker/tracker.js";
 const truncationMarker = (fullTextUrl) => `[truncated at ${maximumRecordedTextCharacters} chars — full text: ${fullTextUrl}]`;
 
 const issueUrl = (repositoryAndNumber) => {

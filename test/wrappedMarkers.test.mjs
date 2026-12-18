@@ -8,8 +8,8 @@ import {
   formatUnresolvedMarkerLines,
   lintSpecFolder,
   locateUnresolvedMarkerLines,
-} from "../dist/specFormat.js";
-import { openQuestionListLines } from "../dist/interactive.js";
+} from "../dist/specification/specFormat.js";
+import { openQuestionListLines } from "../dist/stage/interactive.js";
 import { runValidationCommands } from "../dist/pipeline/validation.js";
 
 // The 2026-11-28 solution session: a hard-wrapped sentence put OPEN: at a line start and

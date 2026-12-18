@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileWriteDenialReason, bashDenialReason } from "../dist/guardrails.js";
+import { fileWriteDenialReason, bashDenialReason } from "../dist/stage/guardrails.js";
 import {
   addedLineNumbersOfDiff,
   confirmTddTestsRed,
@@ -16,7 +16,7 @@ import {
   tddFilesChangedSinceUnmark,
   tddUnmarkCommitSubject,
   tddValidationFailures,
-} from "../dist/tdd.js";
+} from "../dist/tdd/tdd.js";
 import {
   implementEntryHaltDecision,
   implementExitHaltDecision,
@@ -27,8 +27,8 @@ import {
 import { pipelineNodeNames } from "../dist/pipeline/nodes.js";
 import { runValidationNode } from "../dist/pipeline/validation.js";
 import { stageSkippedAtTier } from "../dist/pipeline/tierSkip.js";
-import { pipelineStages } from "../dist/stages.js";
-import { RunInterruptedError } from "../dist/runInterruption.js";
+import { pipelineStages } from "../dist/stage/stages.js";
+import { RunInterruptedError } from "../dist/platform/runInterruption.js";
 
 const temporaryDirectory = (prefix = "devpipe-tdd-test-") => mkdtempSync(join(tmpdir(), prefix));
 const denied = (reason) => assert.ok(reason !== undefined, "expected a denial");
@@ -52,7 +52,7 @@ test("AC2: tdd writes only test-shaped worktree paths and only plan.md in the sp
   ]) {
     assert.equal(isTddWritablePath(relativePath), true, relativePath);
   }
-  for (const relativePath of ["src/average.js", "app/models/user.rb", "README.md", "specs/0001-x.md", "src/average.specs.ts", "src/spec.ts", "package.json"]) {
+  for (const relativePath of ["src/average.js", "app/models/user.rb", "README.md", "specs/0001-x.md", "src/average.specs.ts", "src/spec.ts", "src/specification/specFormat.ts", "package.json"]) {
     assert.equal(isTddWritablePath(relativePath), false, relativePath);
   }
 

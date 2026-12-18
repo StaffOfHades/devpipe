@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { paint } from "../terminal.js";
+import { paint } from "../platform/terminal.js";
 import type { PipelineNodeName } from "./nodes.js";
 
 export function issueResumeFlagsOf(issueReference: string | undefined): string {

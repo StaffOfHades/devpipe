@@ -1,9 +1,10 @@
 import { basename, join } from "node:path";
-import { stageDefinitionByName, type PipelineStageDefinition } from "../stages.js";
-import { formatStageBanner, formatStageDone, formatStageLintReport, paint, type StagePosition } from "../terminal.js";
-import { runInteractiveStage } from "../interactive.js";
-import { runStage, type StageRunResult } from "../stageSession.js";
-import { harvestObservations } from "../observations.js";
+import { stageDefinitionByName, type PipelineStageDefinition } from "../stage/stages.js";
+import { formatStageBanner, formatStageDone, paint, type StagePosition } from "../platform/terminal.js";
+import { formatStageLintReport } from "../specification/specLintReport.js";
+import { runInteractiveStage } from "../stage/interactive.js";
+import { runStage, type StageRunResult } from "../stage/stageSession.js";
+import { harvestObservations } from "../run/observations.js";
 import {
   canonicalPath,
   checkpointCommitSubject,
@@ -14,19 +15,19 @@ import {
   setAsideStageLeftovers,
   uncommittedRepositoryEntries,
   humanEditNotice,
-} from "../specRepository.js";
-import { RunInterruptedError } from "../runInterruption.js";
+} from "../specification/specRepository.js";
+import { RunInterruptedError } from "../platform/runInterruption.js";
 import {
   changedSpecDocuments,
   lintSpecFolder,
   snapshotSpecDocuments,
   type SpecDocumentSnapshot,
-} from "../specFormat.js";
-import { devpipeHomeDirectory } from "../worktree.js";
+} from "../specification/specFormat.js";
+import { devpipeHomeDirectory } from "../platform/worktree.js";
 import type { PipelineNodeName } from "./nodes.js";
 import { readBaseCommitSha } from "./baseCommit.js";
 import { stageOutputHaltReason } from "./gates.js";
-import { reviewMapChangedPaths, reviewMapReport } from "../reviewMapReport.js";
+import { reviewMapChangedPaths, reviewMapReport } from "../specification/reviewMapReport.js";
 
 export function stageRunsInteractively(stageDefinition: PipelineStageDefinition, interactiveEnabled: boolean): boolean {
   return interactiveEnabled && stageDefinition.interactive === true && process.stdin.isTTY === true;

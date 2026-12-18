@@ -7,10 +7,10 @@ import { fileURLToPath } from "node:url";
 
 // specs/0032 router evals: a task may rate a requirements document beside a given first rating.
 // requirementsFile is relative to the evals directory (the tasks directory's parent).
-const evalsModulePath = "../dist/evals.js";
-const routerInputModulePath = "../dist/routerInput.js";
+const evalsModulePath = "../dist/commands/evals.js";
+const routerInputModulePath = "../dist/routing/routerInput.js";
 const committedTasksDirectory = join(dirname(fileURLToPath(import.meta.url)), "..", "evals", "tasks");
-const { complexityTiers } = await import("../dist/router.js");
+const { complexityTiers } = await import("../dist/routing/router.js");
 
 const requirementsText = "# 0001 — Add clamp\n\n## Acceptance criteria\n\n1. clamp(value, low, high) bounds value to [low, high].\n";
 

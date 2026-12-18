@@ -119,7 +119,7 @@ async function withPathFirst(directory, callback) {
 }
 
 test("a `gh pr view` killed by Ctrl+C stops publishing: no `gh pr create` follows and the interrupt propagates", async () => {
-  const { publishMergeRequest } = await import("../dist/publish.js");
+  const { publishMergeRequest } = await import("../dist/pipeline/publish.js");
   const { fakeBinDirectory, ghCallLogPath, repositoryDirectory } = publishFixture({ pushDies: false });
 
   await withPathFirst(fakeBinDirectory, () => {
@@ -134,7 +134,7 @@ test("a `gh pr view` killed by Ctrl+C stops publishing: no `gh pr create` follow
 });
 
 test("a `git push` killed by Ctrl+C propagates as an interrupt, not PUSH-SKIPPED, and opens no MR", async () => {
-  const { publishMergeRequest } = await import("../dist/publish.js");
+  const { publishMergeRequest } = await import("../dist/pipeline/publish.js");
   const { fakeBinDirectory, ghCallLogPath, repositoryDirectory } = publishFixture({ pushDies: true });
 
   await withPathFirst(fakeBinDirectory, () => {

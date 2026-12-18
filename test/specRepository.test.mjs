@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createBashSpecCheckpointHook, createGitCheckpointHook } from "../dist/hooks.js";
+import { createBashSpecCheckpointHook, createGitCheckpointHook } from "../dist/stage/hooks.js";
 import {
   collectHumanSpecEdits,
   ensureSpecRepository,
@@ -12,7 +12,7 @@ import {
   migrateLegacySpecLayout,
   specDirectoryPath,
   writeSpecFile,
-} from "../dist/specRepository.js";
+} from "../dist/specification/specRepository.js";
 
 const specDirectoryName = "0002-add-thing";
 
@@ -164,8 +164,8 @@ test("non-owning stages checkpoint only the file they wrote; each review round s
   const { mkdtempSync, writeFileSync, existsSync, readFileSync, mkdirSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const { createGitCheckpointHook } = await import("../dist/hooks.js");
-  const { ensureSpecRepository, retirePreviousReview, uncommittedRepositoryEntries, commitAllRepositoryChanges } = await import("../dist/specRepository.js");
+  const { createGitCheckpointHook } = await import("../dist/stage/hooks.js");
+  const { ensureSpecRepository, retirePreviousReview, uncommittedRepositoryEntries, commitAllRepositoryChanges } = await import("../dist/specification/specRepository.js");
   const repositoryDirectory = mkdtempSync(join(tmpdir(), "devpipe-sweep-test-"));
   const gitHere = (...gitArguments) => execFileSync("git", gitArguments, { cwd: repositoryDirectory, stdio: "pipe" }).toString().trim();
   gitHere("init", "--quiet");
@@ -197,7 +197,7 @@ test("the review map retires with review.md under the same round number, even wh
   const { mkdtempSync, writeFileSync, existsSync, readdirSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const { ensureSpecRepository, retirePreviousReview } = await import("../dist/specRepository.js");
+  const { ensureSpecRepository, retirePreviousReview } = await import("../dist/specification/specRepository.js");
   const repositoryDirectory = mkdtempSync(join(tmpdir(), "devpipe-map-retire-test-"));
   execFileSync("git", ["init", "--quiet"], { cwd: repositoryDirectory });
   const specDirectory = join(repositoryDirectory, "specs", "0001-x");
@@ -225,7 +225,7 @@ test("what a non-owning stage left in the worktree is set aside in the spec fold
   const { mkdtempSync, writeFileSync, existsSync, readFileSync, mkdirSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const { ensureSpecRepository, setAsideStageLeftovers, uncommittedRepositoryEntries } = await import("../dist/specRepository.js");
+  const { ensureSpecRepository, setAsideStageLeftovers, uncommittedRepositoryEntries } = await import("../dist/specification/specRepository.js");
   const repositoryDirectory = mkdtempSync(join(tmpdir(), "devpipe-leftovers-test-"));
   const gitHere = (...gitArguments) => execFileSync("git", gitArguments, { cwd: repositoryDirectory, stdio: "pipe" }).toString().trim();
   gitHere("init", "--quiet");

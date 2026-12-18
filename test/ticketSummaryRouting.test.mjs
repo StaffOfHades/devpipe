@@ -8,8 +8,8 @@ import { join } from "node:path";
 // label, else issue.md (then issue-extras.md, owner 2026-12-07) under its capped head (routerTicketCharacterCap). Every rating names its file (`ratedFileName`,
 // a `Rated file:` line after the given level); null and no line when no file was rated (owner, 2026-12-07).
 const tierResolutionModulePath = "../dist/routing/tierResolution.js";
-const routerInputModulePath = "../dist/routerInput.js";
-const runLogModulePath = "../dist/runLog.js";
+const routerInputModulePath = "../dist/routing/routerInput.js";
+const runLogModulePath = "../dist/run/runLog.js";
 
 const taskText = "Implement github ticket #27: Fetch ticket context. The full ticket text is in the spec directory's issue.md.";
 const issueText = "# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\n\nLong body.\n";
@@ -117,7 +117,7 @@ test("the router reads only issue-extras.md's child sections: a linked ticket's 
 });
 
 test("a `## child` line inside a body, without the blank line and URL line after it, stays part of its own section (owner, 2026-12-07)", async () => {
-  const { childTicketSections } = await import("../dist/tracker.js");
+  const { childTicketSections } = await import("../dist/tracker/tracker.js");
   const extrasText =
     "# Linked and child tickets of #27\n" +
     "\n## blocked by #40 — Prerequisite\n\nURL: https://github.com/owner/repo/issues/40\n\nNotes:\n## child of the old design\nmore notes\n";
@@ -125,7 +125,7 @@ test("a `## child` line inside a body, without the blank line and URL line after
 });
 
 test("a heading over a URL line inside a child's body does not cut the child short (review, 2026-12-10)", async () => {
-  const { childTicketSections } = await import("../dist/tracker.js");
+  const { childTicketSections } = await import("../dist/tracker/tracker.js");
   const extrasText =
     "# Linked and child tickets of #27\n" +
     "\n## child #32 — Docs\n\nURL: https://github.com/owner/repo/issues/32\n\nIntro.\n\n## References\n\nURL: https://wiki.example.com/x\n\nThe real work.\n";
@@ -133,7 +133,7 @@ test("a heading over a URL line inside a child's body does not cut the child sho
 });
 
 test("childTicketSections reads what issueExtrasMarkdown writes for every relation it renders (owner, 2026-12-07)", async () => {
-  const { childTicketSections, issueExtrasMarkdown, childTicketRelation } = await import("../dist/tracker.js");
+  const { childTicketSections, issueExtrasMarkdown, childTicketRelation } = await import("../dist/tracker/tracker.js");
   const fullTicket = (relation, reference, body) => ({ relation, reference, title: `Title ${reference}`, url: `https://example.com/${reference}`, body });
   const trackerTicket = {
     trackerType: "github",

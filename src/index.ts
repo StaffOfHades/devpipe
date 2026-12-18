@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { recordProjectForge } from "./forge.js";
+import { recordProjectForge } from "./forge/forge.js";
 import {
   CommandLineUsageError,
   devpipeUsageText,
@@ -12,8 +12,8 @@ import {
   takeFlagValue,
   takeFlagValuePair,
 } from "./commandLine.js";
-import { cleanupExitCode, cleanupRuns, formatCleanupDecision } from "./cleanup.js";
-import { evalKinds, runEvalHarness } from "./evals.js";
+import { cleanupExitCode, cleanupRuns, formatCleanupDecision } from "./commands/cleanup.js";
+import { evalKinds, runEvalHarness } from "./commands/evals.js";
 import {
   formatObservationListLine,
   markObservationFiled,
@@ -21,14 +21,14 @@ import {
   recordHumanObservation,
   resolveObserveSpecTarget,
   unfiledObservationsNewestFirst,
-} from "./observations.js";
+} from "./run/observations.js";
 import { pipelineNodeNames, type PipelineNodeName } from "./pipeline/nodes.js";
 import { runPipeline } from "./pipeline/runPipeline.js";
-import { complexityTiers } from "./router.js";
-import { postStandaloneReview, runStandaloneReview } from "./review.js";
-import { interruptExitCode, RunInterruptedError } from "./runInterruption.js";
-import { specDirectoryPath } from "./specRepository.js";
-import { publishTicketBreakdown, runTicketBreakdown } from "./tickets.js";
+import { complexityTiers } from "./routing/router.js";
+import { postStandaloneReview, runStandaloneReview } from "./commands/review.js";
+import { interruptExitCode, RunInterruptedError } from "./platform/runInterruption.js";
+import { specDirectoryPath } from "./specification/specRepository.js";
+import { publishTicketBreakdown, runTicketBreakdown } from "./commands/tickets.js";
 import {
   issueExtrasMarkdown,
   issueTaskDescription,
@@ -37,8 +37,8 @@ import {
   ticketContextRecord,
   trackerTicketMarkdown,
   type TicketContextRecord,
-} from "./tracker.js";
-import { runBranchName, worktreesRootForRepository } from "./worktree.js";
+} from "./tracker/tracker.js";
+import { runBranchName, worktreesRootForRepository } from "./platform/worktree.js";
 
 // Every command that speaks to the forge starts here — the pipeline and the subcommands alike —
 // so none of them acts on a record the repository's remote has since contradicted.

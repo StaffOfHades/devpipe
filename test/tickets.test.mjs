@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseTicketsDocument } from "../dist/tickets.js";
+import { parseTicketsDocument } from "../dist/commands/tickets.js";
 
 const sampleDocument =
   "# Ticket breakdown — sample\n" +

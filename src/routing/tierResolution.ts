@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { UsageLimitReachedError } from "../claudeCli.js";
+import { UsageLimitReachedError } from "../agent/claudeCli.js";
 import {
   classifyRequirementsComplexity,
   classifyTaskComplexity,
@@ -9,10 +9,10 @@ import {
   parseComplexityTier,
   routerModelIdentifier,
   type ComplexityTier,
-} from "../router.js";
-import type { StageRunResult } from "../stageSession.js";
-import { specFileEditedSinceCodeWrote, readSpecArtifact, writeSpecFile } from "../specRepository.js";
-import { letPendingSignalArrive, rethrowRunInterruption } from "../runInterruption.js";
+} from "./router.js";
+import type { StageRunResult } from "../stage/stageSession.js";
+import { specFileEditedSinceCodeWrote, readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
+import { letPendingSignalArrive, rethrowRunInterruption } from "../platform/runInterruption.js";
 import {
   approvedRouteTierRecordText,
   complexityRecordSettlesRouting,
@@ -22,8 +22,8 @@ import {
   twoRatingRecordText,
   type RouterInput,
   type RoutingDecision,
-} from "../routerInput.js";
-import { complexityFileName, requirementsFileName } from "../specFormat.js";
+} from "./routerInput.js";
+import { complexityFileName, requirementsFileName } from "../specification/specFormat.js";
 
 export async function resolveComplexityTier(
   routerInput: RouterInput,

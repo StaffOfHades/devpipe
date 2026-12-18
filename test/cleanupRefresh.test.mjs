@@ -5,13 +5,13 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { cleanupRuns } from "../dist/cleanup.js";
-import { ensureSpecRepository, specDirectoryPath, writeSpecFile } from "../dist/specRepository.js";
-import { archiveRootForRepository, ensureRunWorktree, runBranchName } from "../dist/worktree.js";
+import { cleanupRuns } from "../dist/commands/cleanup.js";
+import { ensureSpecRepository, specDirectoryPath, writeSpecFile } from "../dist/specification/specRepository.js";
+import { archiveRootForRepository, ensureRunWorktree, runBranchName } from "../dist/platform/worktree.js";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 
-const cleanupModulePath = "../dist/cleanup.js";
+const cleanupModulePath = "../dist/commands/cleanup.js";
 const devpipeEntryPath = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 const mergeRequestUrl = "https://github.com/owner/repo/pull/4";
 const mergedLookup = () => ({ url: mergeRequestUrl, state: "merged", mergedAt: "2026-10-25T03:59:25Z" });
