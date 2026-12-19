@@ -3,7 +3,7 @@ okf_version: "0.2"
 ---
 # Specs
 
-One summary per shipped change, written by devpipe's merge-request stage; the working spec folders never leave their run worktree.
+One summary per shipped change, written by devpipe's merge-request stage or by hand for a change made outside a run; the working spec folders never leave their run worktree.
 
 - [Transition-table orchestration](./0001-transition-table-orchestration.md) — The linear stage loop becomes a deterministic transition table over marker lines, with gates, capped feedback edges, a code validate node and --spec/--from resume.
 - [Model routing and escalation](./0002-model-routing-and-escalation.md) — A tool-less Haiku router rates each task trivial, standard or deep; a (stage, tier) table in code picks models, and failed gates escalate the implement model.

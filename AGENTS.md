@@ -91,7 +91,7 @@ Unverified-live items, accepted limits and costs live in `docs/open-items.md`, g
 
 ## Roadmap
 
-Planned and shipped work lives on GitHub: the [devpipe roadmap](https://github.com/users/StaffOfHades/projects/1) Project orders it. Every spec is an issue titled `NNNN: <title>` with the `spec` label — shipped ones closed, holding the full requirements; each committed summary names its issue in `sources:`. New work starts as an unnumbered issue and runs with `devpipe --issue <n>`; the run assigns its NNNN. The issue is a reference attached to the run, never the spec number.
+Planned and shipped work lives on GitHub: the [devpipe roadmap](https://github.com/users/StaffOfHades/projects/1) Project orders it. Every spec is an issue titled `NNNN: <title>` with the `spec` label — shipped ones closed, holding the full requirements; each committed summary names its issue in `sources:` (a hand-made change names its pull request instead). New work starts as an unnumbered issue and runs with `devpipe --issue <n>`; the run assigns its NNNN. The issue is a reference attached to the run, never the spec number.
 
 Second arc (agreed 2026-07-15): grow devpipe from one coding pipeline into the owner's full staff-engineer workbench — docs, tickets, spikes, fulfillment, reviews — as paths over a shared stage pool. Workflow selection stays a human word on the CLI (never an agent router); within a workflow, halts happen only at genuine decision gates.
 

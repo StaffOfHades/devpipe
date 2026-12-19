@@ -57,15 +57,20 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 - The plan.md rule behind halt-on-divergent-solutions has one passing sample.
 - TDD stage (0025): `tdd-writes-marked-failing-tests` never shown failing without the stage; the implement and review tdd prompt additions have no eval; the interactive tdd session and its halts (AC2c, AC7a, AC7b, red check) never fired live. The red check and unmark ran live only against node:test on Node 26.12 under `npm test` (the leftover check and subtest ordering are unit-tested only); jest, vitest and RSpec never run (the RSpec JSON path is unit-tested with a fake runner) — SPEC_OPTS adding vs replacing formats, `pending_message` values for marked and skipped examples (read from RSpec's source), jest-circus judged by dependencies, vitest `import()` of a missing file failing inside the test.
-- TDD changing existing tests (0034): `tdd-changes-existing-test` passed once (2026-12-17), on node:test, and failed once on master's prompt (dd209bc, same day); no real run has done it; the red check on a rewritten existing test is unit-tested only (node:test for real, RSpec with a stand-in runner), and the review sentence naming those files has no eval. That sentence is file-level: any removed line in a tdd-touched test file names it (an import, a shared helper), so review reads the diff for which tests moved. A tdd round that only deletes tests halts at the red check (no marked test), an existing test edited without a marker that still passes is caught by review alone, and an existing node:test test that already carries an options object (`{ timeout: … }`) has no canonical marker form — changing it halts at the static check.
+- TDD changing existing tests (0034): `tdd-changes-existing-test` passed once (2026-12-17), on node:test, and failed once on master's prompt (81d4b23, same day); no real run has done it; the red check on a rewritten existing test is unit-tested only (node:test for real, RSpec with a stand-in runner), and the review sentence naming those files has no eval. That sentence is file-level: any removed line in a tdd-touched test file names it (an import, a shared helper), so review reads the diff for which tests moved. A tdd round that only deletes tests halts at the red check (no marked test), an existing test edited without a marker that still passes is caught by review alone, and an existing node:test test that already carries an options object (`{ timeout: … }`) has no canonical marker form — changing it halts at the static check.
 - tdd split (0044, 2026-12-18): verbatim moves into five files, unit-tested only; the red check at implement's entry has not run from the new files in a real run.
 
 ### Observations
 
 - Observations (0028): `solution-records-devpipe-friction` never shown failing on the old prompts; harvest after a normal stage end, after a halt and at standalone review, `devpipe observe` and the eval harness's `DEVPIPE_OBSERVATIONS_LOG` isolation are unit-tested or read only — no live run has written an observation yet.
 
+### Repository and docs
+
+- Public release (0045, 2026-12-19): the README's mermaid diagram and quick start (`npm link`, a first run in a foreign repository) were never run on a clean machine.
+
 ## Accepted limits and costs
 
+- Public release (0045): the README's figures table (line, test and eval counts, run cost) is hand-written and no test checks it. `devpipeVersion` hashes in `evals/results.jsonl` from before the 2026-12-19 history rewrite name commits outside the published history; the file is append-only and stays as written.
 - Haiku rewrites the summary 2–3 times per merge-request stage, each a checkpoint commit.
 - A heredoc or quoted text containing a denied command name is refused.
 - Ticket summary (0031): the summary eval's fixture is 2.2 KB, below the 10000-character trigger, so no eval covers a summary of the size real runs make; the router rates model-written text, so a lossy summary can change the tier (issue.md stays the record plan trusts).

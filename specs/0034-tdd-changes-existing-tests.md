@@ -41,6 +41,6 @@ A prompt change plus two code additions in `src/tdd.ts`: the RSpec attribution f
 ## Verification
 
 - 2026-12-16, unit: `npm test` green, 415 pass, 0 fail, on the branch merged with master after the Forge and Tracker contracts landed. Covers a rewritten node:test test confirmed red, unmarked in place and named to the reviewer; added-only tests naming no changed file; an RSpec example changed under the marker; the prompt wording.
-- 2026-12-17, eval, one run each at bdd14fa: `tdd-changes-existing-test` passed ($0.33) — the divide-by-zero throw test no longer stands and three marked tests fail in its place; `tdd-writes-marked-failing-tests` still passes under the changed prompt ($0.29); `router-divide-by-zero` passed, standard picked where trivial was expected.
-- 2026-12-17, eval on master dd209bc with the task copied in (earlier prompt, result line not kept): `tdd-changes-existing-test` failed on the old-test check alone — four tests added beside the standing throw test ($0.28).
+- 2026-12-17, eval, one run each at dda6915: `tdd-changes-existing-test` passed ($0.33) — the divide-by-zero throw test no longer stands and three marked tests fail in its place; `tdd-writes-marked-failing-tests` still passes under the changed prompt ($0.29); `router-divide-by-zero` passed, standard picked where trivial was expected.
+- 2026-12-17, eval on master 81d4b23 with the task copied in (earlier prompt, result line not kept): `tdd-changes-existing-test` failed on the old-test check alone — four tests added beside the standing throw test ($0.28).
 - Not verified live: no real run's tdd stage has changed an existing test; the RSpec path and the review sentence naming changed files have no eval.

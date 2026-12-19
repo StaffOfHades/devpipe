@@ -52,9 +52,9 @@ decisions, accepted costs, what was verified and what was not.
 | | |
 |---|---|
 | Source | about 10,700 lines of TypeScript, one runtime dependency |
-| Unit suite | 468 tests over the deterministic layer, free to run |
+| Unit suite | 454 tests over the deterministic layer, free to run |
 | Evals | 25 tasks for agent behavior, results committed in `evals/results.jsonl` |
-| Cost of a run | $6 to $32 per merged change on this repository, halts and resumes included (API-equivalent, run log 2026-10 to 2026-12) |
+| Cost of a run | $6 to $32 per merged change on this repository, halts and resumes included (API-equivalent, run log 2026-11 to 2026-12) |
 | Forges and trackers | GitHub, GitLab, Bitbucket; Jira |
 
 ## Status
@@ -68,7 +68,9 @@ listed in [`docs/open-items.md`](docs/open-items.md).
 ## Quick start
 
 Needs Node 24 or later, git, and the Claude Code CLI login or an
-`ANTHROPIC_API_KEY` (see [Setup](#setup)).
+`ANTHROPIC_API_KEY` (see [Setup](#setup)). Opening the merge request also
+needs an `origin` remote on GitHub, GitLab or Bitbucket and that forge's
+login: `gh auth login`, `glab auth login`, or Bitbucket credentials.
 
 ```bash
 git clone https://github.com/StaffOfHades/devpipe.git && cd devpipe
@@ -79,9 +81,10 @@ devpipe "add rate limiting to the API"
 ```
 
 The run works in its own git worktree and branch; your checkout is never
-touched. It stops at the plan stage for you to adjust and approve the
-requirements, then continues until a merge request is open or a gate halts
-it.
+touched. In a terminal it waits for your `approve` at the plan stage and,
+on standard and deep runs, again at solution and tdd (`--no-interactive`
+runs them unattended); between those it continues until a merge request is
+open or a gate halts it.
 
 ## How a run flows, in detail
 
@@ -316,8 +319,9 @@ Design rules and the file map live in `AGENTS.md`; what is still unverified
 live and the accepted limits in `docs/open-items.md`;
 verification history is on each spec's issue. The roadmap is the
 [devpipe roadmap](https://github.com/users/StaffOfHades/projects/1) Project.
-Every shipped feature has a summary in `specs/` (indexed by `specs/index.md`)
-and a closed `spec` issue holding the requirements it was built from.
+Every shipped change has a summary in `specs/` (indexed by `specs/index.md`).
+A change devpipe ran has a closed `spec` issue holding the requirements it
+was built from; one made by hand cites its pull request instead.
 
 ## License
 

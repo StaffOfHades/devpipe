@@ -19,11 +19,12 @@ The repository goes public as a portfolio piece. It had no license, no CI, no pa
 ## Decisions
 
 DECIDED: MIT license, copyright the owner.
-DECIDED: `.github/workflows/test.yml` runs `npm test` on pushes to master and on pull requests, Node from `.node-version`; it sets a git identity because the suite commits in throwaway repositories. `devpipe eval` stays out of CI — it costs money and is the owner's call.
+DECIDED: `.github/workflows/test.yml` runs `npm test` on pushes to master and on pull requests, Node from `.node-version`; it sets a git identity because the suite commits in throwaway repositories. The job has a read-only token that checkout does not persist, and a 15-minute timeout. `devpipe eval` stays out of CI — it costs money and is the owner's call.
 DECIDED: the README opens with what devpipe is, a pipeline diagram, the design position, the self-built pull requests, a figures table, a status note and a quick start. The former run walkthrough is kept whole under "How a run flows, in detail", so every sentence `documentedCaps.test.mjs` checks is unchanged.
 DECIDED: the status note says personal tool, no npm package, no support promise — the repository is published to be read.
-DECIDED: `package.json` gains description, license, author, repository and keywords; `.DS_Store` is ignored.
-DECIDED: author and committer emails across all history were rewritten to the owner's GitHub noreply address before publication (2026-12-19, every branch force-pushed with a lease). Commit hashes before that date differ from the ones recorded then.
+DECIDED: `package.json` gains description, license, author, repository and keywords, and `"private": true` so the status note's "no npm package" cannot be undone by a stray `npm publish`; `.DS_Store` is ignored.
+DECIDED: the `test` script runs `node --test "test/**/*.test.mjs"`. The bare form also ran the calculator eval fixture's 11 tests and counted the three helper files, so a fixture shipping a failing test would have turned CI red.
+DECIDED: author and committer emails across all history were rewritten to the owner's GitHub noreply address before publication (2026-12-19, every branch force-pushed with a lease). Commit hashes before that date differ from the ones recorded then; the three cited in `docs/open-items.md` and the 0034 summary were replaced with the rewritten ones.
 
 ## Accepted costs
 
@@ -33,9 +34,10 @@ DECIDED: author and committer emails across all history were rewritten to the ow
 
 ## Verification
 
-- 2026-12-19, unit: `npm test` green, 468 pass, 0 fail.
+- 2026-12-19, unit: `npm test` green, 454 pass, 0 fail, on the narrowed glob (468 before it).
 - 2026-12-19, live: after the rewrite every branch's tree matched its pre-rewrite tree; GitHub resolves the master head commit's author to the owner's account.
 
 ## Untested
 
 - 2026-12-19: the README's mermaid diagram and quick-start commands (`npm link`) were not run on a clean machine.
+- 2026-12-19: the workflow's `actions/checkout@v7`, `actions/setup-node@v7`, token permissions and timeout have not run yet — the first push of this change is their test.
