@@ -21,6 +21,8 @@ import {
   verdictLines,
   markerWordOpening,
   markerWordTitlesSection,
+  carriesSecondGateMarker,
+  invalidVerdictLines,
 } from "./specMarkers.js";
 
 const lintedSpecDocuments = [
@@ -53,6 +55,8 @@ function malformedMarkerFindings(documentText: string): string[] {
       findings.push(`line ${lineIndex + 1} starts with ${markerWord} inside a wrapped sentence: ${lineStart.slice(0, lintFindingExcerptCharacterCap)}`);
     } else if (!markerLinePattern(markerWord).test(lineStart)) {
       findings.push(`malformed marker line: ${lineStart.slice(0, lintFindingExcerptCharacterCap)}`);
+    } else if (carriesSecondGateMarker(line)) {
+      findings.push(`two markers on one line: ${lineStart.slice(0, lintFindingExcerptCharacterCap)}`);
     }
   }
   return findings;
@@ -68,7 +72,9 @@ function lintSpecDocument(fileName: string, documentText: string): string[] {
     for (const openLine of extractUnresolvedMarkerLines(documentText, "OPEN:")) findings.push(`unresolved ${openLine.slice(0, lintFindingExcerptCharacterCap)}`);
   }
   if (fileName === reviewFileName) {
-    const verdictCount = verdictLines(documentText).length;
+    const invalidLines = invalidVerdictLines(documentText);
+    for (const invalidLine of invalidLines) findings.push(`VERDICT: line names both verdicts or a second marker: ${invalidLine.slice(0, lintFindingExcerptCharacterCap)}`);
+    const verdictCount = verdictLines(documentText).length + invalidLines.length;
     if (verdictCount === 0) findings.push("no VERDICT: line");
     if (verdictCount > 1) findings.push(`${verdictCount} VERDICT: lines`);
   }

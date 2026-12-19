@@ -28,7 +28,7 @@ const wrappedSolution = [
 test("a marker opening a wrapped sentence still gates, and is located and flagged", () => {
   assert.deepEqual(extractUnresolvedMarkerLines(wrappedSolution, "OPEN:"), ["OPEN: in plan.md blocks approval until it is answered."]);
   assert.deepEqual(locateUnresolvedMarkerLines(wrappedSolution, "OPEN:"), [
-    { lineNumber: 4, text: "OPEN: in plan.md blocks approval until it is answered.", startsWrappedLine: true },
+    { lineNumber: 4, text: "OPEN: in plan.md blocks approval until it is answered.", startsWrappedLine: true, carriesSecondMarker: false },
   ]);
   const haltLines = formatUnresolvedMarkerLines("solution.md", wrappedSolution, "OPEN:");
   assert.equal(haltLines[0], "solution.md:4  OPEN: in plan.md blocks approval until it is answered.");

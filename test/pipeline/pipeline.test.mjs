@@ -96,11 +96,53 @@ test("reviewVerdict reads every decoration the lint calls well-formed, so a deco
   assert.equal(reviewVerdict("See 1. VERDICT: APPROVE above.\n"), "MISSING");
 });
 
-test("one verdict line naming both verdicts is REQUEST_CHANGES", () => {
-  assert.equal(reviewVerdict("VERDICT: APPROVE or REQUEST_CHANGES\n"), "REQUEST_CHANGES");
-  assert.equal(reviewVerdict("VERDICT: APPROVE if the cap test is added, else request_changes\n"), "REQUEST_CHANGES");
-  assert.equal(reviewVerdict("VERDICT: REQUEST_CHANGES (not APPROVE)\n"), "REQUEST_CHANGES");
+test("one verdict line naming both verdicts or a second marker is invalid, and voids the review's other verdict lines", async () => {
+  const { invalidVerdictLines } = await import("../../dist/specification/specMarkers.js");
+  const invalidLines = [
+    "VERDICT: APPROVE or REQUEST_CHANGES",
+    "VERDICT: APPROVE if the cap test is added, else request_changes",
+    "VERDICT: REQUEST_CHANGES (not APPROVE)",
+    "- `VERDICT: APPROVE` would be wrong, REQUEST_CHANGES it is",
+    "VERDICT: APPROVE — OPEN: one nit left",
+    "**VERDICT:** REQUEST_CHANGES, see DECIDED: below",
+  ];
+  for (const invalidLine of invalidLines) {
+    assert.equal(reviewVerdict(`${invalidLine}\n`), "MISSING", invalidLine);
+    assert.equal(reviewVerdict(`VERDICT: APPROVE\n\n${invalidLine}\n`), "MISSING", invalidLine);
+    assert.equal(reviewVerdict(`VERDICT: REQUEST_CHANGES\n\n${invalidLine}\n`), "MISSING", invalidLine);
+    assert.deepEqual(invalidVerdictLines(`intro\n  ${invalidLine}\n`), [invalidLine]);
+  }
   assert.equal(reviewVerdict("VERDICT: APPROVE — every change requested last round landed\n"), "APPROVE");
+  assert.equal(reviewVerdict("VERDICT: REQUEST_CHANGES — cannot approve until the cap test lands\n"), "REQUEST_CHANGES");
+  assert.equal(reviewVerdict("VERDICT: REQUEST_CHANGES — an APPROVED label is not a test\n"), "REQUEST_CHANGES");
+  assert.equal(reviewVerdict("VERDICT: APPROVE — the `OPEN:` parser reads headings now\n"), "APPROVE");
+});
+
+test("a marker line carrying a second marker is invalid: the question stays open and the decision decides nothing", async () => {
+  const { extractMarkerLines, formatUnresolvedMarkerLines, locateUnresolvedMarkerLines, secondMarkerHint } = await import(
+    "../../dist/specification/specMarkers.js"
+  );
+  const twoMarkerDocuments = [
+    "OPEN: which db? DECIDED: postgres\n",
+    "OPEN: which db? DECIDED: postgres\nDECIDED: postgres — already deployed.\n",
+    "OPEN: which db?\nDECIDED: postgres — OPEN: which version?\n",
+    "- **OPEN:** which db? NEEDS-WEB: current postgres major?\n\nDECIDED: postgres\n",
+    "OPEN: which db? **OPEN-2:** and which version?\nDECIDED: postgres 17\n",
+  ];
+  for (const twoMarkerDocument of twoMarkerDocuments) {
+    const unresolvedLines = locateUnresolvedMarkerLines(twoMarkerDocument, "OPEN:");
+    assert.equal(unresolvedLines.length, 1, twoMarkerDocument);
+    assert.equal(unresolvedLines[0].carriesSecondMarker, true, twoMarkerDocument);
+  }
+  assert.deepEqual(formatUnresolvedMarkerLines("plan.md", twoMarkerDocuments[0], "OPEN:"), [
+    "plan.md:1  OPEN: which db? DECIDED: postgres",
+    `  ${secondMarkerHint}`,
+  ]);
+  assert.equal(extractUnresolvedMarkerLines("NEEDS-WEB: vitest major? OPEN: or jest?\nDECIDED: 3\n", "NEEDS-WEB:").length, 1);
+  assert.equal(extractMarkerLines("DECIDED: solution robust — OPEN: or hybrid?\n", "DECIDED:").length, 0);
+  assert.equal(unresolvedCount("OPEN: should a `DECIDED:` heading count?\nDECIDED: no — the `OPEN:` above it stays open.\n"), 0);
+  assert.equal(unresolvedCount("OPEN: do we REOPEN: the ticket?\nDECIDED: no.\n"), 0);
+  assert.equal(extractMarkerLines("DECIDED: solution robust — `OPEN:` lines stay as they are\n", "DECIDED:").length, 1);
 });
 
 test("format 4: a marker behind a heading or a task-list checkbox gates, and the lint reads it the same way", async () => {
@@ -171,7 +213,6 @@ test("a verdict held back as a quote or an unticked box never approves, and stil
     "`VERDICT:` REQUEST_CHANGES",
     "`VERDICT`: REQUEST_CHANGES",
     "2. VERDICT: REQUEST_CHANGES from round 1 is resolved",
-    "- `VERDICT: APPROVE` would be wrong, REQUEST_CHANGES it is",
   ];
   for (const lineThatOutvotesApprove of linesThatOutvoteApprove) {
     assert.equal(reviewVerdict(`VERDICT: APPROVE\n\n${lineThatOutvotesApprove}\n`), "REQUEST_CHANGES", lineThatOutvotesApprove);

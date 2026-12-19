@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   locateUnresolvedMarkerLines,
   wrappedMarkerHint,
+  secondMarkerHint,
   type UnresolvedMarkerLine,
 } from "../specification/specMarkers.js";
 import type { PipelineStageDefinition } from "./stages.js";
@@ -62,6 +63,7 @@ export function openQuestionListLines(documentName: string, openQuestionLines: U
   return openQuestionLines.flatMap((openQuestionLine, questionIndex) => [
     `  ${questionIndex + 1}. ${documentName}:${openQuestionLine.lineNumber}  ${openQuestionLine.text.slice(0, 160)}`,
     ...(openQuestionLine.startsWrappedLine ? [`     ${wrappedMarkerHint}`] : []),
+    ...(openQuestionLine.carriesSecondMarker ? [`     ${secondMarkerHint}`] : []),
   ]);
 }
 

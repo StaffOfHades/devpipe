@@ -2,7 +2,7 @@ import { resolveRetryStep } from "../routing/router.js";
 import { readSpecArtifact } from "../specification/specRepository.js";
 import { reviewFileName } from "../specification/specFileNames.js";
 import { reviewMapHaltCondition } from "../specification/reviewMap.js";
-import { reviewVerdict, type ReviewVerdict } from "../specification/specMarkers.js";
+import { invalidVerdictLines, reviewVerdict, type ReviewVerdict } from "../specification/specMarkers.js";
 import type { PipelineNodeName } from "./nodes.js";
 import { issueResumeFlagsOf, haltPipeline } from "./halt.js";
 
@@ -72,9 +72,13 @@ export function reviewGateBeforeVerdictEdge(
   persistentResumeFlags: string,
   implementResumeFlags = persistentResumeFlags,
 ): ReviewGateResult {
-  const verdict = reviewVerdict(readSpecArtifact(specDirectory, reviewFileName));
+  const reviewDocument = readSpecArtifact(specDirectory, reviewFileName);
+  const verdict = reviewVerdict(reviewDocument);
   if (verdict === "MISSING") {
-    return { haltOutcome: haltPipeline("review.md has no VERDICT line", [], specDirectory, "review", persistentResumeFlags) };
+    const invalidLines = invalidVerdictLines(reviewDocument);
+    const haltReason =
+      invalidLines.length > 0 ? "review.md has a VERDICT line naming both verdicts or a second marker" : "review.md has no VERDICT line";
+    return { haltOutcome: haltPipeline(haltReason, invalidLines, specDirectory, "review", persistentResumeFlags) };
   }
   const haltDecision = reviewMapHaltDecision(specDirectory, verdict);
   if (!haltDecision) return { verdict };

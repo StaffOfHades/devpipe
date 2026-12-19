@@ -50,15 +50,36 @@ function withoutBlockquoteMarkers(line: string): string {
 
 const decidedLinePattern = markerLinePattern("DECIDED:");
 
+// One gate marker to a line. `OPEN: which db? DECIDED: postgres` and `DECIDED: postgres — OPEN:
+// which version?` each say two things to a gate that reads one, so the line is invalid: the
+// question stays open whatever follows it, the decision decides nothing, the verdict is none.
+// A marker named inside a code span is a mention (this repository's own specs discuss markers).
+const laterGateMarkerPattern = new RegExp(`(?:^|[^A-Za-z0-9-])(?:${gateMarkers.join("|")})${markerColonSource}`);
+
+export function carriesSecondGateMarker(line: string): boolean {
+  const lineStart = line.trimStart();
+  const openingMarker = anyGateMarkerWithColonPattern.exec(lineStart);
+  if (openingMarker === null) return false;
+  return laterGateMarkerPattern.test(lineStart.slice(openingMarker[0].length).replace(/`[^`]*`/g, ""));
+}
+
+export const secondMarkerHint = "↳ two markers on one line, here or in its DECIDED: line: give each marker its own line";
+
+function isDecisionLine(lineStart: string): boolean {
+  return decidedLinePattern.test(lineStart) && !carriesSecondGateMarker(lineStart);
+}
+
 export function extractMarkerLines(documentText: string, marker: SpecMarker): string[] {
   const linePattern = markerLinePattern(marker);
-  return documentText.split("\n").filter((line) => linePattern.test(line.trimStart()));
+  const markerLines = documentText.split("\n").filter((line) => linePattern.test(line.trimStart()));
+  return marker === "DECIDED:" ? markerLines.filter((line) => !carriesSecondGateMarker(line)) : markerLines;
 }
 
 export interface UnresolvedMarkerLine {
   lineNumber: number;
   text: string;
   startsWrappedLine: boolean;
+  carriesSecondMarker: boolean;
 }
 
 // An OPEN: (or NEEDS-WEB:) marker counts as resolved when its question block
@@ -87,12 +108,14 @@ export function locateUnresolvedMarkerLines(documentText: string, marker: SpecMa
     while (scanIndex < documentLines.length && withoutBlockquoteMarkers(documentLines[scanIndex]) === "") {
       scanIndex += 1;
     }
-    const resolvedByDecidedLine = decidedLinePattern.test(documentLines[scanIndex]?.trimStart() ?? "");
-    if (!resolvedByDecidedLine) {
+    const candidateLine = documentLines[scanIndex]?.trimStart() ?? "";
+    const carriesSecondMarker = carriesSecondGateMarker(documentLines[lineIndex]);
+    if (carriesSecondMarker || !isDecisionLine(candidateLine)) {
       unresolvedQuestions.push({
         lineNumber: lineIndex + 1,
         text: documentLines[lineIndex].trim(),
         startsWrappedLine: startsWrappedLine(documentLines, lineIndex),
+        carriesSecondMarker: carriesSecondMarker || (decidedLinePattern.test(candidateLine) && carriesSecondGateMarker(candidateLine)),
       });
     }
   }
@@ -141,6 +164,7 @@ export function formatUnresolvedMarkerLines(fileName: string, documentText: stri
   return locateUnresolvedMarkerLines(documentText, marker).flatMap((unresolvedLine) => [
     `${fileName}:${unresolvedLine.lineNumber}  ${unresolvedLine.text.slice(0, haltDetailExcerptCharacterCap)}`,
     ...(unresolvedLine.startsWrappedLine ? [`  ${wrappedMarkerHint}`] : []),
+    ...(unresolvedLine.carriesSecondMarker ? [`  ${secondMarkerHint}`] : []),
   ]);
 }
 
@@ -166,30 +190,47 @@ const nothingButPunctuationPattern = /^[\W_]*$/;
 // and when it names REQUEST_CHANGES it still counts as one — holding back may halt a run or
 // cost a review round, never let one through.
 // One line naming both verdicts ("VERDICT: APPROVE or REQUEST_CHANGES", the prompt's wording
-// echoed; "APPROVE if …, else REQUEST_CHANGES") is a REQUEST_CHANGES line, for the same reason
-// it wins across lines.
+// echoed; "APPROVE if …, else REQUEST_CHANGES") or carrying a second marker is invalid, and one
+// invalid line makes the whole review read as no verdict: dropping it could leave a plain
+// APPROVE standing beside it. The other verdict is matched in capitals after REQUEST_CHANGES,
+// so "REQUEST_CHANGES — cannot approve yet" stays a verdict.
+function readVerdictLine(line: string): ReviewVerdict | "INVALID" | undefined {
+  const verdictMatch = verdictLinePattern.exec(line);
+  if (verdictMatch === null) return undefined;
+  const [, decoration, colonAndEmphasis, verdictWord, restOfLine] = verdictMatch;
+  if (decoration.includes("[ ]")) return undefined;
+  const requestsChanges = verdictWord.toUpperCase() === "REQUEST_CHANGES";
+  const namesTheOtherVerdict = requestsChanges ? otherApprovePattern.test(restOfLine) : /REQUEST_CHANGES/i.test(restOfLine);
+  if (namesTheOtherVerdict || carriesSecondGateMarker(line)) return "INVALID";
+  if (requestsChanges) return "REQUEST_CHANGES";
+  const backticksBeforeVerdictWord = (decoration + colonAndEmphasis).split("`").length - 1;
+  const codeSpanIsOpen = backticksBeforeVerdictWord % 2 === 1;
+  const readsAsQuotedInProse =
+    (codeSpanIsOpen && !codeSpanClosingTheLinePattern.test(restOfLine)) ||
+    (listItemDecorationPattern.test(decoration) && !nothingButPunctuationPattern.test(restOfLine));
+  return readsAsQuotedInProse ? undefined : "APPROVE";
+}
+
+const otherApprovePattern = /(?<![A-Za-z0-9_])APPROVE(?![A-Za-z0-9]|_+[A-Za-z0-9])/;
+
 export function verdictLines(reviewDocument: string): ReviewVerdict[] {
   return reviewDocument
     .split("\n")
-    .map((line): ReviewVerdict | undefined => {
-      const verdictMatch = verdictLinePattern.exec(line);
-      if (verdictMatch === null) return undefined;
-      const [, decoration, colonAndEmphasis, verdictWord, restOfLine] = verdictMatch;
-      if (decoration.includes("[ ]")) return undefined;
-      const backticksBeforeVerdictWord = (decoration + colonAndEmphasis).split("`").length - 1;
-      const codeSpanIsOpen = backticksBeforeVerdictWord % 2 === 1;
-      const readsAsQuotedInProse =
-        (codeSpanIsOpen && !codeSpanClosingTheLinePattern.test(restOfLine)) ||
-        (listItemDecorationPattern.test(decoration) && !nothingButPunctuationPattern.test(restOfLine));
-      if (/REQUEST_CHANGES/i.test(verdictWord + restOfLine)) return "REQUEST_CHANGES";
-      return readsAsQuotedInProse ? undefined : "APPROVE";
-    })
-    .filter((verdict) => verdict !== undefined);
+    .map(readVerdictLine)
+    .filter((verdict) => verdict === "APPROVE" || verdict === "REQUEST_CHANGES");
+}
+
+export function invalidVerdictLines(reviewDocument: string): string[] {
+  return reviewDocument
+    .split("\n")
+    .filter((line) => readVerdictLine(line) === "INVALID")
+    .map((line) => line.trim());
 }
 
 export type ReviewVerdict = "APPROVE" | "REQUEST_CHANGES";
 
 export function reviewVerdict(reviewDocument: string): ReviewVerdict | "MISSING" {
+  if (invalidVerdictLines(reviewDocument).length > 0) return "MISSING";
   const verdicts = verdictLines(reviewDocument);
   if (verdicts.includes("REQUEST_CHANGES")) return "REQUEST_CHANGES";
   if (verdicts.includes("APPROVE")) return "APPROVE";
