@@ -15,9 +15,12 @@ import {
   tddPlanFileName,
 } from "../specification/specFileNames.js";
 import {
+  carriesSecondGateMarker,
   extractMarkerLines,
   extractUnresolvedMarkerLines,
   formatUnresolvedMarkerLines,
+  markerLinePattern,
+  secondMarkerHint,
 } from "../specification/specMarkers.js";
 import type { PipelineNodeName } from "./nodes.js";
 import { tddBaseCommitSha } from "./baseCommit.js";
@@ -50,6 +53,18 @@ function solutionIsDecided(solutionDocument: string): boolean {
   );
 }
 
+// The decision is in the file and one edit away from counting: named, so the halt is not
+// taken for a solution stage that decided nothing.
+function solutionDecisionLinesWithSecondMarker(solutionDocument: string): string[] {
+  const decidedLinePattern = markerLinePattern("DECIDED:");
+  return solutionDocument.split("\n").flatMap((line, lineIndex) => {
+    const lineText = line.trim();
+    const isDroppedSolutionDecision =
+      decidedLinePattern.test(lineText) && lineText.toLowerCase().includes("solution") && carriesSecondGateMarker(lineText);
+    return isDroppedSolutionDecision ? [`${solutionFileName}:${lineIndex + 1}  ${lineText}`] : [];
+  });
+}
+
 export interface NodeHaltDecision {
   haltReason: string;
   detailLines: string[];
@@ -65,6 +80,14 @@ export function solutionGateHaltDecision(specDirectory: string): NodeHaltDecisio
     return { haltReason: "open questions in solution.md", detailLines: openSolutionLines, resumeNode: "tdd" };
   }
   if (!solutionIsDecided(solutionDocument)) {
+    const decisionLinesWithSecondMarker = solutionDecisionLinesWithSecondMarker(solutionDocument);
+    if (decisionLinesWithSecondMarker.length > 0) {
+      return {
+        haltReason: "solution.md's DECIDED: solution line carries a second marker",
+        detailLines: [...decisionLinesWithSecondMarker, `  ${secondMarkerHint}`],
+        resumeNode: "tdd",
+      };
+    }
     return { haltReason: "solution.md has no DECIDED: solution line", detailLines: [], resumeNode: "solution" };
   }
   return undefined;

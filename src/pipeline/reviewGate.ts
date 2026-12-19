@@ -2,9 +2,9 @@ import { resolveRetryStep } from "../routing/router.js";
 import { readSpecArtifact } from "../specification/specRepository.js";
 import { reviewFileName } from "../specification/specFileNames.js";
 import { reviewMapHaltCondition } from "../specification/reviewMap.js";
-import { invalidVerdictLines, reviewVerdict, type ReviewVerdict } from "../specification/specMarkers.js";
+import { reviewVerdict, unreadVerdict, type ReviewVerdict } from "../specification/specMarkers.js";
 import type { PipelineNodeName } from "./nodes.js";
-import { issueResumeFlagsOf, haltPipeline } from "./halt.js";
+import { issueResumeFlagsOf, haltPipeline, resumeCommand } from "./halt.js";
 
 export interface ReviewMapHaltDecision {
   haltReason: string;
@@ -75,10 +75,23 @@ export function reviewGateBeforeVerdictEdge(
   const reviewDocument = readSpecArtifact(specDirectory, reviewFileName);
   const verdict = reviewVerdict(reviewDocument);
   if (verdict === "MISSING") {
-    const invalidLines = invalidVerdictLines(reviewDocument);
-    const haltReason =
-      invalidLines.length > 0 ? "review.md has a VERDICT line naming both verdicts or a second marker" : "review.md has no VERDICT line";
-    return { haltOutcome: haltPipeline(haltReason, invalidLines, specDirectory, "review", persistentResumeFlags) };
+    const unreadReviewVerdict = unreadVerdict(reviewDocument);
+    if (unreadReviewVerdict === undefined) {
+      return { haltOutcome: haltPipeline("review.md has no VERDICT line", [], specDirectory, "review", persistentResumeFlags) };
+    }
+    // Entering the review node retires review.md and writes a new one, so the printed
+    // `--from review` throws a hand-fixed line away. The fix is one line: the human who makes
+    // it resumes at the node the fixed verdict chooses, as after a review map halt.
+    const detailLines = [
+      ...unreadReviewVerdict.lines,
+      `  ${unreadReviewVerdict.hint}`,
+      "  ↳ --from review writes a new review and retires this one, a hand fix included. To keep a fix, resume by its verdict:",
+      `      APPROVE          ${resumeCommand(specDirectory, persistentResumeFlags, "--from merge-request")}`,
+      `      REQUEST_CHANGES  ${resumeCommand(specDirectory, `${implementResumeFlags} --retry-context ${reviewFileName}`, "--from implement")}`,
+    ];
+    return {
+      haltOutcome: haltPipeline(`review.md has ${unreadReviewVerdict.description}`, detailLines, specDirectory, "review", persistentResumeFlags),
+    };
   }
   const haltDecision = reviewMapHaltDecision(specDirectory, verdict);
   if (!haltDecision) return { verdict };

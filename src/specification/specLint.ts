@@ -23,6 +23,7 @@ import {
   markerWordTitlesSection,
   carriesSecondGateMarker,
   invalidVerdictLines,
+  unreadVerdict,
 } from "./specMarkers.js";
 
 const lintedSpecDocuments = [
@@ -44,7 +45,7 @@ export interface SpecFormatFinding {
 // A marker word opening a line without the `MARKER:` shape the gates parse — `DECIDED (date):`,
 // `OPEN -` — is the drift the lint exists to catch: the human reads it as a decision, code does not.
 // One opening a wrapped sentence is named as that instead, well-formed or not.
-function malformedMarkerFindings(documentText: string): string[] {
+function malformedMarkerFindings(documentText: string, linesReportedByTheirOwnCheck: string[]): string[] {
   const findings: string[] = [];
   const documentLines = documentText.split("\n");
   for (const [lineIndex, line] of documentLines.entries()) {
@@ -55,7 +56,7 @@ function malformedMarkerFindings(documentText: string): string[] {
       findings.push(`line ${lineIndex + 1} starts with ${markerWord} inside a wrapped sentence: ${lineStart.slice(0, lintFindingExcerptCharacterCap)}`);
     } else if (!markerLinePattern(markerWord).test(lineStart)) {
       findings.push(`malformed marker line: ${lineStart.slice(0, lintFindingExcerptCharacterCap)}`);
-    } else if (carriesSecondGateMarker(line)) {
+    } else if (carriesSecondGateMarker(line) && !linesReportedByTheirOwnCheck.includes(line.trim())) {
       findings.push(`two markers on one line: ${lineStart.slice(0, lintFindingExcerptCharacterCap)}`);
     }
   }
@@ -67,7 +68,8 @@ function lintSpecDocument(fileName: string, documentText: string): string[] {
   const lineCount = documentLineCount(documentText);
   if (lineCount > specDocumentLineCap) findings.push(`${lineCount} lines, cap is ${specDocumentLineCap}`);
   if (documentText.split("\n").some((line) => line.trimStart().startsWith("```"))) findings.push("contains a fenced code block");
-  findings.push(...malformedMarkerFindings(documentText));
+  const unreadReviewVerdict = fileName === reviewFileName ? unreadVerdict(documentText) : undefined;
+  findings.push(...malformedMarkerFindings(documentText, unreadReviewVerdict?.lines ?? []));
   if (fileName === requirementsFileName || fileName === solutionFileName || fileName === tddPlanFileName) {
     for (const openLine of extractUnresolvedMarkerLines(documentText, "OPEN:")) findings.push(`unresolved ${openLine.slice(0, lintFindingExcerptCharacterCap)}`);
   }
@@ -75,7 +77,9 @@ function lintSpecDocument(fileName: string, documentText: string): string[] {
     const invalidLines = invalidVerdictLines(documentText);
     for (const invalidLine of invalidLines) findings.push(`VERDICT: line names both verdicts or a second marker: ${invalidLine.slice(0, lintFindingExcerptCharacterCap)}`);
     const verdictCount = verdictLines(documentText).length + invalidLines.length;
-    if (verdictCount === 0) findings.push("no VERDICT: line");
+    const heldBackLines = verdictCount === 0 ? (unreadReviewVerdict?.lines ?? []) : [];
+    for (const heldBackLine of heldBackLines) findings.push(`VERDICT: line not read as a verdict: ${heldBackLine.slice(0, lintFindingExcerptCharacterCap)}`);
+    if (verdictCount === 0 && heldBackLines.length === 0) findings.push("no VERDICT: line");
     if (verdictCount > 1) findings.push(`${verdictCount} VERDICT: lines`);
   }
   return findings;

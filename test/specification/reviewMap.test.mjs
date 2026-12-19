@@ -609,3 +609,23 @@ test("the review map file list is the four tiers and the coverage map", () => {
     "review-coverage.md",
   ]);
 });
+
+test("the review gate names a verdict line it does not read, and how to resume without losing a hand fix", () => {
+  const unreadReviews = [
+    ["VERDICT: APPROVE — all REQUEST_CHANGES findings are resolved", "halt: review.md has a VERDICT line naming both verdicts or a second marker"],
+    ["- VERDICT: APPROVE — clean", "halt: review.md has a VERDICT line that is not read as a verdict"],
+    ["- [ ] VERDICT: APPROVE", "halt: review.md has a VERDICT line that is not read as a verdict"],
+  ];
+  for (const [verdictLine, expectedHaltOutcome] of unreadReviews) {
+    const specDirectory = specFolderWithMap({ 1: tierOneEntries(1) });
+    writeFileSync(join(specDirectory, "review.md"), `# Review\n\n${verdictLine}\n`);
+    const { result, printed } = printedLinesOf(() =>
+      reviewGateBeforeVerdictEdge(specDirectory, " --issue 44", " --issue 44 --implement-model claude-opus-5-5"),
+    );
+    assert.deepEqual(result, { haltOutcome: expectedHaltOutcome });
+    assert.ok(printed.includes(verdictLine), printed);
+    assert.match(printed, /--from review writes a new review and retires this one/);
+    assert.match(printed, /APPROVE +devpipe --issue 44 --spec \S+ --from merge-request$/m);
+    assert.match(printed, /REQUEST_CHANGES +devpipe --issue 44 --implement-model claude-opus-5-5 --retry-context review\.md --spec \S+ --from implement$/m);
+  }
+});

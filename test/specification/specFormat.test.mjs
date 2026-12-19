@@ -65,3 +65,15 @@ test("lint flags a missing requirements.md and a review without a verdict", () =
     "review.md — no VERDICT: line",
   ]);
 });
+
+test("lint names a verdict line the gate does not read, once", () => {
+  const findingsFor = (reviewDocument) =>
+    lintSpecFolder(specFolder({ "requirements.md": cleanRequirements, "review.md": reviewDocument })).map(formatSpecFormatFinding);
+  assert.deepEqual(findingsFor("# Review\n\nVERDICT: APPROVE — OPEN: one nit left\n"), [
+    "review.md — VERDICT: line names both verdicts or a second marker: VERDICT: APPROVE — OPEN: one nit left",
+  ]);
+  assert.deepEqual(findingsFor("# Review\n\n- VERDICT: APPROVE — clean\n"), [
+    "review.md — VERDICT: line not read as a verdict: - VERDICT: APPROVE — clean",
+  ]);
+  assert.deepEqual(findingsFor("# Review\n\n1. VERDICT: APPROVE was the wrong call last round\n\nVERDICT: REQUEST_CHANGES\n"), []);
+});

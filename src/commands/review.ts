@@ -14,7 +14,7 @@ import {
   reviewPostBodyFileName,
 } from "../specification/specFileNames.js";
 import { reviewMapHaltCondition } from "../specification/reviewMap.js";
-import { reviewVerdict } from "../specification/specMarkers.js";
+import { reviewVerdict, unreadVerdict } from "../specification/specMarkers.js";
 import { observationsInstruction, reviewMapInstruction } from "../stage/stages.js";
 import { reviewsRootForRepository, worktreesRootForRepository } from "../platform/worktree.js";
 
@@ -148,9 +148,16 @@ export async function runStandaloneReview(
     buildPrompt: () => buildStandaloneReviewPrompt(reviewWorkspace, baseReference, issueMarkdown !== undefined),
     reportOutcome: () => {
       console.log(reviewMapReport(reviewWorkspace, () => reviewMapChangedPaths(worktreePath, `${baseReference}...HEAD`)));
-      const verdict = reviewVerdict(readFileSync(join(reviewWorkspace, reviewFileName), "utf8"));
+      const reviewDocument = readFileSync(join(reviewWorkspace, reviewFileName), "utf8");
+      const verdict = reviewVerdict(reviewDocument);
+      const unreadReviewVerdict = unreadVerdict(reviewDocument);
       const reviewOpensWithDevpipeNote = noteReviewMapConditionInReview(reviewWorkspace);
       console.log(`\nVERDICT: ${verdict}`);
+      if (unreadReviewVerdict) {
+        console.log(`review.md has ${unreadReviewVerdict.description}:`);
+        for (const unreadLine of unreadReviewVerdict.lines) console.log(`  ${unreadLine}`);
+        console.log(`  ${unreadReviewVerdict.hint}`);
+      }
       console.log(`Review written to ${join(reviewWorkspace, reviewFileName)}`);
       console.log(
         `Read (and edit) it and the review-tier-*.md / review-coverage.md map beside it — --post publishes them together` +
@@ -207,9 +214,15 @@ export function postStandaloneReview(
         `read the result, then --post`,
     );
   }
-  const verdict = reviewVerdict(readFileSync(reviewFilePath, "utf8"));
+  const reviewDocument = readFileSync(reviewFilePath, "utf8");
+  const verdict = reviewVerdict(reviewDocument);
   if (formalReviewAction && verdict === "MISSING") {
-    throw new Error("--formal requires a VERDICT: line in review.md; none found");
+    const unreadReviewVerdict = unreadVerdict(reviewDocument);
+    throw new Error(
+      unreadReviewVerdict
+        ? `--formal requires a VERDICT: line in review.md; it has ${unreadReviewVerdict.description}: ${unreadReviewVerdict.lines.join(" | ")}`
+        : "--formal requires a VERDICT: line in review.md; none found",
+    );
   }
   const forge = injectedForge ?? requireProjectForge(repositoryDirectory);
   const postBody = assembleReviewPostBody(reviewWorkspace);
