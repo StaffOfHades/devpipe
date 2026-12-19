@@ -7,7 +7,7 @@ generated:
   by: claude-code
   at: "2026-12-19T00:00:00.000Z"
 sources:
-  - "PULL_REQUEST_URL"
+  - "https://github.com/StaffOfHades/devpipe/pull/80"
 ---
 
 # Public release preparation
