@@ -74,6 +74,49 @@ test("reviewVerdict counts only lines that start with the marker, decoration tol
   assert.equal(reviewVerdict("The reviewer wrote VERDICT: APPROVE last time.\n"), "MISSING");
 });
 
+test("reviewVerdict reads every decoration the lint calls well-formed, so a decorated REQUEST_CHANGES still outvotes APPROVE", () => {
+  const decoratedVerdictLines = [
+    "**VERDICT:** REQUEST_CHANGES",
+    "**VERDICT**: REQUEST_CHANGES",
+    "1. VERDICT: REQUEST_CHANGES",
+    "2) VERDICT: REQUEST_CHANGES",
+    "VERDICT: **REQUEST_CHANGES**",
+    "VERDICT: _REQUEST_CHANGES_",
+    "VERDICT: `REQUEST_CHANGES`",
+    "### VERDICT: REQUEST_CHANGES",
+    "- [x] VERDICT: REQUEST_CHANGES",
+    "> + **VERDICT-2:** REQUEST_CHANGES\r",
+  ];
+  for (const verdictLine of decoratedVerdictLines) {
+    assert.equal(reviewVerdict(`${verdictLine}\n`), "REQUEST_CHANGES", verdictLine);
+    assert.equal(reviewVerdict(`VERDICT: APPROVE\n\n${verdictLine}\n`), "REQUEST_CHANGES", verdictLine);
+  }
+  assert.equal(reviewVerdict("1. **VERDICT:** _APPROVE_\n"), "APPROVE");
+  assert.equal(reviewVerdict("VERDICT: APPROVED\n"), "MISSING");
+  assert.equal(reviewVerdict("See 1. VERDICT: APPROVE above.\n"), "MISSING");
+});
+
+test("one verdict line naming both verdicts is REQUEST_CHANGES", () => {
+  assert.equal(reviewVerdict("VERDICT: APPROVE or REQUEST_CHANGES\n"), "REQUEST_CHANGES");
+  assert.equal(reviewVerdict("VERDICT: APPROVE if the cap test is added, else request_changes\n"), "REQUEST_CHANGES");
+  assert.equal(reviewVerdict("VERDICT: REQUEST_CHANGES (not APPROVE)\n"), "REQUEST_CHANGES");
+  assert.equal(reviewVerdict("VERDICT: APPROVE — every change requested last round landed\n"), "APPROVE");
+});
+
+test("format 4: a marker behind a heading or a task-list checkbox gates, and the lint reads it the same way", async () => {
+  const { extractMarkerLines, markerWordOpening } = await import("../../dist/specification/specMarkers.js");
+  for (const openLine of ["### OPEN: which db?", "# OPEN: which db?", "- [ ] OPEN: which db?", "* [x] OPEN: which db?", "1. [ ] **OPEN:** which db?", "> ## OPEN-2: which db?"]) {
+    assert.equal(unresolvedCount(`${openLine}\n`), 1, openLine);
+    assert.equal(markerWordOpening(openLine), "OPEN", openLine);
+  }
+  assert.equal(extractUnresolvedMarkerLines("### NEEDS-WEB: current Vitest major?\n", "NEEDS-WEB:").length, 1);
+  assert.equal(unresolvedCount("### OPEN: which db?\n\nDECIDED: postgres — already deployed.\n"), 0);
+  assert.equal(unresolvedCount("OPEN: which db?\n### DECIDED: postgres — already deployed.\n"), 0);
+  assert.equal(unresolvedCount("- [ ] OPEN: which db?\n- [x] DECIDED: postgres — already deployed.\n"), 0);
+  assert.equal(extractMarkerLines("## DECIDED: solution robust — dominates\n", "DECIDED:").length, 1);
+  assert.equal(unresolvedCount("## OPEN\n\n## Open questions\n\n####### OPEN: seven hashes is prose\n- [] OPEN: not a checkbox\n"), 0);
+});
+
 test("parseBaseCommitSha reads the BASE-COMMIT marker and rejects anything else", () => {
   assert.equal(parseBaseCommitSha("BASE-COMMIT: 0123abcd\n"), "0123abcd");
   assert.equal(parseBaseCommitSha("# notes\n\nBASE-COMMIT: 0123abcd0123abcd0123abcd0123abcd0123abcd\n"), "0123abcd0123abcd0123abcd0123abcd0123abcd");

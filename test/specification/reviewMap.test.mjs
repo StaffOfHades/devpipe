@@ -151,6 +151,48 @@ test("tier 1 written as a table, as per-entry headings or as a blockquoted list 
   assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fourRowTable })), undefined);
 });
 
+test("table rows and list-less heading sections count beside a list, so a stray bullet cannot empty tier 1", () => {
+  const sixRowTable = ["| `path:range` | Question |", "| --- | --- |", ...Array.from({ length: 6 }, (_, index) => `| \`src/file${index}.ts:1-5\` | question ${index}? |`)];
+  const tableThenBullet = ["# Tier 1 — Must review", "", ...sixRowTable, "", "- see the coverage map for the rest"].join("\n");
+  assert.deepEqual(
+    parseReviewMapEntries(tableThenBullet).map((entry) => entry.path),
+    [undefined, ...Array.from({ length: 6 }, (_, index) => `src/file${index}.ts`)],
+  );
+  assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: tableThenBullet }))?.haltReason, tierOneCapReason(7));
+  const bulletRightUnderTable = [...sixRowTable.slice(0, 4), "- `src/listed.ts` | a bullet ends the table", "| `src/after.ts` | not a row |"].join("\n");
+  assert.deepEqual(
+    parseReviewMapEntries(bulletRightUnderTable).map((entry) => entry.path),
+    ["src/listed.ts", "src/file0.ts", "src/file1.ts"],
+  );
+  const headingsThenBullet = Array.from({ length: 5 }, (_, index) => `### \`src/file${index}.ts\`\n\nQuestion ${index}?\n`).join("\n") + "\n## Notes\n\n- nothing else\n";
+  assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: headingsThenBullet }))?.haltReason, tierOneCapReason(6));
+  const headingOverItsList = "# Tier 1\n\n## `src/a.ts`\n\n- is the swap intended?\n  wrapped onto a line naming `swap()`\n- is the default intended?\n\nSee `src/b.ts` for the caller.\n";
+  assert.deepEqual(parseReviewMapEntries(headingOverItsList), [
+    { path: undefined, lineRange: undefined },
+    { path: undefined, lineRange: undefined },
+  ]);
+});
+
+test("a bullet whose backticked token is a word, not a path, is a group heading when its nested items name files", () => {
+  const groupedUnderWord = ["- `tdd` split — moved code", ...Array.from({ length: 6 }, (_, index) => `  - \`src/tdd/file${index}.ts\` — still verbatim?`), "  - why: `verifyToken` moved"].join("\n");
+  assert.deepEqual(
+    parseReviewMapEntries(groupedUnderWord).map((entry) => entry.path),
+    Array.from({ length: 6 }, (_, index) => `src/tdd/file${index}.ts`),
+  );
+  const specDirectory = specFolderWithMap({ 1: groupedUnderWord });
+  assert.equal(reviewMapHaltCondition(specDirectory)?.haltReason, tierOneCapReason(6));
+  assert.deepEqual(reviewMapFindings(Array.from({ length: 6 }, (_, index) => `src/tdd/file${index}.ts`), specDirectory), noFindings);
+  const wordWithDetailOnly = "- `verifyToken` moved — still checked?\n  - why: `token` is read twice\n  - also `expiry`\n";
+  assert.deepEqual(parseReviewMapEntries(wordWithDetailOnly), [{ path: "verifyToken", lineRange: undefined }]);
+  const fileWithNestedFile = "- `src/a.ts` one\n  - `src/nested.ts` nested\n";
+  assert.deepEqual(parseReviewMapEntries(fileWithNestedFile), [{ path: "src/a.ts", lineRange: undefined }]);
+  const wordOverDeeperFiles = "- `Makefile` targets\n  - Build\n    - `scripts/build.sh:1-9` still quoted?\n    - `README.md` updated?\n";
+  assert.deepEqual(parseReviewMapEntries(wordOverDeeperFiles), [
+    { path: "scripts/build.sh", lineRange: "1-9" },
+    { path: "README.md", lineRange: undefined },
+  ]);
+});
+
 test("a bullet without a backticked token is a group heading when its nested items carry one", () => {
   const groupedByKind = [
     "# Tier 1 — Must review",
