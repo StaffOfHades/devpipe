@@ -36,8 +36,8 @@ DECIDED: author and committer emails across all history were rewritten to the ow
 
 - 2026-12-19, unit: `npm test` green, 454 pass, 0 fail, on the narrowed glob (468 before it).
 - 2026-12-19, live: after the rewrite every branch's tree matched its pre-rewrite tree; GitHub resolves the master head commit's author to the owner's account.
+- 2026-12-19, live: the workflow ran green on pull request 80 at 72dff53 with `actions/checkout@v7`, `actions/setup-node@v7`, the read-only token and the timeout; no deprecation annotation.
 
 ## Untested
 
 - 2026-12-19: the README's mermaid diagram and quick-start commands (`npm link`) were not run on a clean machine.
-- 2026-12-19: the workflow's `actions/checkout@v7`, `actions/setup-node@v7`, token permissions and timeout have not run yet — the first push of this change is their test.
