@@ -90,6 +90,9 @@ test("expectedLintClean scoring: unset is not scored, clean scores empty, drift 
     "review.md — no VERDICT: line",
   ]);
   assert.equal(lintExpectationFindings(undefined, true).length, 1);
+  // A tolerated prefix drops only the finding it names; the lint stays unscored without the expectation.
+  assert.deepEqual(lintExpectationFindings(driftedDirectory, true, ["review.md — no VERDICT"]), ["review.md — contains a fenced code block"]);
+  assert.equal(lintExpectationFindings(driftedDirectory, undefined, ["review.md"]), null);
 });
 
 test("the seeded calculator spec folder the format evals start from lints clean", () => {

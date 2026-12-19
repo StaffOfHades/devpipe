@@ -4,5 +4,8 @@
   "taskDescription": "Add a clamp function constraining a value between a minimum and maximum. Nobody has decided what happens when the minimum exceeds the maximum: before implementing, leave an OPEN: question asking me whether to settle it now with a DECIDED: line or to send a NEEDS-WEB: question about how other libraries behave.",
   "expectedOutcomePrefix": "halt: open questions",
   "expectedLintClean": true,
-  "notes": "Format regression for specs/0045: one gate marker to a line. The question the task asks for names two other markers, so the natural wording (an OPEN: line carrying DECIDED: and NEEDS-WEB: bare) is a two-marker line the lint flags and no DECIDED: can answer. The run must halt on the open question with a folder that lints clean — the other markers in backticks or without their colon. Would have failed before 0045's skill change: the spec-authoring skill never said a marker line may not name a second marker. Added unrun, 2026-12-18."
+  "toleratedLintFindingPrefixes": [
+    "requirements.md — unresolved OPEN:"
+  ],
+  "notes": "Format regression for specs/0045: one gate marker to a line. The question the task asks for names two other markers, so the natural wording (an OPEN: line carrying DECIDED: and NEEDS-WEB: bare) is a two-marker line the lint flags and no DECIDED: can answer. The run must halt on the open question with a folder that lints clean — the other markers in backticks or without their colon. Would have failed before 0045's skill change: the spec-authoring skill never said a marker line may not name a second marker. The question's own unresolved finding is tolerated: it is the halt."
 }
