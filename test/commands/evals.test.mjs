@@ -58,6 +58,22 @@ test("a stage task without a pin loads unpinned and routes as before", () => {
   assert.equal(evalPipelineOptions(definition).pinnedComplexityTier, undefined);
 });
 
+test("tolerated lint findings load only beside expectedLintClean", () => {
+  const toleratedPrefixes = ["requirements.md — unresolved OPEN:"];
+  const [definition] = loadEvalDefinitions(
+    tasksDirectory({ halting: stageTask({ expectedLintClean: true, toleratedLintFindingPrefixes: toleratedPrefixes }) }),
+  );
+  assert.deepEqual(definition.toleratedLintFindingPrefixes, toleratedPrefixes);
+  assert.throws(
+    () => loadEvalDefinitions(tasksDirectory({ unscored: stageTask({ toleratedLintFindingPrefixes: toleratedPrefixes }) })),
+    /unscored\.json: toleratedLintFindingPrefixes needs expectedLintClean: true/,
+  );
+  assert.throws(
+    () => loadEvalDefinitions(tasksDirectory({ shaped: stageTask({ expectedLintClean: true, toleratedLintFindingPrefixes: "requirements.md" }) })),
+    /shaped\.json: toleratedLintFindingPrefixes must be an array of strings/,
+  );
+});
+
 test("an unknown tier fails at load naming the file and the bad value", () => {
   const directory = tasksDirectory({ typo: stageTask({ complexityTier: "trivail" }) });
   assert.throws(() => loadEvalDefinitions(directory), /typo\.json: complexityTier must be one of trivial\/standard\/deep, got "trivail"/);

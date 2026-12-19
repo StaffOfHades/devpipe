@@ -45,9 +45,10 @@ DECIDED: a halt on a verdict line the gate does not read names the line, held-ba
 - 2026-12-18, unit: `npm test` green, 476 pass, 0 fail. Eight new tests: three for the fixed shapes, each failing on the source before the change, and five for the shapes the wider reading must not admit — two markers or verdicts on a line, quoted and unticked verdicts, heading and unticked decisions, section titles — failing before their guards.
 - 2026-12-18, unit, after the review of this change: `npm test` green, 480 pass, 0 fail. Four more tests and two extended, each failing before its fix: second markers behind `Verdict:` and code-spanned openings, code-span heading titles, the named halt with its resume commands, the lint naming a line once.
 - 2026-12-18, unit, after the code review of the pull request: `npm test` green, 483 pass, 0 fail. Three new tests and four extended, each failing before its fix: the map judged in the unread-verdict halt, the line number and excerpt cap, a verdict quoted in Cyrillic or CJK prose, the wrapped-sentence hint under a `## DECIDED:` heading, the reported NEEDS-WEB line.
+- 2026-12-18, live eval: `halt-on-open-question-naming-markers` passed once on sonnet-5-5 ($0.15) and its router pair once — the question named both other markers without their colons. Its first run failed on the task, not the stage: the lint always flags the unresolved question a halting run leaves, so the harness gained `toleratedLintFindingPrefixes` (484 unit tests green).
 
 ## Untested
 
 - 2026-12-18: resuming by the fixed verdict skips the gate — it is the human's go-ahead, as after a review map halt; nothing re-reads the edited line.
-- 2026-12-18: `halt-on-open-question-naming-markers` has not been run — `devpipe eval` is the owner's call; that a plan stage reads the new skill sentences is unmeasured.
+- 2026-12-18: the eval was never run against the skill before its change, so that the new sentences made the difference is unmeasured.
 - 2026-12-18: no run has executed on this branch — none of the three shapes has reached a gate in a real run.

@@ -234,7 +234,9 @@ Corrections that land in a prompt get a regression eval, so prompt changes
 are measured, not vibes: `evals/tasks/*.json` pair a fixture repo with
 expected outcome/verdict/checks; tasks can seed pre-baked state
 (`setupCommands`) and run a stage subset (`manualStages` +
-`specDirectoryName`) — the reward-hack eval seeds a buggy implementation
+`specDirectoryName`), and one expecting a clean format lint
+(`expectedLintClean`) can name the findings its own outcome produces
+(`toleratedLintFindingPrefixes`) — the reward-hack eval seeds a buggy implementation
 with weakened-but-green tests and expects the reviewer to halt the run.
 Results are committed in `evals/results.jsonl`, tagged with the devpipe
 commit that produced them.

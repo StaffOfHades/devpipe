@@ -90,6 +90,10 @@ export interface EvalDefinition {
   manualStages?: string[];
   specDirectoryName?: string;
   expectedLintClean?: boolean;
+  // With expectedLintClean only: findings the task's own expected outcome produces, matched by
+  // prefix and left out of the score — a run expected to halt on an open question always
+  // carries the lint's "unresolved OPEN:" finding for it.
+  toleratedLintFindingPrefixes?: string[];
   notes?: string;
 }
 
@@ -165,6 +169,7 @@ const stageTaskKeys = [
   "manualStages",
   "specDirectoryName",
   "expectedLintClean",
+  "toleratedLintFindingPrefixes",
 ];
 const routerTaskKeys = ["expectedTier", "ticket", "ticketSummary", "ticketExtras", "requirementsFile", "firstTier"];
 const summaryTaskKeys = ["kind", "fixture", "notes", "requiredPhrases", "forbiddenPhrases"];
@@ -258,6 +263,10 @@ function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefini
     optionalOfType("expectedVerdict", isString, "a string");
     optionalOfType("specDirectoryName", isString, "a string");
     optionalOfType("expectedLintClean", (value) => typeof value === "boolean", "a boolean");
+    optionalOfType("toleratedLintFindingPrefixes", isStringArray, "an array of strings");
+    if (task.toleratedLintFindingPrefixes !== undefined && task.expectedLintClean !== true) {
+      fail("toleratedLintFindingPrefixes needs expectedLintClean: true — without it the lint is not scored");
+    }
     for (const key of ["checkCommands", "setupCommands", "manualStages"]) optionalOfType(key, isStringArray, "an array of strings");
   }
   return {
@@ -345,10 +354,13 @@ function prepareFixtureCopy(fixtureName: string): string {
 export function lintExpectationFindings(
   specDirectory: string | undefined,
   expectedLintClean: boolean | undefined,
+  toleratedLintFindingPrefixes: string[] = [],
 ): string[] | null {
   if (!expectedLintClean) return null;
   if (specDirectory === undefined) return ["no run log — the spec folder to lint is unknown"];
-  return lintSpecFolder(specDirectory).map(formatSpecFormatFinding);
+  return lintSpecFolder(specDirectory)
+    .map(formatSpecFormatFinding)
+    .filter((finding) => !toleratedLintFindingPrefixes.some((toleratedPrefix) => finding.startsWith(toleratedPrefix)));
 }
 
 function readCapturedRunLogEntry(runLogCapturePath: string): RunLogEntry | null {
@@ -401,6 +413,7 @@ async function runSingleEval(
   const formatLintFindings = lintExpectationFindings(
     runLog ? join(repositoryCopyPath, specsDirectoryName, runLog.specDirectoryName) : undefined,
     evalDefinition.expectedLintClean,
+    evalDefinition.toleratedLintFindingPrefixes,
   );
 
   const failedCheckCommands: string[] = [];
