@@ -103,6 +103,17 @@ test("a review is posted through the forge; a formal verdict the forge cannot ap
     "review: github has no request-changes action — verdict posted as a comment only",
     "review: posted to github MR #7 as comment",
   ]);
+
+  writeFileSync(join(reviewWorkspace, "review.md"), "# Review\n\nVERDICT: APPROVE — all REQUEST_CHANGES findings are resolved\n");
+  assert.throws(() => postStandaloneReview(repositoryDirectory, "7", true, forge), {
+    message:
+      "--formal requires a VERDICT: line in review.md; it has a VERDICT line naming both verdicts or a second marker: " +
+      "VERDICT: APPROVE — all REQUEST_CHANGES findings are resolved",
+  });
+  writeFileSync(join(reviewWorkspace, "review.md"), "# Review\n\nNo verdict.\n");
+  assert.throws(() => postStandaloneReview(repositoryDirectory, "7", true, forge), {
+    message: "--formal requires a VERDICT: line in review.md; none found",
+  });
 });
 
 test("a ticket breakdown is created and linked through the tracker, parents before children", (testContext) => {

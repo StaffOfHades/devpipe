@@ -12,7 +12,13 @@ export const lintFindingExcerptCharacterCap = 60;
 // so the run carried on past it — a gate must fail closed on the shape models write by habit.
 // Format 4 adds heading hashes and task-list checkboxes: `### OPEN: …` and `- [ ] OPEN: …`
 // passed both the gate and the lint. A ticked box is still a question until a DECIDED: answers it.
-const markerDecorationSource = "(?:(?:[-*+>]|\\d+[.)]|#{1,6}|\\[[ xX]\\])\\s+)*[*_`]*";
+const markerDecorationItemSource = "(?:(?:[-*+>]|\\d+[.)]|#{1,6}|\\[[ xX]\\])\\s+)";
+
+// A heading whose title opens with a code-spanned marker (a section named after the `OPEN:`
+// lines it discusses) is a title about the marker: no question, no web request, no lint finding.
+// Without a heading the code span is still read through, as it was before headings were.
+const headingTitledByCodeSpanSource = `(?!${markerDecorationItemSource}*#{1,6}\\s+${markerDecorationItemSource}*[*_]*\`)`;
+const markerDecorationSource = `${headingTitledByCodeSpanSource}${markerDecorationItemSource}*[*_\`]*`;
 const markerDecorationPattern = new RegExp(`^${markerDecorationSource}`);
 
 // DECIDED: is the one marker that lets a run through, so it is read through less: a heading
@@ -56,11 +62,24 @@ const decidedLinePattern = markerLinePattern("DECIDED:");
 // A marker named inside a code span is a mention (this repository's own specs discuss markers).
 const laterGateMarkerPattern = new RegExp(`(?:^|[^A-Za-z0-9-])(?:${gateMarkers.join("|")})${markerColonSource}`);
 
+// The opening marker may sit in a code span of its own (`OPEN:` with the colon inside): the
+// text up to that span's closing backtick is the marker line's own, read like the marker, and
+// only the spans after it are mentions. Pairing backticks from the marker's end instead would
+// read every later span inside out.
+function namesGateMarkerOutsideCodeSpans(textAfterOpeningMarker: string, opensInsideCodeSpan: boolean): boolean {
+  const textFromOutsideAnySpan = opensInsideCodeSpan ? textAfterOpeningMarker.replace("`", " ") : textAfterOpeningMarker;
+  return laterGateMarkerPattern.test(textFromOutsideAnySpan.replace(/`[^`]*`/g, ""));
+}
+
+function leavesCodeSpanOpen(text: string): boolean {
+  return (text.split("`").length - 1) % 2 === 1;
+}
+
 export function carriesSecondGateMarker(line: string): boolean {
   const lineStart = line.trimStart();
-  const openingMarker = anyGateMarkerWithColonPattern.exec(lineStart);
-  if (openingMarker === null) return false;
-  return laterGateMarkerPattern.test(lineStart.slice(openingMarker[0].length).replace(/`[^`]*`/g, ""));
+  const openingMarker = anyGateMarkerWithColonPattern.exec(lineStart)?.[0];
+  if (openingMarker === undefined) return false;
+  return namesGateMarkerOutsideCodeSpans(lineStart.slice(openingMarker.length), leavesCodeSpanOpen(openingMarker));
 }
 
 export const secondMarkerHint = "↳ two markers on one line, here or in its DECIDED: line: give each marker its own line";
@@ -193,22 +212,23 @@ const nothingButPunctuationPattern = /^[\W_]*$/;
 // echoed; "APPROVE if …, else REQUEST_CHANGES") or carrying a second marker is invalid, and one
 // invalid line makes the whole review read as no verdict: dropping it could leave a plain
 // APPROVE standing beside it. The other verdict is matched in capitals after REQUEST_CHANGES,
-// so "REQUEST_CHANGES — cannot approve yet" stays a verdict.
-function readVerdictLine(line: string): ReviewVerdict | "INVALID" | undefined {
+// so "REQUEST_CHANGES — cannot approve yet" stays a verdict. The second marker is looked for
+// after this pattern's own match: the verdict is read through more shapes (`Verdict:`, a bullet
+// glued to the word) than the marker patterns are, and each of them has to be covered.
+function readVerdictLine(line: string): ReviewVerdict | "INVALID" | "HELD_BACK" | undefined {
   const verdictMatch = verdictLinePattern.exec(line);
   if (verdictMatch === null) return undefined;
   const [, decoration, colonAndEmphasis, verdictWord, restOfLine] = verdictMatch;
-  if (decoration.includes("[ ]")) return undefined;
+  if (decoration.includes("[ ]")) return "HELD_BACK";
   const requestsChanges = verdictWord.toUpperCase() === "REQUEST_CHANGES";
   const namesTheOtherVerdict = requestsChanges ? otherApprovePattern.test(restOfLine) : /REQUEST_CHANGES/i.test(restOfLine);
-  if (namesTheOtherVerdict || carriesSecondGateMarker(line)) return "INVALID";
+  const codeSpanIsOpen = leavesCodeSpanOpen(decoration + colonAndEmphasis);
+  if (namesTheOtherVerdict || namesGateMarkerOutsideCodeSpans(restOfLine, codeSpanIsOpen)) return "INVALID";
   if (requestsChanges) return "REQUEST_CHANGES";
-  const backticksBeforeVerdictWord = (decoration + colonAndEmphasis).split("`").length - 1;
-  const codeSpanIsOpen = backticksBeforeVerdictWord % 2 === 1;
   const readsAsQuotedInProse =
     (codeSpanIsOpen && !codeSpanClosingTheLinePattern.test(restOfLine)) ||
     (listItemDecorationPattern.test(decoration) && !nothingButPunctuationPattern.test(restOfLine));
-  return readsAsQuotedInProse ? undefined : "APPROVE";
+  return readsAsQuotedInProse ? "HELD_BACK" : "APPROVE";
 }
 
 const otherApprovePattern = /(?<![A-Za-z0-9_])APPROVE(?![A-Za-z0-9]|_+[A-Za-z0-9])/;
@@ -220,11 +240,44 @@ export function verdictLines(reviewDocument: string): ReviewVerdict[] {
     .filter((verdict) => verdict === "APPROVE" || verdict === "REQUEST_CHANGES");
 }
 
-export function invalidVerdictLines(reviewDocument: string): string[] {
+function verdictLinesReadAs(reviewDocument: string, reading: "INVALID" | "HELD_BACK"): string[] {
   return reviewDocument
     .split("\n")
-    .filter((line) => readVerdictLine(line) === "INVALID")
+    .filter((line) => readVerdictLine(line) === reading)
     .map((line) => line.trim());
+}
+
+export function invalidVerdictLines(reviewDocument: string): string[] {
+  return verdictLinesReadAs(reviewDocument, "INVALID");
+}
+
+export interface UnreadVerdict {
+  description: string;
+  lines: string[];
+  hint: string;
+}
+
+// Why a review that has a VERDICT line still reads as MISSING, for the halt, the lint and
+// `devpipe review`: "no VERDICT line" beside a file that shows one sends the human looking in
+// the wrong place. Held-back lines are named only when no line is invalid — beside a real
+// verdict they are the finding quotes the guard exists for.
+export function unreadVerdict(reviewDocument: string): UnreadVerdict | undefined {
+  const invalidLines = invalidVerdictLines(reviewDocument);
+  if (invalidLines.length > 0) {
+    return {
+      description: "a VERDICT line naming both verdicts or a second marker",
+      lines: invalidLines,
+      hint: "↳ one verdict and one marker to the line: this line makes the whole review read as no verdict",
+    };
+  }
+  if (verdictLines(reviewDocument).length > 0) return undefined;
+  const heldBackLines = verdictLinesReadAs(reviewDocument, "HELD_BACK");
+  if (heldBackLines.length === 0) return undefined;
+  return {
+    description: "a VERDICT line that is not read as a verdict",
+    lines: heldBackLines,
+    hint: "↳ an unticked box, or APPROVE followed by text in a list item or an open code span, is no verdict: put the verdict alone on its line",
+  };
 }
 
 export type ReviewVerdict = "APPROVE" | "REQUEST_CHANGES";

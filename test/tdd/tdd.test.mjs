@@ -826,6 +826,11 @@ test("AC1: tdd sits between solution and implement, is skipped on trivial runs, 
   assert.equal(solutionGateHaltDecision(specDirectory).resumeNode, "solution");
   writeFileSync(join(specDirectory, "solution.md"), "# Solution\n\nDECIDED: solution robust — dominates\n");
   assert.equal(solutionGateHaltDecision(specDirectory), undefined);
+  writeFileSync(join(specDirectory, "solution.md"), "# Solution\n\nDECIDED: solution robust — no OPEN: questions remain\n");
+  const secondMarkerHalt = solutionGateHaltDecision(specDirectory);
+  assert.equal(secondMarkerHalt.haltReason, "solution.md's DECIDED: solution line carries a second marker");
+  assert.equal(secondMarkerHalt.detailLines[0], "solution.md:3  DECIDED: solution robust — no OPEN: questions remain");
+  assert.equal(secondMarkerHalt.resumeNode, "tdd");
 });
 
 test("the tdd stage gets its tool set, write scope, interactivity and plan.md artifact", () => {

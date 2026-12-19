@@ -118,6 +118,37 @@ test("one verdict line naming both verdicts or a second marker is invalid, and v
   assert.equal(reviewVerdict("VERDICT: APPROVE — the `OPEN:` parser reads headings now\n"), "APPROVE");
 });
 
+test("a second marker voids the verdict through every shape the verdict is read in, and code spans pair from the line start", async () => {
+  const { carriesSecondGateMarker, invalidVerdictLines } = await import("../../dist/specification/specMarkers.js");
+  const invalidLines = [
+    "**Verdict:** APPROVE — OPEN: one nit left",
+    "+VERDICT: APPROVE — OPEN: nit",
+    "verdict: approve, DECIDED: ship it",
+    "`VERDICT:` APPROVE — OPEN: one nit `foo`",
+    "`VERDICT: APPROVE — OPEN: one nit`",
+  ];
+  for (const invalidLine of invalidLines) {
+    assert.equal(reviewVerdict(`${invalidLine}\n`), "MISSING", invalidLine);
+    assert.deepEqual(invalidVerdictLines(`${invalidLine}\n`), [invalidLine]);
+  }
+  assert.equal(reviewVerdict("`VERDICT:` APPROVE — the `OPEN:` parser reads headings now\n"), "APPROVE");
+  assert.equal(reviewVerdict("`VERDICT:` APPROVE\n"), "APPROVE");
+  assert.equal(carriesSecondGateMarker("`OPEN:` which db? DECIDED: postgres `x`"), true);
+  assert.equal(carriesSecondGateMarker("`OPEN:` should a `DECIDED:` heading count?"), false);
+  assert.equal(carriesSecondGateMarker("`OPEN: which db? DECIDED: postgres`"), true);
+});
+
+test("a heading titled by a code-spanned marker is a title: no question, no web request, no lint marker", async () => {
+  const { markerWordOpening } = await import("../../dist/specification/specMarkers.js");
+  assert.equal(unresolvedCount("## `OPEN:` lines behind headings\n\nProse about them.\n"), 0);
+  assert.equal(extractUnresolvedMarkerLines("### `NEEDS-WEB:` handling\n", "NEEDS-WEB:").length, 0);
+  assert.equal(extractUnresolvedMarkerLines("> ## **`NEEDS-WEB:`** handling\n", "NEEDS-WEB:").length, 0);
+  assert.equal(markerWordOpening("## `OPEN:` lines behind headings"), undefined);
+  assert.equal(unresolvedCount("## OPEN: which db?\n"), 1);
+  assert.equal(unresolvedCount("## **OPEN:** which db?\n"), 1);
+  assert.equal(unresolvedCount("- `OPEN:` which db?\n"), 1);
+});
+
 test("a marker line carrying a second marker is invalid: the question stays open and the decision decides nothing", async () => {
   const { extractMarkerLines, formatUnresolvedMarkerLines, locateUnresolvedMarkerLines, secondMarkerHint } = await import(
     "../../dist/specification/specMarkers.js"
