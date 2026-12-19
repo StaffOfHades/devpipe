@@ -20,6 +20,7 @@ import {
   startsWrappedLine,
   verdictLines,
   markerWordOpening,
+  markerWordTitlesSection,
 } from "./specMarkers.js";
 
 const lintedSpecDocuments = [
@@ -47,7 +48,7 @@ function malformedMarkerFindings(documentText: string): string[] {
   for (const [lineIndex, line] of documentLines.entries()) {
     const lineStart = line.trimStart();
     const markerWord = markerWordOpening(line);
-    if (markerWord === undefined) continue;
+    if (markerWord === undefined || markerWordTitlesSection(line)) continue;
     if (startsWrappedLine(documentLines, lineIndex)) {
       findings.push(`line ${lineIndex + 1} starts with ${markerWord} inside a wrapped sentence: ${lineStart.slice(0, lintFindingExcerptCharacterCap)}`);
     } else if (!markerLinePattern(markerWord).test(lineStart)) {

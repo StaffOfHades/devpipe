@@ -111,9 +111,7 @@ test("format 4: a marker behind a heading or a task-list checkbox gates, and the
   }
   assert.equal(extractUnresolvedMarkerLines("### NEEDS-WEB: current Vitest major?\n", "NEEDS-WEB:").length, 1);
   assert.equal(unresolvedCount("### OPEN: which db?\n\nDECIDED: postgres — already deployed.\n"), 0);
-  assert.equal(unresolvedCount("OPEN: which db?\n### DECIDED: postgres — already deployed.\n"), 0);
   assert.equal(unresolvedCount("- [ ] OPEN: which db?\n- [x] DECIDED: postgres — already deployed.\n"), 0);
-  assert.equal(extractMarkerLines("## DECIDED: solution robust — dominates\n", "DECIDED:").length, 1);
   assert.equal(unresolvedCount("## OPEN\n\n## Open questions\n\n####### OPEN: seven hashes is prose\n- [] OPEN: not a checkbox\n"), 0);
 });
 
@@ -127,13 +125,74 @@ test("the wider verdict and marker reading lets no new shape through", async () 
   }
   assert.equal(reviewVerdict("- `VERDICT: REQUEST_CHANGES`\n\nVERDICT: APPROVE\n"), "REQUEST_CHANGES");
   assert.equal(reviewVerdict("`VERDICT: APPROVE`.\n"), "APPROVE");
-  assert.equal(unresolvedCount("OPEN: also migrate the cache?\n\n## DECIDED: solution robust — dominates\n"), 1);
-  assert.equal(unresolvedCount("OPEN: also migrate the cache?\n\n> ### DECIDED: solution robust — dominates\n"), 1);
-  const decidedUnderHeadingQuestion = ["### OPEN: a question long enough to wrap", "onto a second line", "DECIDED: answered"];
-  assert.equal(startsWrappedLine(decidedUnderHeadingQuestion, 2), false);
+  const headingQuestionThenAnswer = ["### OPEN: a question long enough to wrap", "onto a second line", "DECIDED: answered"];
+  assert.equal(startsWrappedLine(headingQuestionThenAnswer, 2), false);
   for (const emphasisedVerdictLine of ["VERDICT: **APPROVE**", "VERDICT: `REQUEST_CHANGES`", "VERDICT: _APPROVE_"]) {
     assert.equal(startsWrappedLine(["All findings addressed", emphasisedVerdictLine], 1), false, emphasisedVerdictLine);
   }
+});
+
+test("a DECIDED: heading or unticked box is no decision: it answers no question and decides no solution", async () => {
+  const { extractMarkerLines } = await import("../../dist/specification/specMarkers.js");
+  const pendingDecisionDocuments = [
+    "OPEN: also migrate the cache?\n## DECIDED: solution robust — dominates\n",
+    "OPEN: also migrate the cache?\n\n## DECIDED: solution robust — dominates\n",
+    "OPEN: also migrate the cache?\n\n> ### DECIDED: solution robust — dominates\n",
+    "> OPEN: also migrate the cache?\n>\n> ## DECIDED: solution robust — dominates\n",
+    "### OPEN: which db?\n\n### DECIDED: postgres\n",
+    "OPEN: which db?\n- [ ] DECIDED: pick postgres or sqlite\n",
+    "- [ ] OPEN: which db?\n\n1. [ ] **DECIDED:** postgres\n",
+  ];
+  for (const pendingDecisionDocument of pendingDecisionDocuments) {
+    assert.equal(unresolvedCount(pendingDecisionDocument), 1, pendingDecisionDocument);
+  }
+  for (const pendingSolutionLine of ["## DECIDED: solution robust — dominates", "- [ ] DECIDED: solution robust", "> # DECIDED: solution robust"]) {
+    assert.equal(extractMarkerLines(`${pendingSolutionLine}\n`, "DECIDED:").length, 0, pendingSolutionLine);
+  }
+  assert.equal(extractMarkerLines("- [x] **DECIDED:** solution robust\n", "DECIDED:").length, 1);
+  assert.equal(unresolvedCount("> OPEN: which db?\n>\n> DECIDED: postgres\n"), 0);
+  assert.equal(unresolvedCount("> OPEN: which db?\n> ## Next section\n> DECIDED: something else\n"), 1);
+});
+
+test("a verdict held back as a quote or an unticked box never approves, and still requests changes", () => {
+  const linesThatDoNotApprove = [
+    "- [ ] VERDICT: APPROVE",
+    "1. [ ] **VERDICT:** APPROVE",
+    "1. VERDICT: APPROVE was the wrong call last round",
+    "- VERDICT: APPROVE was the wrong call last round",
+    "* **VERDICT:** APPROVE — as written in round 1",
+    "`VERDICT: APPROVE` — clean",
+  ];
+  for (const lineThatDoesNotApprove of linesThatDoNotApprove) {
+    assert.equal(reviewVerdict(`${lineThatDoesNotApprove}\n`), "MISSING", lineThatDoesNotApprove);
+  }
+  const linesThatOutvoteApprove = [
+    "`VERDICT: REQUEST_CHANGES` — two findings below",
+    "`VERDICT:` REQUEST_CHANGES",
+    "`VERDICT`: REQUEST_CHANGES",
+    "2. VERDICT: REQUEST_CHANGES from round 1 is resolved",
+    "- `VERDICT: APPROVE` would be wrong, REQUEST_CHANGES it is",
+  ];
+  for (const lineThatOutvotesApprove of linesThatOutvoteApprove) {
+    assert.equal(reviewVerdict(`VERDICT: APPROVE\n\n${lineThatOutvotesApprove}\n`), "REQUEST_CHANGES", lineThatOutvotesApprove);
+  }
+  assert.equal(reviewVerdict("`VERDICT:` APPROVE\n"), "APPROVE");
+  assert.equal(reviewVerdict("- **VERDICT:** APPROVE.\n"), "APPROVE");
+  assert.equal(reviewVerdict("**VERDICT:** APPROVE — clean\n"), "APPROVE");
+  assert.equal(reviewVerdict("- [x] VERDICT: APPROVE\n- [ ] VERDICT: REQUEST_CHANGES\n"), "APPROVE");
+  assert.equal(reviewVerdict("- [ ] VERDICT: APPROVE\n- [x] VERDICT: REQUEST_CHANGES\n"), "REQUEST_CHANGES");
+});
+
+test("a section title opening with a marker word is neither a lint finding nor a marker that hides a wrapped sentence", async () => {
+  const { startsWrappedLine, markerWordTitlesSection } = await import("../../dist/specification/specMarkers.js");
+  for (const sectionTitle of ["## VERDICT", "## OPEN questions", "### DECIDED", "> ## NEEDS-WEB"]) {
+    assert.equal(markerWordTitlesSection(sectionTitle), true, sectionTitle);
+  }
+  for (const markerOrProse of ["## OPEN: which db?", "## DECIDED: solution robust", "OPEN questions", "## Opening"]) {
+    assert.equal(markerWordTitlesSection(markerOrProse), false, markerOrProse);
+  }
+  assert.equal(startsWrappedLine(["## OPEN questions", "some prose that continues onto the", "OPEN: in plan.md stays unanswered"], 2), true);
+  assert.equal(startsWrappedLine(["## OPEN: a real question", "that continues onto the", "DECIDED: answered"], 2), false);
 });
 
 test("parseBaseCommitSha reads the BASE-COMMIT marker and rejects anything else", () => {

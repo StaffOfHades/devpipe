@@ -15,9 +15,37 @@ export const lintFindingExcerptCharacterCap = 60;
 const markerDecorationSource = "(?:(?:[-*+>]|\\d+[.)]|#{1,6}|\\[[ xX]\\])\\s+)*[*_`]*";
 const markerDecorationPattern = new RegExp(`^${markerDecorationSource}`);
 
+// DECIDED: is the one marker that lets a run through, so it is read through less: a heading
+// (`## DECIDED: solution robust` titles a section, it answers nothing) and an unticked box
+// (`- [ ] DECIDED: postgres or sqlite`, a decision still pending) are not decisions.
+const decisionDecorationSource = "(?:(?:[-*+>]|\\d+[.)]|\\[[xX]\\])\\s+)*[*_`]*";
+
+const markerColonSource = "(?:-\\d+)?[*_`]*:";
+
 export function markerLinePattern(marker: SpecMarker | (typeof gateMarkers)[number]): RegExp {
   const markerWord = marker.endsWith(":") ? marker.slice(0, -1) : marker;
-  return new RegExp(`^${markerDecorationSource}${markerWord}(?:-\\d+)?[*_\`]*:`);
+  const decorationSource = markerWord === "DECIDED" ? decisionDecorationSource : markerDecorationSource;
+  return new RegExp(`^${decorationSource}${markerWord}${markerColonSource}`);
+}
+
+const anyGateMarkerWithColonPattern = new RegExp(`^${markerDecorationSource}(?:${gateMarkers.join("|")})${markerColonSource}`);
+
+// `## OPEN questions`, `## VERDICT`: a section title that happens to open with a marker word.
+// With no colon it was never meant as a marker, so the lint and the wrap hint leave it alone.
+export function markerWordTitlesSection(line: string): boolean {
+  const lineStart = line.trimStart();
+  return (
+    readsAsHeading(lineStart) && markerWordOpening(lineStart) !== undefined && !anyGateMarkerWithColonPattern.test(lineStart)
+  );
+}
+
+function readsAsHeading(lineStart: string): boolean {
+  return lineStart.startsWith("#") || (markerDecorationPattern.exec(lineStart)?.[0] ?? "").includes("#");
+}
+
+// A quoted line is read as the line inside the quote: `>` alone is a blank line, `> ## Next` a heading.
+function withoutBlockquoteMarkers(line: string): string {
+  return line.trimStart().replace(/^(?:>\s*)+/, "");
 }
 
 const decidedLinePattern = markerLinePattern("DECIDED:");
@@ -49,22 +77,17 @@ export function locateUnresolvedMarkerLines(documentText: string, marker: SpecMa
     let scanIndex = lineIndex + 1;
     while (
       scanIndex < documentLines.length &&
-      documentLines[scanIndex].trim() !== "" &&
-      !documentLines[scanIndex].trimStart().startsWith("#") &&
+      withoutBlockquoteMarkers(documentLines[scanIndex]) !== "" &&
+      !withoutBlockquoteMarkers(documentLines[scanIndex]).startsWith("#") &&
       !linePattern.test(documentLines[scanIndex].trimStart()) &&
       !decidedLinePattern.test(documentLines[scanIndex].trimStart())
     ) {
       scanIndex += 1;
     }
-    while (scanIndex < documentLines.length && documentLines[scanIndex].trim() === "") {
+    while (scanIndex < documentLines.length && withoutBlockquoteMarkers(documentLines[scanIndex]) === "") {
       scanIndex += 1;
     }
-    // A DECIDED: written as a heading answers only the question it sits directly under: past a
-    // blank line it opens the next section ("## DECIDED: solution robust") and answers nothing.
-    const blankGapWasCrossed = scanIndex > lineIndex + 1 && documentLines[scanIndex - 1].trim() === "";
-    const candidateLine = documentLines[scanIndex]?.trimStart() ?? "";
-    const candidateOpensSection = blankGapWasCrossed && (markerDecorationPattern.exec(candidateLine)?.[0] ?? "").includes("#");
-    const resolvedByDecidedLine = decidedLinePattern.test(candidateLine) && !candidateOpensSection;
+    const resolvedByDecidedLine = decidedLinePattern.test(documentLines[scanIndex]?.trimStart() ?? "");
     if (!resolvedByDecidedLine) {
       unresolvedQuestions.push({
         lineNumber: lineIndex + 1,
@@ -99,8 +122,8 @@ export function startsWrappedLine(documentLines: string[], lineIndex: number): b
   if (listItemPattern.test(previousLineText) && leadingWhitespaceLength(line) <= leadingWhitespaceLength(previousLine)) return false;
   for (let blockLineIndex = lineIndex - 1; blockLineIndex >= 0; blockLineIndex -= 1) {
     const blockLine = documentLines[blockLineIndex].trim();
-    if (markerWordOpening(blockLine) !== undefined) return false;
-    if (blockLine === "" || blockLine.startsWith("#")) break;
+    if (markerWordOpening(blockLine) !== undefined && !markerWordTitlesSection(blockLine)) return false;
+    if (blockLine === "" || readsAsHeading(blockLine)) break;
   }
   return !/[.?!:;]["'`*_)]*$/.test(previousLineText);
 }
@@ -129,26 +152,39 @@ export function formatUnresolvedMarkerLines(fileName: string, documentText: stri
 // REQUEST_CHANGES wins when both appear. The verdict word may close emphasis (`_APPROVE_`) but
 // not run on into another word: APPROVE_WITH_NITS is no verdict.
 const verdictLinePattern =
-  /^((?:[\s*_#>`+-]|\d+[.)]\s|\[[ xX]\]\s)*)VERDICT(?:-\d+)?[*_`]*:[\s*_`]*(APPROVE|REQUEST_CHANGES)(?![a-z0-9]|_+[a-z0-9])(.*)/i;
+  /^((?:[\s*_#>`+-]|\d+[.)]\s|\[[ xX]\]\s)*)VERDICT(?:-\d+)?([*_`]*:[\s*_`]*)(APPROVE|REQUEST_CHANGES)(?![a-z0-9]|_+[a-z0-9])(.*)/i;
 
-// A verdict inside a code span is the verdict only when the span is the whole line. With text
-// after the closing backtick it is a finding quoting one: "1. `VERDICT: APPROVE` was wrong".
+const listItemDecorationPattern = /(?:^|[\s>])(?:[-+*]|\d+[.)])\s/;
 const codeSpanClosingTheLinePattern = /^[^`]*`[\s\p{P}]*$/u;
+const nothingButPunctuationPattern = /^[\W_]*$/;
 
+// The wider decoration also reaches lines that only talk about a verdict, so three shapes are
+// held back. An unticked box (`- [ ] VERDICT: APPROVE`) is the option not chosen: no verdict.
+// A list item and a code span still open at the verdict word are where a finding quotes one
+// ("1. VERDICT: APPROVE was the wrong call", "`VERDICT: APPROVE` — see below"): the verdict
+// word has to end the item, or the span the line. A line held back for that never approves,
+// and when it names REQUEST_CHANGES it still counts as one — holding back may halt a run or
+// cost a review round, never let one through.
 // One line naming both verdicts ("VERDICT: APPROVE or REQUEST_CHANGES", the prompt's wording
 // echoed; "APPROVE if …, else REQUEST_CHANGES") is a REQUEST_CHANGES line, for the same reason
 // it wins across lines.
-export function verdictLines(reviewDocument: string): string[] {
+export function verdictLines(reviewDocument: string): ReviewVerdict[] {
   return reviewDocument
     .split("\n")
-    .map((line) => {
+    .map((line): ReviewVerdict | undefined => {
       const verdictMatch = verdictLinePattern.exec(line);
       if (verdictMatch === null) return undefined;
-      const [, decoration, verdictWord, restOfLine] = verdictMatch;
-      if (decoration.includes("`") && !codeSpanClosingTheLinePattern.test(restOfLine)) return undefined;
-      return /REQUEST_CHANGES/i.test(restOfLine) ? "REQUEST_CHANGES" : verdictWord.toUpperCase();
+      const [, decoration, colonAndEmphasis, verdictWord, restOfLine] = verdictMatch;
+      if (decoration.includes("[ ]")) return undefined;
+      const backticksBeforeVerdictWord = (decoration + colonAndEmphasis).split("`").length - 1;
+      const codeSpanIsOpen = backticksBeforeVerdictWord % 2 === 1;
+      const readsAsQuotedInProse =
+        (codeSpanIsOpen && !codeSpanClosingTheLinePattern.test(restOfLine)) ||
+        (listItemDecorationPattern.test(decoration) && !nothingButPunctuationPattern.test(restOfLine));
+      if (/REQUEST_CHANGES/i.test(verdictWord + restOfLine)) return "REQUEST_CHANGES";
+      return readsAsQuotedInProse ? undefined : "APPROVE";
     })
-    .filter((verdict): verdict is string => verdict !== undefined);
+    .filter((verdict) => verdict !== undefined);
 }
 
 export type ReviewVerdict = "APPROVE" | "REQUEST_CHANGES";
