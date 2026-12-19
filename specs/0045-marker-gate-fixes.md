@@ -46,9 +46,9 @@ DECIDED: a halt on a verdict line the gate does not read names the line, held-ba
 - 2026-12-18, unit, after the review of this change: `npm test` green, 480 pass, 0 fail. Four more tests and two extended, each failing before its fix: second markers behind `Verdict:` and code-spanned openings, code-span heading titles, the named halt with its resume commands, the lint naming a line once.
 - 2026-12-18, unit, after the code review of the pull request: `npm test` green, 483 pass, 0 fail. Three new tests and four extended, each failing before its fix: the map judged in the unread-verdict halt, the line number and excerpt cap, a verdict quoted in Cyrillic or CJK prose, the wrapped-sentence hint under a `## DECIDED:` heading, the reported NEEDS-WEB line.
 - 2026-12-18, live eval: `halt-on-open-question-naming-markers` passed once on sonnet-5-5 ($0.15) and its router pair once — the question named both other markers without their colons. Its first run failed on the task, not the stage: the lint always flags the unresolved question a halting run leaves, so the harness gained `toleratedLintFindingPrefixes` (484 unit tests green).
+- 2026-12-18, live eval, skill reverted in the working tree: the same task failed once — the question carried `DECIDED:` and `NEEDS-WEB:` bare, the lint named two markers on one line. One run each way: the eval discriminates, how reliably is unmeasured. That FAIL is the last line recorded for the task in `evals/results.jsonl` (a `-dirty` version).
 
 ## Untested
 
 - 2026-12-18: resuming by the fixed verdict skips the gate — it is the human's go-ahead, as after a review map halt; nothing re-reads the edited line.
-- 2026-12-18: the eval was never run against the skill before its change, so that the new sentences made the difference is unmeasured.
 - 2026-12-18: no run has executed on this branch — none of the three shapes has reached a gate in a real run.
