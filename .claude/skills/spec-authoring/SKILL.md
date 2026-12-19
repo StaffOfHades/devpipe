@@ -32,6 +32,11 @@ Each unit of work gets `specs/NNNN-slug/` containing:
    one blank gap) — a DECIDED elsewhere in the document does not resolve it. The converse binds too: a
    `DECIDED:` placed directly under a question is read as its answer, so never put an unrelated decision
    there. Keep decisions in their own section and open questions in a final section of their own.
+   One marker to a line: a marker line that names a second marker outside a code span — `OPEN: postgres,
+   or is that DECIDED: already?`, a `DECIDED:` answer that mentions the OPEN: it closes — is invalid: the
+   question stays open, the decision decides nothing. Name the other marker in backticks or without its colon.
+   The verdict stands alone on its line, `VERDICT: APPROVE` or `VERDICT: REQUEST_CHANGES`: not in a list
+   item, not followed by the other verdict's name ("all REQUEST_CHANGES findings resolved" voids it).
    A marker word never opens a wrapped continuation line: the lint reads every line start, indented or
    not, so a wrap beginning `DECIDED supersedes` is flagged as a marker inside a wrapped sentence — reflow the wrap.
    Nor does one open a line or bullet as a label: `- DECIDED inclusive bounds: honoured` is flagged

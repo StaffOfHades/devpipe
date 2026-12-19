@@ -2,7 +2,7 @@ import { resolveRetryStep } from "../routing/router.js";
 import { readSpecArtifact } from "../specification/specRepository.js";
 import { reviewFileName } from "../specification/specFileNames.js";
 import { reviewMapHaltCondition } from "../specification/reviewMap.js";
-import { reviewVerdict, unreadVerdict, type ReviewVerdict } from "../specification/specMarkers.js";
+import { formatUnreadVerdictLines, reviewVerdict, unreadVerdict, type ReviewVerdict } from "../specification/specMarkers.js";
 import type { PipelineNodeName } from "./nodes.js";
 import { issueResumeFlagsOf, haltPipeline, resumeCommand } from "./halt.js";
 
@@ -65,6 +65,8 @@ export function implementResumeFlagsAfterPreemptedReviewEdge(
 // edge. Order matters: a missing verdict halts first, since a map is not judged without a
 // review; the AC8 map halts come next, so they pre-empt the REQUEST_CHANGES → implement edge
 // and the loop's iteration cap, which callers consult only once a verdict is returned.
+// A verdict line the gate does not read is the exception: its halt offers resume commands that
+// never come back here, so the map is judged in that halt too.
 // implementResumeFlags replace the persistent flags on a halt that resumes at implement, so
 // the loop can name the model its edge would have run.
 export function reviewGateBeforeVerdictEdge(
@@ -81,14 +83,23 @@ export function reviewGateBeforeVerdictEdge(
     }
     // Entering the review node retires review.md and writes a new one, so the printed
     // `--from review` throws a hand-fixed line away. The fix is one line: the human who makes
-    // it resumes at the node the fixed verdict chooses, as after a review map halt.
-    const detailLines = [
-      ...unreadReviewVerdict.lines,
-      `  ${unreadReviewVerdict.hint}`,
-      "  ↳ --from review writes a new review and retires this one, a hand fix included. To keep a fix, resume by its verdict:",
-      `      APPROVE          ${resumeCommand(specDirectory, persistentResumeFlags, "--from merge-request")}`,
-      `      REQUEST_CHANGES  ${resumeCommand(specDirectory, `${implementResumeFlags} --retry-context ${reviewFileName}`, "--from implement")}`,
-    ];
+    // it resumes at the node the fixed verdict chooses, as after a review map halt. Those
+    // commands skip this gate, so the map conditions are answered here: one that needs the
+    // review rerun withdraws them, the others are shown beside them — resuming is the go-ahead
+    // for the map as it is for the verdict.
+    const mapHaltCondition = reviewMapHaltCondition(specDirectory);
+    const unreadVerdictLines = [...formatUnreadVerdictLines(reviewFileName, unreadReviewVerdict), `  ${unreadReviewVerdict.hint}`];
+    const detailLines = mapHaltCondition?.reviewMustRerun
+      ? [...unreadVerdictLines, `  ↳ a hand fix cannot be kept: ${mapHaltCondition.haltReason}. ${mapHaltCondition.detailLines.join(" ")}`]
+      : [
+          ...unreadVerdictLines,
+          "  ↳ --from review writes a new review and retires this one, a hand fix included. To keep a fix, resume by its verdict:",
+          `      APPROVE          ${resumeCommand(specDirectory, persistentResumeFlags, "--from merge-request")}`,
+          `      REQUEST_CHANGES  ${resumeCommand(specDirectory, `${implementResumeFlags} --retry-context ${reviewFileName}`, "--from implement")}`,
+          ...(mapHaltCondition
+            ? [`  ↳ resuming by the verdict also accepts the review map as written: ${mapHaltCondition.haltReason}`, ...mapHaltCondition.detailLines.map((detailLine) => `      ${detailLine}`)]
+            : []),
+        ];
     return {
       haltOutcome: haltPipeline(`review.md has ${unreadReviewVerdict.description}`, detailLines, specDirectory, "review", persistentResumeFlags),
     };

@@ -600,6 +600,32 @@ test("a post body over the cap is refused with its size, unit and cap; at the ca
   assert.ok(reviewPostBodyOverCapMessage("😀".repeat(postBodyCap / 2 + 1), "/p").includes(`${postBodyCap + 2} UTF-16 code units`));
 });
 
+test("a halt on an unread verdict line judges the review map too: its keep-a-fix commands skip the gate", () => {
+  const unreadVerdictReview = "# Review\n\nVERDICT: APPROVE — all REQUEST_CHANGES findings are resolved\n";
+  const withoutTierOne = specFolderWithMap({}, { omit: ["review-tier-1.md"] });
+  writeFileSync(join(withoutTierOne, "review.md"), unreadVerdictReview);
+  const missingMap = printedLinesOf(() => reviewGateBeforeVerdictEdge(withoutTierOne, " --issue 44"));
+  assert.match(missingMap.printed, /a hand fix cannot be kept: review-tier-1\.md is missing\. .*rerun the review/);
+  assert.doesNotMatch(missingMap.printed, /--from (?:merge-request|implement)/);
+  assert.match(missingMap.printed, /devpipe --issue 44 --spec \S+ --from review$/);
+
+  const overTierOneCap = specFolderWithMap({ 1: tierOneEntries(reviewTierOneEntryCap + 1) });
+  writeFileSync(join(overTierOneCap, "review.md"), unreadVerdictReview);
+  const cappedMap = printedLinesOf(() => reviewGateBeforeVerdictEdge(overTierOneCap, " --issue 44"));
+  assert.match(cappedMap.printed, /--from merge-request$/m);
+  assert.ok(cappedMap.printed.includes(`also accepts the review map as written: ${tierOneCapReason(reviewTierOneEntryCap + 1)}`), cappedMap.printed);
+  assert.match(cappedMap.printed, /consider splitting the MR/);
+});
+
+test("an unread verdict line is printed with its file and line number, cut at the halt excerpt cap", () => {
+  const specDirectory = specFolderWithMap({ 1: tierOneEntries(1) });
+  const longVerdictLine = `VERDICT: APPROVE — ${"every finding is resolved, ".repeat(12)}no REQUEST_CHANGES item remains`;
+  writeFileSync(join(specDirectory, "review.md"), `# Review\n\nFindings.\n\n${longVerdictLine}\n`);
+  const { printed } = printedLinesOf(() => reviewGateBeforeVerdictEdge(specDirectory, ""));
+  assert.ok(printed.includes(`review.md:5  ${longVerdictLine.slice(0, 160)}`), printed);
+  assert.ok(!printed.includes(longVerdictLine.slice(0, 161)), printed);
+});
+
 test("the review map file list is the four tiers and the coverage map", () => {
   assert.deepEqual(reviewMapFileNames, [
     "review-tier-1.md",
@@ -623,7 +649,8 @@ test("the review gate names a verdict line it does not read, and how to resume w
       reviewGateBeforeVerdictEdge(specDirectory, " --issue 44", " --issue 44 --implement-model claude-opus-5-5"),
     );
     assert.deepEqual(result, { haltOutcome: expectedHaltOutcome });
-    assert.ok(printed.includes(verdictLine), printed);
+    assert.ok(printed.includes(`review.md:3  ${verdictLine}`), printed);
+    assert.doesNotMatch(printed, /review map/);
     assert.match(printed, /--from review writes a new review and retires this one/);
     assert.match(printed, /APPROVE +devpipe --issue 44 --spec \S+ --from merge-request$/m);
     assert.match(printed, /REQUEST_CHANGES +devpipe --issue 44 --implement-model claude-opus-5-5 --retry-context review\.md --spec \S+ --from implement$/m);

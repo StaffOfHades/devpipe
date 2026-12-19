@@ -219,3 +219,12 @@ export function unansweredWebQuestions(nodeName: GatedNodeName, specDirectory: s
   if (documentFileName === undefined) return [];
   return extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, documentFileName), "NEEDS-WEB:");
 }
+
+// NEEDS-WEB is an edge, not a gate: a question left after its one round does not halt. It is
+// named where it stays, with the hint, since a second marker on the question or on its DECIDED:
+// line keeps it unanswered — and paying for a round — on every later run of the stage.
+export function unansweredWebQuestionReportLines(nodeName: GatedNodeName, specDirectory: string): string[] {
+  const documentFileName = webQuestionDocuments[nodeName];
+  if (documentFileName === undefined) return [];
+  return formatUnresolvedMarkerLines(documentFileName, readSpecArtifact(specDirectory, documentFileName), "NEEDS-WEB:");
+}

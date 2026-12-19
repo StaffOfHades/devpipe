@@ -253,6 +253,11 @@ test("a verdict held back as a quote or an unticked box never approves, and stil
   assert.equal(reviewVerdict("**VERDICT:** APPROVE — clean\n"), "APPROVE");
   assert.equal(reviewVerdict("- [x] VERDICT: APPROVE\n- [ ] VERDICT: REQUEST_CHANGES\n"), "APPROVE");
   assert.equal(reviewVerdict("- [ ] VERDICT: APPROVE\n- [x] VERDICT: REQUEST_CHANGES\n"), "REQUEST_CHANGES");
+  // Letters of any script are prose: \W would read them as punctuation closing the item.
+  for (const quotedInAnotherScript of ["1. VERDICT: APPROVE был ошибочным", "- [x] VERDICT: APPROVE — ошибка", "- VERDICT: APPROVE 是错误的", "VERDICT: APPROVEД"]) {
+    assert.equal(reviewVerdict(`${quotedInAnotherScript}\n`), "MISSING", quotedInAnotherScript);
+  }
+  assert.equal(reviewVerdict("1. VERDICT: APPROVE。\n"), "APPROVE");
 });
 
 test("a section title opening with a marker word is neither a lint finding nor a marker that hides a wrapped sentence", async () => {
@@ -265,6 +270,8 @@ test("a section title opening with a marker word is neither a lint finding nor a
   }
   assert.equal(startsWrappedLine(["## OPEN questions", "some prose that continues onto the", "OPEN: in plan.md stays unanswered"], 2), true);
   assert.equal(startsWrappedLine(["## OPEN: a real question", "that continues onto the", "DECIDED: answered"], 2), false);
+  // A DECIDED: heading decides nothing, so it opens no marker block either.
+  assert.equal(startsWrappedLine(["## DECIDED: solution robust", "some prose that continues onto the", "OPEN: in plan.md stays unanswered"], 2), true);
 });
 
 test("parseBaseCommitSha reads the BASE-COMMIT marker and rejects anything else", () => {

@@ -14,7 +14,7 @@ import {
   reviewPostBodyFileName,
 } from "../specification/specFileNames.js";
 import { reviewMapHaltCondition } from "../specification/reviewMap.js";
-import { reviewVerdict, unreadVerdict } from "../specification/specMarkers.js";
+import { formatUnreadVerdictLines, reviewVerdict, unreadVerdict } from "../specification/specMarkers.js";
 import { observationsInstruction, reviewMapInstruction } from "../stage/stages.js";
 import { reviewsRootForRepository, worktreesRootForRepository } from "../platform/worktree.js";
 
@@ -155,7 +155,7 @@ export async function runStandaloneReview(
       console.log(`\nVERDICT: ${verdict}`);
       if (unreadReviewVerdict) {
         console.log(`review.md has ${unreadReviewVerdict.description}:`);
-        for (const unreadLine of unreadReviewVerdict.lines) console.log(`  ${unreadLine}`);
+        for (const unreadLine of formatUnreadVerdictLines(reviewFileName, unreadReviewVerdict)) console.log(`  ${unreadLine}`);
         console.log(`  ${unreadReviewVerdict.hint}`);
       }
       console.log(`Review written to ${join(reviewWorkspace, reviewFileName)}`);
@@ -220,7 +220,7 @@ export function postStandaloneReview(
     const unreadReviewVerdict = unreadVerdict(reviewDocument);
     throw new Error(
       unreadReviewVerdict
-        ? `--formal requires a VERDICT: line in review.md; it has ${unreadReviewVerdict.description}: ${unreadReviewVerdict.lines.join(" | ")}`
+        ? `--formal requires a VERDICT: line in review.md; it has ${unreadReviewVerdict.description}: ${formatUnreadVerdictLines(reviewFileName, unreadReviewVerdict).join(" | ")}`
         : "--formal requires a VERDICT: line in review.md; none found",
     );
   }
