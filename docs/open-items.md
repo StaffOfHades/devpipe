@@ -23,6 +23,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 ### Gates, halts and escalation
 
+- Fail-closed marker reading (0045, 2026-12-19): unit-tested only — none of the shapes has reached a gate in a real run. Accepted: `**VERDICT:** APPROVE`, `1. VERDICT: APPROVE` and a `## DECIDED:` or checkbox `DECIDED:` still read as nothing and halt for a hand edit; a verdict line that mentions REQUEST_CHANGES in passing after APPROVE costs a review round, and `devpipe review --post --formal` files it as request-changes; a `## OPEN:` or `## NEEDS-WEB:` section title with a colon reads as a question (the second starts one web-research round per research run). The format lint does not call the heading and checkbox shapes malformed; an unanswered one prints as unresolved.
 - Escalation: declining with `--retry-context` and retry-cap exhaustion.
 - Halts never fired live: plan usage limit, turn cap, stage-ended-early, validation timeout.
 - All of PR #3 beyond the unit suite: gates on `--stages` runs, review-round retirement, base-commit validation config, `task.md` resume, non-owning shell refusals, stage leftovers set aside, `tokenUsage` in a live run-log line.

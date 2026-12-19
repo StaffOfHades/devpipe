@@ -20,6 +20,17 @@ export function markerLinePattern(marker: SpecMarker | (typeof gateMarkers)[numb
 
 const decidedLinePattern = markerLinePattern("DECIDED:");
 
+// A question is also read through heading hashes and task-list checkboxes, ticked or not:
+// `### OPEN: …` and `- [ ] OPEN: …` are shapes models write, and a gate that reads them as
+// prose runs on past a question. Only the halting side is widened — a DECIDED: under either
+// decoration still answers nothing, so no shape passes a gate that did not pass before.
+const questionDecorationSource = "(?:(?:[-*+>]|#{1,6}|\\d+[.)]|\\[[ xX]\\])\\s+)*[*_`]*";
+const questionDecorationPattern = new RegExp(`^${questionDecorationSource}`);
+
+function questionLinePattern(marker: SpecMarker): RegExp {
+  return new RegExp(`^${questionDecorationSource}${marker.slice(0, -1)}(?:-\\d+)?[*_\`]*:`);
+}
+
 export function extractMarkerLines(documentText: string, marker: SpecMarker): string[] {
   const linePattern = markerLinePattern(marker);
   return documentText.split("\n").filter((line) => linePattern.test(line.trimStart()));
@@ -39,7 +50,7 @@ export interface UnresolvedMarkerLine {
 // terminator or the first content after its trailing blank gap. A DECIDED:
 // anywhere else in the document does not clear the gate.
 export function locateUnresolvedMarkerLines(documentText: string, marker: SpecMarker): UnresolvedMarkerLine[] {
-  const linePattern = markerLinePattern(marker);
+  const linePattern = questionLinePattern(marker);
   const documentLines = documentText.split("\n");
   const unresolvedQuestions: UnresolvedMarkerLine[] = [];
   for (let lineIndex = 0; lineIndex < documentLines.length; lineIndex += 1) {
@@ -85,7 +96,7 @@ export function extractUnresolvedMarkerLines(documentText: string, marker: SpecM
 // ran to and whether or not it ends in punctuation.
 export function startsWrappedLine(documentLines: string[], lineIndex: number): boolean {
   const line = documentLines[lineIndex];
-  if (markerDecorationPattern.exec(line.trimStart())?.[0] !== "") return false;
+  if (questionDecorationPattern.exec(line.trimStart())?.[0] !== "") return false;
   if (wholeVerdictLinePattern.test(line.trim())) return false;
   const previousLine = documentLines[lineIndex - 1] ?? "";
   const previousLineText = previousLine.trim();
@@ -120,10 +131,15 @@ export function formatUnresolvedMarkerLines(fileName: string, documentText: stri
 // REQUEST_CHANGES wins when both appear.
 const verdictLinePattern = /^[\s*_#>`-]*VERDICT(?:-\d+)?:\s*(APPROVE|REQUEST_CHANGES)\b/i;
 
+// REQUEST_CHANGES is read more loosely than APPROVE, so the two can only disagree toward
+// another review round: through numbering, a checkbox and emphasis on either side of the
+// colon, and anywhere after the marker — `VERDICT: APPROVE or REQUEST_CHANGES` is no approval.
+const requestChangesLinePattern = /^(?:[\s*_#>`+-]|\d+[.)]\s|\[[ xX]\]\s)*VERDICT(?:-\d+)?[*_`]*:.*REQUEST_CHANGES/i;
+
 export function verdictLines(reviewDocument: string): string[] {
   return reviewDocument
     .split("\n")
-    .map((line) => verdictLinePattern.exec(line)?.[1]?.toUpperCase())
+    .map((line) => (requestChangesLinePattern.test(line) ? "REQUEST_CHANGES" : verdictLinePattern.exec(line)?.[1]?.toUpperCase()))
     .filter((verdict): verdict is string => verdict !== undefined);
 }
 

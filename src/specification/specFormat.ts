@@ -5,7 +5,7 @@ import { extractMarkerLines } from "./specMarkers.js";
 // Bump when the spec-authoring skill's mechanical rules or a marker line's shape change:
 // archived runs carry the version they were written under, so a later reader can adapt
 // instead of guessing (specs/0019). The archive itself is never rewritten.
-export const specFormatVersion = 3;
+export const specFormatVersion = 4;
 
 export const specDocumentLineCap = 160;
 

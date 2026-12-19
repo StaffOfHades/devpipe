@@ -44,3 +44,4 @@ One summary per shipped change, written by devpipe's merge-request stage; the wo
 - [Source folders with an enforced layer order](./0042-source-folder-layout.md) — Every source file but the entry and the flag parser lives in one of eleven folders, and a test fails when a folder imports from one above it.
 - [Test files grouped by source folder](./0043-test-folder-layout.md) — Each test file sits under test/ in the folder of the highest source layer it exercises, with repository checks in their own folder.
 - [Spec format and tdd files split by concern](./0044-spec-format-and-tdd-split.md) — specFormat.ts becomes five files and tdd.ts five, moved verbatim, so an importer names the concern it needs.
+- [Marker gates read the halting side wider](./0045-fail-closed-marker-gates.md) — A decorated or shared-line REQUEST_CHANGES and a question under a heading or checkbox now stop a run; nothing new passes a gate.
