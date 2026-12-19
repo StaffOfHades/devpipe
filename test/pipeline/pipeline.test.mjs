@@ -117,6 +117,25 @@ test("format 4: a marker behind a heading or a task-list checkbox gates, and the
   assert.equal(unresolvedCount("## OPEN\n\n## Open questions\n\n####### OPEN: seven hashes is prose\n- [] OPEN: not a checkbox\n"), 0);
 });
 
+test("the wider verdict and marker reading lets no new shape through", async () => {
+  const { startsWrappedLine } = await import("../../dist/specification/specMarkers.js");
+  for (const suffixedVerdictLine of ["VERDICT: APPROVE_WITH_NITS", "VERDICT: **APPROVE_WITH_COMMENTS**", "VERDICT: APPROVE__ISH"]) {
+    assert.equal(reviewVerdict(`${suffixedVerdictLine}\n`), "MISSING", suffixedVerdictLine);
+  }
+  for (const quotedVerdictLine of ["1. `VERDICT: APPROVE` was the wrong call last round", "- `VERDICT: APPROVE` was the wrong call last round", "+ `VERDICT: APPROVE`, then two findings"]) {
+    assert.equal(reviewVerdict(`${quotedVerdictLine}\n`), "MISSING", quotedVerdictLine);
+  }
+  assert.equal(reviewVerdict("- `VERDICT: REQUEST_CHANGES`\n\nVERDICT: APPROVE\n"), "REQUEST_CHANGES");
+  assert.equal(reviewVerdict("`VERDICT: APPROVE`.\n"), "APPROVE");
+  assert.equal(unresolvedCount("OPEN: also migrate the cache?\n\n## DECIDED: solution robust — dominates\n"), 1);
+  assert.equal(unresolvedCount("OPEN: also migrate the cache?\n\n> ### DECIDED: solution robust — dominates\n"), 1);
+  const decidedUnderHeadingQuestion = ["### OPEN: a question long enough to wrap", "onto a second line", "DECIDED: answered"];
+  assert.equal(startsWrappedLine(decidedUnderHeadingQuestion, 2), false);
+  for (const emphasisedVerdictLine of ["VERDICT: **APPROVE**", "VERDICT: `REQUEST_CHANGES`", "VERDICT: _APPROVE_"]) {
+    assert.equal(startsWrappedLine(["All findings addressed", emphasisedVerdictLine], 1), false, emphasisedVerdictLine);
+  }
+});
+
 test("parseBaseCommitSha reads the BASE-COMMIT marker and rejects anything else", () => {
   assert.equal(parseBaseCommitSha("BASE-COMMIT: 0123abcd\n"), "0123abcd");
   assert.equal(parseBaseCommitSha("# notes\n\nBASE-COMMIT: 0123abcd0123abcd0123abcd0123abcd0123abcd\n"), "0123abcd0123abcd0123abcd0123abcd0123abcd");

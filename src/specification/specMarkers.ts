@@ -59,8 +59,12 @@ export function locateUnresolvedMarkerLines(documentText: string, marker: SpecMa
     while (scanIndex < documentLines.length && documentLines[scanIndex].trim() === "") {
       scanIndex += 1;
     }
-    const resolvedByDecidedLine =
-      scanIndex < documentLines.length && decidedLinePattern.test(documentLines[scanIndex].trimStart());
+    // A DECIDED: written as a heading answers only the question it sits directly under: past a
+    // blank line it opens the next section ("## DECIDED: solution robust") and answers nothing.
+    const blankGapWasCrossed = scanIndex > lineIndex + 1 && documentLines[scanIndex - 1].trim() === "";
+    const candidateLine = documentLines[scanIndex]?.trimStart() ?? "";
+    const candidateOpensSection = blankGapWasCrossed && (markerDecorationPattern.exec(candidateLine)?.[0] ?? "").includes("#");
+    const resolvedByDecidedLine = decidedLinePattern.test(candidateLine) && !candidateOpensSection;
     if (!resolvedByDecidedLine) {
       unresolvedQuestions.push({
         lineNumber: lineIndex + 1,
@@ -95,13 +99,13 @@ export function startsWrappedLine(documentLines: string[], lineIndex: number): b
   if (listItemPattern.test(previousLineText) && leadingWhitespaceLength(line) <= leadingWhitespaceLength(previousLine)) return false;
   for (let blockLineIndex = lineIndex - 1; blockLineIndex >= 0; blockLineIndex -= 1) {
     const blockLine = documentLines[blockLineIndex].trim();
-    if (blockLine === "" || blockLine.startsWith("#")) break;
     if (markerWordOpening(blockLine) !== undefined) return false;
+    if (blockLine === "" || blockLine.startsWith("#")) break;
   }
   return !/[.?!:;]["'`*_)]*$/.test(previousLineText);
 }
 
-const wholeVerdictLinePattern = /^VERDICT(?:-\d+)?:\s*(?:APPROVE|REQUEST_CHANGES)\W*$/i;
+const wholeVerdictLinePattern = /^VERDICT(?:-\d+)?[*_`]*:[\s*_`]*(?:APPROVE|REQUEST_CHANGES)[\W_]*$/i;
 
 function leadingWhitespaceLength(line: string): number {
   return line.length - line.trimStart().length;
@@ -122,9 +126,14 @@ export function formatUnresolvedMarkerLines(fileName: string, documentText: stri
 // The decoration is every shape markerLinePattern reads through, plus emphasis on either side
 // of the colon and around the verdict word: a line the lint calls well-formed must never read
 // as no verdict, least of all beside a plain APPROVE line it should have outvoted.
-// REQUEST_CHANGES wins when both appear.
+// REQUEST_CHANGES wins when both appear. The verdict word may close emphasis (`_APPROVE_`) but
+// not run on into another word: APPROVE_WITH_NITS is no verdict.
 const verdictLinePattern =
-  /^(?:[\s*_#>`+-]|\d+[.)]\s|\[[ xX]\]\s)*VERDICT(?:-\d+)?[*_`]*:[\s*_`]*(APPROVE|REQUEST_CHANGES)(?![a-z0-9])(.*)/i;
+  /^((?:[\s*_#>`+-]|\d+[.)]\s|\[[ xX]\]\s)*)VERDICT(?:-\d+)?[*_`]*:[\s*_`]*(APPROVE|REQUEST_CHANGES)(?![a-z0-9]|_+[a-z0-9])(.*)/i;
+
+// A verdict inside a code span is the verdict only when the span is the whole line. With text
+// after the closing backtick it is a finding quoting one: "1. `VERDICT: APPROVE` was wrong".
+const codeSpanClosingTheLinePattern = /^[^`]*`[\s\p{P}]*$/u;
 
 // One line naming both verdicts ("VERDICT: APPROVE or REQUEST_CHANGES", the prompt's wording
 // echoed; "APPROVE if …, else REQUEST_CHANGES") is a REQUEST_CHANGES line, for the same reason
@@ -135,7 +144,9 @@ export function verdictLines(reviewDocument: string): string[] {
     .map((line) => {
       const verdictMatch = verdictLinePattern.exec(line);
       if (verdictMatch === null) return undefined;
-      return /REQUEST_CHANGES/i.test(verdictMatch[2]) ? "REQUEST_CHANGES" : verdictMatch[1].toUpperCase();
+      const [, decoration, verdictWord, restOfLine] = verdictMatch;
+      if (decoration.includes("`") && !codeSpanClosingTheLinePattern.test(restOfLine)) return undefined;
+      return /REQUEST_CHANGES/i.test(restOfLine) ? "REQUEST_CHANGES" : verdictWord.toUpperCase();
     })
     .filter((verdict): verdict is string => verdict !== undefined);
 }
