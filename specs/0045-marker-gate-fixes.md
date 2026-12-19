@@ -21,7 +21,7 @@ The code review of the 0044 split found five shapes, all older than the split, o
 ## Decisions
 
 DECIDED: the verdict pattern reads every decoration `markerLinePattern` does — numbering, checkboxes, headings, emphasis on either side of the colon and around the verdict word. `**VERDICT:** REQUEST_CHANGES` read as no verdict, and lost to a plain APPROVE line in the same file.
-DECIDED: a verdict line that names REQUEST_CHANGES anywhere after the marker is REQUEST_CHANGES — the rule that it wins across lines, applied within one. Chosen over reading it as no verdict: the invariant already says which one wins.
+DECIDED: one gate marker to a line. A verdict line naming both verdicts, or any marker line carrying a second gate marker outside a code span, is invalid: the review reads as no verdict whatever its other lines say, the question stays open whatever follows it, the decision decides nothing. The halt and the lint name the line. Chosen by the owner over reading a two-verdict line as REQUEST_CHANGES: a line saying two things is for the human, not for a tiebreak.
 DECIDED: marker decoration adds heading hashes (one to six) and task-list checkboxes, for every gate marker and for the lint, which shares the pattern. A ticked box is still open until a DECIDED: line answers it — the box is not the resolution convention.
 DECIDED: `specFormatVersion` is 4 — the set of lines read as markers changed; archived runs keep the version they were written under. The spec-authoring skill is unchanged: it never taught these shapes, the parser only stops missing them.
 DECIDED: the wider reading admits nothing new, and every guard fails closed. A verdict word may close emphasis but not run on (`APPROVE_WITH_NITS` is no verdict). In a list item the verdict word must end the item, and in a code span still open at the word the span must end the line: otherwise the line is a finding quoting a verdict — it never approves, and counts as REQUEST_CHANGES when it names one. An unticked verdict box is no verdict.
@@ -31,7 +31,7 @@ DECIDED: the two review map fixes are reverted — reading table rows and headin
 
 ## Accepted costs
 
-- A verdict line mentioning REQUEST_CHANGES after APPROVE in passing costs one review round.
+- A verdict line mentioning the other verdict in passing, or a question or decision mentioning another marker outside a code span, halts the run.
 - A list item or code span quoting REQUEST_CHANGES costs one review round; `- VERDICT: APPROVE — clean` halts as no verdict, where a bullet approved before.
 - A question answered by `### DECIDED:` or `- [ ] DECIDED:` halts; the lint names the line as a malformed marker.
 - The lint flags heading and checkbox markers it passed under format 3, so eval lint scores across the bump are not comparable and format 3 runs cleaned up later get format 4 findings in cleanup.md.
@@ -39,7 +39,7 @@ DECIDED: the two review map fixes are reverted — reading table rows and headin
 
 ## Verification
 
-- 2026-12-18, unit: `npm test` green, 475 pass, 0 fail. Seven new tests: three for the fixed shapes, each failing on the source before the change, and four for the shapes the wider reading must not admit — quoted and unticked verdicts, heading and unticked decisions, section titles — failing before their guards.
+- 2026-12-18, unit: `npm test` green, 476 pass, 0 fail. Eight new tests: three for the fixed shapes, each failing on the source before the change, and five for the shapes the wider reading must not admit — two markers or verdicts on a line, quoted and unticked verdicts, heading and unticked decisions, section titles — failing before their guards.
 
 ## Untested
 
