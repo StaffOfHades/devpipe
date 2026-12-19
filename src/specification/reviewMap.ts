@@ -33,6 +33,42 @@ function entryLinesOfDocumentWithoutList(documentLines: string[]): string[] {
   });
 }
 
+const headingLinePattern = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+
+function isListItemLine(line: string): boolean {
+  return !thematicBreakPattern.test(line) && listItemPattern.test(line);
+}
+
+// In a document that has a list, the entries written outside it still count, or one stray
+// bullet under a six-row table would leave tier 1 with a single entry. Two shapes, the ones the
+// list-less reading exists for: a table's data rows, and a heading whose section holds no list
+// item (one heading per entry, prose under it). A heading over a list is that list's title and
+// its items are the entries; other prose is not counted — a list item's wrapped line can carry
+// a backtick.
+function entryLinesOutsideTheList(documentLines: string[]): string[] {
+  const entryLines: string[] = [];
+  let lineIsInTable = false;
+  for (let lineIndex = 0; lineIndex < documentLines.length; lineIndex += 1) {
+    const line = documentLines[lineIndex];
+    const lineIsDelimiterRow = line.includes("|") && tableDelimiterRowPattern.test(line);
+    if (lineIsDelimiterRow) {
+      lineIsInTable = true;
+      continue;
+    }
+    if (lineIsInTable && (!line.includes("|") || isListItemLine(line))) lineIsInTable = false;
+    if (!line.includes("`")) continue;
+    if (lineIsInTable) {
+      entryLines.push(line);
+    } else if (headingLinePattern.test(line)) {
+      const linesAfterHeading = documentLines.slice(lineIndex + 1);
+      const nextHeadingOffset = linesAfterHeading.findIndex((followingLine) => headingLinePattern.test(followingLine));
+      const sectionLines = nextHeadingOffset === -1 ? linesAfterHeading : linesAfterHeading.slice(0, nextHeadingOffset);
+      if (!sectionLines.some(isListItemLine)) entryLines.push(line);
+    }
+  }
+  return entryLines;
+}
+
 interface ReviewMapListItem {
   text: string;
   contentColumn: number;
@@ -52,7 +88,7 @@ function topLevelListItems(documentLines: string[]): ReviewMapListItem[] {
     if (line.trim() === "") continue;
     const indentation = line.length - line.trimStart().length;
     while (openItems.length > 0 && indentation < openItems[openItems.length - 1].contentColumn) openItems.pop();
-    const listItemMatch = thematicBreakPattern.test(line) ? null : listItemPattern.exec(line);
+    const listItemMatch = isListItemLine(line) ? listItemPattern.exec(line) : null;
     if (listItemMatch === null) continue;
     const [matchedThroughFirstCharacter, bulletIndentation, bulletMarker, bulletGap] = listItemMatch;
     const listItem: ReviewMapListItem = {
@@ -101,10 +137,18 @@ function entryBesideItsNestedRanges(entryOfFile: ReviewMapEntry, nestedItems: Re
   return [entryOfFile, ...entriesOfNestedRanges];
 }
 
+// A file path as a model writes one: a folder separator or a file extension. `tdd` and
+// `verifyToken` are words in backticks.
+function isPathShaped(backtickedToken: string | undefined): boolean {
+  return backtickedToken !== undefined && /\/|\.[A-Za-z0-9]{1,8}$/.test(backtickedToken);
+}
+
 // The entries are the outermost items that carry a backticked token. An item with none is a
 // group heading ("- Security boundary") when items nested in it carry one, at any depth: they
 // are counted in its place, or a tier 1 grouped by kind would pass the cap with any number of
-// entries. A bare file heading (the path, with or without a range, and nothing else but
+// entries. So is an item whose token is a word, not a path ("- `tdd` split — moved code"), when
+// items nested in it name files: those are the entries, and its other nested items stay the
+// sub-detail they are under any entry. A bare file heading (the path, with or without a range, and nothing else but
 // punctuation) asks no question of its own, so every item nested directly in it is one entry
 // of that file in its place — whether it opens with a backticked range or is a question in
 // prose, or four files grouped this way would hold any number of questions under the cap. Such
@@ -114,6 +158,10 @@ function entryBesideItsNestedRanges(entryOfFile: ReviewMapEntry, nestedItems: Re
 function backtickedEntriesOfListItem(listItem: ReviewMapListItem): ReviewMapEntry[] {
   const entryOfItem = reviewMapEntryOfLine(listItem.text);
   if (entryOfItem.path === undefined) return listItem.nestedItems.flatMap(backtickedEntriesOfListItem);
+  if (!isPathShaped(entryOfItem.path)) {
+    const entriesOfNestedFiles = listItem.nestedItems.flatMap(backtickedEntriesOfListItem).filter((nestedEntry) => isPathShaped(nestedEntry.path));
+    if (entriesOfNestedFiles.length > 0) return entriesOfNestedFiles;
+  }
   const itemIsBareFileHeading = !/[\p{L}\p{N}]/u.test(listItem.text.replace(/`[^`]+`/, ""));
   if (!itemIsBareFileHeading || listItem.nestedItems.length === 0) {
     return entryBesideItsNestedRanges(entryOfItem, listItem.nestedItems);
@@ -133,7 +181,8 @@ function backtickedEntriesOfListItem(listItem: ReviewMapListItem): ReviewMapEntr
 
 // A top-level item with no backticked token anywhere in it is still one entry: a finding
 // written without a path counts toward the tier 1 cap. Only a document with no list item at
-// all falls back to its backticked lines.
+// all falls back to its backticked lines; one with a list adds its table rows and list-less
+// heading sections to the list's entries.
 export function parseReviewMapEntries(tierDocument: string): ReviewMapEntry[] {
   const documentLines = tierDocument
     .split(/\r?\n/)
@@ -144,10 +193,11 @@ export function parseReviewMapEntries(tierDocument: string): ReviewMapEntry[] {
     );
   const topLevelItems = topLevelListItems(documentLines);
   if (topLevelItems.length === 0) return entryLinesOfDocumentWithoutList(documentLines).map(reviewMapEntryOfLine);
-  return topLevelItems.flatMap((topLevelItem) => {
+  const entriesOfListItems = topLevelItems.flatMap((topLevelItem) => {
     const backtickedEntries = backtickedEntriesOfListItem(topLevelItem);
     return backtickedEntries.length > 0 ? backtickedEntries : [pathlessReviewMapEntry];
   });
+  return [...entriesOfListItems, ...entryLinesOutsideTheList(documentLines).map(reviewMapEntryOfLine)];
 }
 
 export interface ReviewMapFindings {

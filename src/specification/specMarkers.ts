@@ -10,7 +10,9 @@ export const lintFindingExcerptCharacterCap = 60;
 // Format 2: list bullets, numbering, blockquotes and emphasis in front of a marker are read
 // through. Under format 1 `- OPEN: …` was a question to the human and plain prose to the gate,
 // so the run carried on past it — a gate must fail closed on the shape models write by habit.
-const markerDecorationSource = "(?:(?:[-*+>]|\\d+[.)])\\s+)*[*_`]*";
+// Format 4 adds heading hashes and task-list checkboxes: `### OPEN: …` and `- [ ] OPEN: …`
+// passed both the gate and the lint. A ticked box is still a question until a DECIDED: answers it.
+const markerDecorationSource = "(?:(?:[-*+>]|\\d+[.)]|#{1,6}|\\[[ xX]\\])\\s+)*[*_`]*";
 const markerDecorationPattern = new RegExp(`^${markerDecorationSource}`);
 
 export function markerLinePattern(marker: SpecMarker | (typeof gateMarkers)[number]): RegExp {
@@ -117,13 +119,24 @@ export function formatUnresolvedMarkerLines(fileName: string, documentText: stri
 
 // Only a line that starts with the marker counts — leading markdown decoration
 // tolerated — so a review quoting a verdict inside a finding cannot flip the gate.
+// The decoration is every shape markerLinePattern reads through, plus emphasis on either side
+// of the colon and around the verdict word: a line the lint calls well-formed must never read
+// as no verdict, least of all beside a plain APPROVE line it should have outvoted.
 // REQUEST_CHANGES wins when both appear.
-const verdictLinePattern = /^[\s*_#>`-]*VERDICT(?:-\d+)?:\s*(APPROVE|REQUEST_CHANGES)\b/i;
+const verdictLinePattern =
+  /^(?:[\s*_#>`+-]|\d+[.)]\s|\[[ xX]\]\s)*VERDICT(?:-\d+)?[*_`]*:[\s*_`]*(APPROVE|REQUEST_CHANGES)(?![a-z0-9])(.*)/i;
 
+// One line naming both verdicts ("VERDICT: APPROVE or REQUEST_CHANGES", the prompt's wording
+// echoed; "APPROVE if …, else REQUEST_CHANGES") is a REQUEST_CHANGES line, for the same reason
+// it wins across lines.
 export function verdictLines(reviewDocument: string): string[] {
   return reviewDocument
     .split("\n")
-    .map((line) => verdictLinePattern.exec(line)?.[1]?.toUpperCase())
+    .map((line) => {
+      const verdictMatch = verdictLinePattern.exec(line);
+      if (verdictMatch === null) return undefined;
+      return /REQUEST_CHANGES/i.test(verdictMatch[2]) ? "REQUEST_CHANGES" : verdictMatch[1].toUpperCase();
+    })
     .filter((verdict): verdict is string => verdict !== undefined);
 }
 

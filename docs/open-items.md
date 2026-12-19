@@ -51,6 +51,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 ### Review
 
+- Marker and review map gate fixes (0045, 2026-12-18): unit-tested only — no review has ended on a decorated or two-verdict line, no plan on a heading or checkbox question, and no tier 1 has mixed a table with a list or grouped files under a backticked word in a real run.
 - Review map (0024): the two evals (`review-map-tiers-weak-test`, `merge-request-names-review-areas`) never shown failing on the old prompts; AC8 halts, the stage-end map check and standalone map/note/`--post` body unit-tested only.
 
 ### Solution and tdd
@@ -75,4 +76,5 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 - A setup, validation or publish child killed by SIGINT or SIGTERM counts as a user interrupt even when devpipe got no signal, so a watchdog kill skips the validation retry and exits 128 + n (0027). A validation timeout stays a named failure.
 - Observations (0028): a line edited in place is logged again as a new entry (stored verbatim, the id is content); a line a human types into `observations.md` after the last stage, or during an interactive session before the agent's next checkpoint sweeps it, is never harvested or is attributed to the stage — `devpipe observe` is the path for human notes. tickets and standalone review attribute every new line in their folder to their one stage.
 - Module split (0044): `src/specification/` exports 61 names and `src/tdd/` 34 where the two single files exported 54 and 20 — helpers once private to a file are visible to their folder, and the red check reads twelve marker internals of `tddMarkers.ts`. They were exported for file size, not as an interface.
+- Marker and review map gates (0045): a ticked `- [x] OPEN:` is still an open question; a verdict line that mentions REQUEST_CHANGES after APPROVE ("APPROVE — was REQUEST_CHANGES last round") costs a review round; a `## OPEN` heading with no colon is now a print-only malformed-marker lint line. In a tier file with a list, prose outside the list and a heading over a list are not entries; a file is told from a word by a slash or an extension, so `Makefile` over nested files is a group heading and `options.retries` nested under a word counts as a file.
 - On subscription auth `total_cost_usd` is API-equivalent — run-log and eval costs are a proxy, not spend.
