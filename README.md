@@ -1,25 +1,89 @@
-# devpipe — spec-driven agent pipeline on the Claude Agent SDK
+# devpipe
 
-A personal AI-assisted development platform. One command takes a task from
-description (or tracker ticket) to an open merge request: plan → research →
-solution → tdd → implement → validate → review → merge-request. Each stage is an
-isolated `query()` call with its own model, system prompt, and tool
-allowlist; the pipeline shape itself is plain TypeScript, never an agent's
+[![test](https://github.com/StaffOfHades/devpipe/actions/workflows/test.yml/badge.svg)](https://github.com/StaffOfHades/devpipe/actions/workflows/test.yml)
+
+A spec-driven agent pipeline on the Claude Agent SDK. One command takes a
+task or a tracker ticket to an open merge request, through seven stages with
+a code gate between implement and review:
+
+```mermaid
+flowchart LR
+  task([task or ticket]) --> plan --> research --> solution --> tdd --> implement --> validate{{validate}} --> review --> mr[merge-request] --> pr([open MR])
+  validate -. "tests fail: retry, escalate model" .-> implement
+  review -. "REQUEST_CHANGES" .-> implement
+```
+
+Each stage is an isolated `query()` call with its own model, system prompt
+and tool allowlist. The pipeline shape is plain TypeScript, never an agent's
 decision.
 
-Two ideas drive the design:
+## Why it is built this way
+
+Agent frameworks usually let a model decide what happens next and carry one
+growing transcript through the whole job. Both get expensive and hard to
+trust as the job grows. devpipe takes the opposite position on each:
 
 - **Specs are the memory.** Stages never share transcripts. They communicate
-  only through markdown artifacts in `specs/NNNN-slug/` — working documents
-  that live in the run's worktree beside the change, outside the project's
-  history, in their own git repository. What ships with the code is one summary, `specs/NNNN-slug.md`.
-  Anything decided is written to a file; anything in a file is never
-  re-derived in context.
-- **Deterministic orchestration.** Sequencing, gates, retries, model
-  escalation, and every tracker/forge write are code. Agentic freedom exists
-  only inside a stage.
+  only through markdown files in `specs/NNNN-slug/`: requirements, research,
+  solution, review. Anything decided is written to a file; anything in a file
+  is never re-derived in context. A stage starts cold, reads what it needs,
+  and a human can read or edit the same files at any halt.
+- **Orchestration is code.** Sequencing, gates, retry caps, model escalation
+  and every push or tracker write are TypeScript over machine-readable
+  marker lines (`VERDICT:`, `OPEN:`, `DECIDED:`). Agentic freedom exists
+  only inside a stage, and a gate never fails open.
+- **Each stage gets the smallest tool surface its job needs.** The reviewer
+  reports and cannot fix. The merge-request author reads the spec documents,
+  never the diff, which is why the cheapest model can write it.
+- **Stop under uncertainty.** A stage with an open question halts the run and
+  prints the exact command to resume it once the question is answered in the
+  file.
 
-## How a run flows
+## It builds itself
+
+devpipe runs on its own repository like on any other. Eleven of its merged
+pull requests were produced by its own runs, among them the
+[TDD stage](https://github.com/StaffOfHades/devpipe/pull/51), the
+[review priority map](https://github.com/StaffOfHades/devpipe/pull/49) and the
+[second routing pass](https://github.com/StaffOfHades/devpipe/pull/64). Each
+shipped change leaves one summary in [`specs/`](specs/index.md): goal,
+decisions, accepted costs, what was verified and what was not.
+
+| | |
+|---|---|
+| Source | about 10,700 lines of TypeScript, one runtime dependency |
+| Unit suite | 468 tests over the deterministic layer, free to run |
+| Evals | 25 tasks for agent behavior, results committed in `evals/results.jsonl` |
+| Cost of a run | $6 to $32 per merged change on this repository, halts and resumes included (API-equivalent, run log 2026-10 to 2026-12) |
+| Forges and trackers | GitHub, GitLab, Bitbucket; Jira |
+
+## Status
+
+A personal tool, built for one person's
+workflow. It is published to be read and borrowed from, not as a supported
+product: there is no npm package, interfaces change without notice, and
+issues and pull requests may go unanswered. What is still unverified live is
+listed in [`docs/open-items.md`](docs/open-items.md).
+
+## Quick start
+
+Needs Node 24 or later, git, and the Claude Code CLI login or an
+`ANTHROPIC_API_KEY` (see [Setup](#setup)).
+
+```bash
+git clone https://github.com/StaffOfHades/devpipe.git && cd devpipe
+npm install && npm run build && npm link
+
+cd /path/to/your/repo     # needs .claude/settings.json, see "Target repo configuration"
+devpipe "add rate limiting to the API"
+```
+
+The run works in its own git worktree and branch; your checkout is never
+touched. It stops at the plan stage for you to adjust and approve the
+requirements, then continues until a merge request is open or a gate halts
+it.
+
+## How a run flows, in detail
 
 `devpipe "add rate limiting to the API" [--issue 42]`
 
@@ -254,3 +318,7 @@ verification history is on each spec's issue. The roadmap is the
 [devpipe roadmap](https://github.com/users/StaffOfHades/projects/1) Project.
 Every shipped feature has a summary in `specs/` (indexed by `specs/index.md`)
 and a closed `spec` issue holding the requirements it was built from.
+
+## License
+
+[MIT](LICENSE)

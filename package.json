@@ -1,6 +1,20 @@
 {
   "name": "devpipe",
   "version": "0.1.0",
+  "description": "Spec-driven agent pipeline on the Claude Agent SDK: a task or ticket in, a reviewed merge request out, with orchestration in plain TypeScript",
+  "license": "MIT",
+  "author": "Mauricio Graciano",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/StaffOfHades/devpipe.git"
+  },
+  "keywords": [
+    "claude-agent-sdk",
+    "ai-agents",
+    "spec-driven-development",
+    "developer-tools",
+    "cli"
+  ],
   "type": "module",
   "bin": {
     "devpipe": "./dist/index.js"

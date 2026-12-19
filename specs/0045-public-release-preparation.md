@@ -1,0 +1,41 @@
+---
+type: feature-summary
+title: Public release preparation
+description: MIT license, a CI workflow running the unit suite, package metadata, and a README opening written for a first-time reader.
+tags: [docs, ci, license, repository]
+generated:
+  by: claude-code
+  at: "2026-12-19T00:00:00.000Z"
+sources:
+  - "PULL_REQUEST_URL"
+---
+
+# Public release preparation
+
+## Goal
+
+The repository goes public as a portfolio piece. It had no license, no CI, no package metadata, and a README that opened with operator detail. Written by hand in a Claude Code session: no spec issue, no working spec folder. No behavior change.
+
+## Decisions
+
+DECIDED: MIT license, copyright the owner.
+DECIDED: `.github/workflows/test.yml` runs `npm test` on pushes to master and on pull requests, Node from `.node-version`; it sets a git identity because the suite commits in throwaway repositories. `devpipe eval` stays out of CI — it costs money and is the owner's call.
+DECIDED: the README opens with what devpipe is, a pipeline diagram, the design position, the self-built pull requests, a figures table, a status note and a quick start. The former run walkthrough is kept whole under "How a run flows, in detail", so every sentence `documentedCaps.test.mjs` checks is unchanged.
+DECIDED: the status note says personal tool, no npm package, no support promise — the repository is published to be read.
+DECIDED: `package.json` gains description, license, author, repository and keywords; `.DS_Store` is ignored.
+DECIDED: author and committer emails across all history were rewritten to the owner's GitHub noreply address before publication (2026-12-19, every branch force-pushed with a lease). Commit hashes before that date differ from the ones recorded then.
+
+## Accepted costs
+
+- `devpipeVersion` hashes in `evals/results.jsonl` written before 2026-12-19 name pre-rewrite commits; they resolve on GitHub only through the old pull request refs. The file is append-only and was not edited.
+- The figures in the README table (line counts, test count, eval count, run cost) are hand-written and age; no test checks them.
+- Pull request pages opened before the rewrite still show the old commits and their author email.
+
+## Verification
+
+- 2026-12-19, unit: `npm test` green, 468 pass, 0 fail.
+- 2026-12-19, live: after the rewrite every branch's tree matched its pre-rewrite tree; GitHub resolves the master head commit's author to the owner's account.
+
+## Untested
+
+- 2026-12-19: the README's mermaid diagram and quick-start commands (`npm link`) were not run on a clean machine.
