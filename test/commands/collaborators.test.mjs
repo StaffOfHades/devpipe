@@ -108,7 +108,7 @@ test("a review is posted through the forge; a formal verdict the forge cannot ap
   assert.throws(() => postStandaloneReview(repositoryDirectory, "7", true, forge), {
     message:
       "--formal requires a VERDICT: line in review.md; it has a VERDICT line naming both verdicts or a second marker: " +
-      "VERDICT: APPROVE — all REQUEST_CHANGES findings are resolved",
+      "review.md:3  VERDICT: APPROVE — all REQUEST_CHANGES findings are resolved",
   });
   writeFileSync(join(reviewWorkspace, "review.md"), "# Review\n\nNo verdict.\n");
   assert.throws(() => postStandaloneReview(repositoryDirectory, "7", true, forge), {

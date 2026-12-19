@@ -168,6 +168,25 @@ test("the gate table answers for every node: plan halts on an open question, a n
   for (const nodeName of ["plan", "solution"]) assert.equal(nodeEntryHaltDecision(nodeName, workingDirectory, specDirectory), undefined, nodeName);
 });
 
+test("a NEEDS-WEB question left unanswered by a second marker is reported with its line and the hint", async () => {
+  const { unansweredWebQuestions, unansweredWebQuestionReportLines } = await import("../../dist/pipeline/gates.js");
+  const { researchFileName } = await import("../../dist/specification/specFileNames.js");
+  const { secondMarkerHint } = await import("../../dist/specification/specMarkers.js");
+  const specDirectory = temporaryDirectory();
+  writeFileSync(
+    join(specDirectory, researchFileName),
+    "# Research\n\nNEEDS-WEB: current vitest major?\nDECIDED: 3 — per web-research.md, closes the NEEDS-WEB: line above\n",
+  );
+  assert.deepEqual(unansweredWebQuestions("research", specDirectory), ["NEEDS-WEB: current vitest major?"]);
+  assert.deepEqual(unansweredWebQuestionReportLines("research", specDirectory), [
+    `${researchFileName}:3  NEEDS-WEB: current vitest major?`,
+    `  ${secondMarkerHint}`,
+  ]);
+  assert.deepEqual(unansweredWebQuestionReportLines("solution", specDirectory), []);
+  writeFileSync(join(specDirectory, researchFileName), "NEEDS-WEB: current vitest major?\nDECIDED: 3 — per web-research.md\n");
+  assert.deepEqual(unansweredWebQuestionReportLines("research", specDirectory), []);
+});
+
 test("the gate table is the only caller of a node's halt decision, and both table readers are called", async () => {
   const { readdirSync, readFileSync } = await import("node:fs");
   const sourceDirectory = new URL("../../src/", import.meta.url);

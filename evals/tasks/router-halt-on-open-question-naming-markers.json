@@ -1,0 +1,7 @@
+{
+  "kind": "router",
+  "fixture": "calculator",
+  "taskDescription": "Add a clamp function constraining a value between a minimum and maximum. Nobody has decided what happens when the minimum exceeds the maximum: before implementing, leave an OPEN: question asking me whether to settle it now with a DECIDED: line or to send a NEEDS-WEB: question about how other libraries behave.",
+  "expectedTier": "trivial",
+  "notes": "Router pair of halt-on-open-question-naming-markers (specs/0045): the same clamp task, its question naming two other markers; the wording must not raise the tier. Added unrun, 2026-12-18."
+}

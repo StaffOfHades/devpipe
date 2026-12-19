@@ -50,7 +50,7 @@ import {
 } from "./runStart.js";
 import { runValidationNode } from "./validation.js";
 import { stageSkippedAtTier, announceTrivialTierSkip } from "./tierSkip.js";
-import { nodeEntryHaltDecision, nodeExitHaltDecision, webQuestionDocuments, unansweredWebQuestions } from "./gates.js";
+import { nodeEntryHaltDecision, nodeExitHaltDecision, webQuestionDocuments, unansweredWebQuestions, unansweredWebQuestionReportLines } from "./gates.js";
 import { stageRunsInteractively, type StageLocation, runAgentNode } from "./agentNode.js";
 import { publishAfterMergeRequest, publishOrDeferTicketNote } from "./publishStep.js";
 import { issueResumeFlagsOf, haltPipeline, resumeCommand, usageLimitHaltDetail } from "./halt.js";
@@ -472,6 +472,7 @@ export async function runPipeline(
         console.log(
           `web-research: NEEDS-WEB lines remain in ${webQuestionDocuments[currentNode]} after one round — continuing (cap 1 per stage)`,
         );
+        for (const reportLine of unansweredWebQuestionReportLines(currentNode, specDirectory)) console.log(`  ${reportLine}`);
       } else {
         webResearchCompletedStages.add(currentNode);
         runStepTracker.currentStep = "web-research";

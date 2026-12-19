@@ -12,7 +12,7 @@ import { recordedBaseCommitSha } from "./baseCommit.js";
 import { stageSessionPrompt } from "./stagePrompt.js";
 import { runValidationNode } from "./validation.js";
 import { stageSkippedAtTier, announceTrivialTierSkip } from "./tierSkip.js";
-import { nodeEntryHaltDecision, nodeExitHaltDecision, unansweredWebQuestions } from "./gates.js";
+import { nodeEntryHaltDecision, nodeExitHaltDecision, unansweredWebQuestions, unansweredWebQuestionReportLines } from "./gates.js";
 import { stageRunsInteractively, type StageLocation, runAgentNode } from "./agentNode.js";
 import { publishAfterMergeRequest } from "./publishStep.js";
 import { reviewGateBeforeVerdictEdge } from "./reviewGate.js";
@@ -124,6 +124,11 @@ export async function runManualStageSequence(
             stageDefinition.stageName as PipelineNodeName,
             persistentResumeFlags,
           );
+        }
+        const remainingQuestionLines = unansweredWebQuestionReportLines(stageDefinition.stageName, specDirectory);
+        if (remainingQuestionLines.length > 0) {
+          console.log("web-research: NEEDS-WEB lines remain after one round — continuing (cap 1 per stage)");
+          for (const reportLine of remainingQuestionLines) console.log(`  ${reportLine}`);
         }
       }
     }

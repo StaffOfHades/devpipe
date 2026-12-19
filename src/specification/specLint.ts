@@ -69,7 +69,8 @@ function lintSpecDocument(fileName: string, documentText: string): string[] {
   if (lineCount > specDocumentLineCap) findings.push(`${lineCount} lines, cap is ${specDocumentLineCap}`);
   if (documentText.split("\n").some((line) => line.trimStart().startsWith("```"))) findings.push("contains a fenced code block");
   const unreadReviewVerdict = fileName === reviewFileName ? unreadVerdict(documentText) : undefined;
-  findings.push(...malformedMarkerFindings(documentText, unreadReviewVerdict?.lines ?? []));
+  const unreadVerdictLineTexts = (unreadReviewVerdict?.lines ?? []).map((unreadLine) => unreadLine.text);
+  findings.push(...malformedMarkerFindings(documentText, unreadVerdictLineTexts));
   if (fileName === requirementsFileName || fileName === solutionFileName || fileName === tddPlanFileName) {
     for (const openLine of extractUnresolvedMarkerLines(documentText, "OPEN:")) findings.push(`unresolved ${openLine.slice(0, lintFindingExcerptCharacterCap)}`);
   }
@@ -77,7 +78,7 @@ function lintSpecDocument(fileName: string, documentText: string): string[] {
     const invalidLines = invalidVerdictLines(documentText);
     for (const invalidLine of invalidLines) findings.push(`VERDICT: line names both verdicts or a second marker: ${invalidLine.slice(0, lintFindingExcerptCharacterCap)}`);
     const verdictCount = verdictLines(documentText).length + invalidLines.length;
-    const heldBackLines = verdictCount === 0 ? (unreadReviewVerdict?.lines ?? []) : [];
+    const heldBackLines = verdictCount === 0 ? unreadVerdictLineTexts : [];
     for (const heldBackLine of heldBackLines) findings.push(`VERDICT: line not read as a verdict: ${heldBackLine.slice(0, lintFindingExcerptCharacterCap)}`);
     if (verdictCount === 0 && heldBackLines.length === 0) findings.push("no VERDICT: line");
     if (verdictCount > 1) findings.push(`${verdictCount} VERDICT: lines`);

@@ -164,13 +164,22 @@ export function startsWrappedLine(documentLines: string[], lineIndex: number): b
   if (listItemPattern.test(previousLineText) && leadingWhitespaceLength(line) <= leadingWhitespaceLength(previousLine)) return false;
   for (let blockLineIndex = lineIndex - 1; blockLineIndex >= 0; blockLineIndex -= 1) {
     const blockLine = documentLines[blockLineIndex].trim();
-    if (markerWordOpening(blockLine) !== undefined && !markerWordTitlesSection(blockLine)) return false;
+    if (opensMarkerBlock(blockLine)) return false;
     if (blockLine === "" || readsAsHeading(blockLine)) break;
   }
   return !/[.?!:;]["'`*_)]*$/.test(previousLineText);
 }
 
-const wholeVerdictLinePattern = /^VERDICT(?:-\d+)?[*_`]*:[\s*_`]*(?:APPROVE|REQUEST_CHANGES)[\W_]*$/i;
+// A heading is a marker only when its own marker's pattern reads it: `## OPEN questions` has no
+// colon and `## DECIDED: solution robust` is a title by the DECIDED: rule, so prose under either
+// is not inside a marker's block.
+function opensMarkerBlock(blockLine: string): boolean {
+  const markerWord = markerWordOpening(blockLine);
+  if (markerWord === undefined) return false;
+  return !readsAsHeading(blockLine) || markerLinePattern(markerWord).test(blockLine);
+}
+
+const wholeVerdictLinePattern = /^VERDICT(?:-\d+)?[*_`]*:[\s*_`]*(?:APPROVE|REQUEST_CHANGES)[^\p{L}\p{N}]*$/iu;
 
 function leadingWhitespaceLength(line: string): number {
   return line.length - line.trimStart().length;
@@ -195,11 +204,13 @@ export function formatUnresolvedMarkerLines(fileName: string, documentText: stri
 // REQUEST_CHANGES wins when both appear. The verdict word may close emphasis (`_APPROVE_`) but
 // not run on into another word: APPROVE_WITH_NITS is no verdict.
 const verdictLinePattern =
-  /^((?:[\s*_#>`+-]|\d+[.)]\s|\[[ xX]\]\s)*)VERDICT(?:-\d+)?([*_`]*:[\s*_`]*)(APPROVE|REQUEST_CHANGES)(?![a-z0-9]|_+[a-z0-9])(.*)/i;
+  /^((?:[\s*_#>`+-]|\d+[.)]\s|\[[ xX]\]\s)*)VERDICT(?:-\d+)?([*_`]*:[\s*_`]*)(APPROVE|REQUEST_CHANGES)(?![\p{L}\p{N}]|_+[\p{L}\p{N}])(.*)/iu;
 
 const listItemDecorationPattern = /(?:^|[\s>])(?:[-+*]|\d+[.)])\s/;
 const codeSpanClosingTheLinePattern = /^[^`]*`[\s\p{P}]*$/u;
-const nothingButPunctuationPattern = /^[\W_]*$/;
+// Unicode classes, not \W: without them Cyrillic or CJK prose after the verdict word reads as
+// punctuation and "1. VERDICT: APPROVE был ошибочным" approves.
+const nothingButPunctuationPattern = /^[^\p{L}\p{N}]*$/u;
 
 // The wider decoration also reaches lines that only talk about a verdict, so three shapes are
 // held back. An unticked box (`- [ ] VERDICT: APPROVE`) is the option not chosen: no verdict.
@@ -240,21 +251,33 @@ export function verdictLines(reviewDocument: string): ReviewVerdict[] {
     .filter((verdict) => verdict === "APPROVE" || verdict === "REQUEST_CHANGES");
 }
 
-function verdictLinesReadAs(reviewDocument: string, reading: "INVALID" | "HELD_BACK"): string[] {
+export interface UnreadVerdictLine {
+  lineNumber: number;
+  text: string;
+}
+
+function verdictLinesReadAs(reviewDocument: string, reading: "INVALID" | "HELD_BACK"): UnreadVerdictLine[] {
   return reviewDocument
     .split("\n")
-    .filter((line) => readVerdictLine(line) === reading)
-    .map((line) => line.trim());
+    .map((line, lineIndex) => ({ lineNumber: lineIndex + 1, text: line.trim(), reading: readVerdictLine(line) }))
+    .filter((verdictLine) => verdictLine.reading === reading)
+    .map(({ lineNumber, text }) => ({ lineNumber, text }));
 }
 
 export function invalidVerdictLines(reviewDocument: string): string[] {
-  return verdictLinesReadAs(reviewDocument, "INVALID");
+  return verdictLinesReadAs(reviewDocument, "INVALID").map((invalidLine) => invalidLine.text);
 }
 
 export interface UnreadVerdict {
   description: string;
-  lines: string[];
+  lines: UnreadVerdictLine[];
   hint: string;
+}
+
+export function formatUnreadVerdictLines(fileName: string, unreadReviewVerdict: UnreadVerdict): string[] {
+  return unreadReviewVerdict.lines.map(
+    (unreadLine) => `${fileName}:${unreadLine.lineNumber}  ${unreadLine.text.slice(0, haltDetailExcerptCharacterCap)}`,
+  );
 }
 
 // Why a review that has a VERDICT line still reads as MISSING, for the halt, the lint and
@@ -262,7 +285,7 @@ export interface UnreadVerdict {
 // the wrong place. Held-back lines are named only when no line is invalid — beside a real
 // verdict they are the finding quotes the guard exists for.
 export function unreadVerdict(reviewDocument: string): UnreadVerdict | undefined {
-  const invalidLines = invalidVerdictLines(reviewDocument);
+  const invalidLines = verdictLinesReadAs(reviewDocument, "INVALID");
   if (invalidLines.length > 0) {
     return {
       description: "a VERDICT line naming both verdicts or a second marker",
