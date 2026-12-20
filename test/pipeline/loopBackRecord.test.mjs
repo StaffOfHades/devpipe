@@ -169,7 +169,7 @@ const haltText = (run) => {
   return haltLineIndex === -1 ? "" : run.consoleLines.slice(haltLineIndex).join("\n");
 };
 const bannerLines = (run, stageName) =>
-  run.consoleLines.filter((line) => line.includes("━━") && new RegExp(`(^|\\s)${stageName} · `).test(line));
+  run.consoleLines.filter((line) => line.includes("━━") && new RegExp(`(^|\\s)${stageName}(?=\\s)`).test(line));
 
 const edgesPath = (run) => join(run.specDirectory, "edges.md");
 const edgesRecord = (run) => (existsSync(edgesPath(run)) ? readFileSync(edgesPath(run), "utf8") : "");
