@@ -3,14 +3,15 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
 import { installFakeStageClaude } from "../helpers/fakeStageClaude.mjs";
 
 // specs/0046 review: what loopBackRecord.test.mjs leaves unpinned — a failure report whose
 // numbers sit at line ends, the resume target of each mid-loop unreadable-record halt (a human
-// edit of edges.md made while a stage ran), and the research → web-research row. Same harness:
-// the real transition loop, a fake Claude CLI, the trivial tier.
+// edit of edges.md made while a stage ran), the research → web-research row, and a --stages
+// NEEDS-WEB line its round left open. Same harness: the real transition loop, a fake Claude CLI,
+// the trivial tier.
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 process.env.DEVPIPE_OBSERVATIONS_LOG = join(mkdtempSync(join(tmpdir(), "devpipe-observations-")), "observations.jsonl");
 delete process.env.MILVUS_ADDRESS;
@@ -117,6 +118,12 @@ const recordedTraversals = (run) =>
     .filter(Boolean)
     .map(([, edgeName, edgeCount, runCount, trigger]) => ({ edgeName, counts: `${edgeCount}/${runCount}`, trigger }));
 
+const recordedEvents = (run) =>
+  edgesRecord(run)
+    .split("\n")
+    .map((line) => /^- \S+ ((?:traverse|halt|grant) .+)$/.exec(line)?.[1].replace(/ · model .*$/, ""))
+    .filter(Boolean);
+
 function assertUnreadableRecordHalt(run, expectedResumeTarget) {
   assert.match(run.outcome, /^halt: edges\.md is malformed/, describeRun(run));
   assert.ok(run.haltText.includes(malformedLine), `names the bad line:\n${run.haltText}`);
@@ -208,4 +215,43 @@ test("research → web-research is recorded with its NEEDS-WEB trigger, and rese
   const recorded = recordedTraversals(run);
   assert.deepEqual(recorded.map(({ edgeName, counts }) => `${edgeName} ${counts}`), ["research→web-research 1/1"], edgesRecord(run));
   assert.ok(recorded[0].trigger.includes(webQuestionLine), recorded[0].trigger);
+});
+
+test("a --stages NEEDS-WEB line its round left open halts at the cap, never passing to the next listed stage (AC1, AC4)", async () => {
+  const stillAsking = { write: { "requirements.md": needsWebRequirements } };
+  const laterStages = { research: { write: { "research.md": researchDocument } }, "web-research": webResearchAnswer };
+  const checkoutDirectory = committedCheckout();
+  const halted = await runDevpipe({
+    checkoutDirectory,
+    stages: { plan: stillAsking, ...laterStages },
+    options: { onlyStages: ["plan", "research"] },
+  });
+  assert.deepEqual(halted.stageNames, ["plan", "web-research", "plan"], describeRun(halted));
+  assert.match(halted.outcome, /^halt: NEEDS-WEB lines remain in requirements\.md/, describeRun(halted));
+  assert.match(halted.haltText, /plan→web-research 1\/1 · run 1\/5/);
+  assert.ok(halted.haltText.includes(webQuestionLine), `prints the open line:\n${halted.haltText}`);
+  assert.ok(
+    halted.resumeLines.some((line) => line.endsWith("--stages plan,research")),
+    `resumes --stages from the emitter:\n${halted.resumeLines.join("\n")}`,
+  );
+  assert.deepEqual(recordedEvents(halted), [
+    "traverse plan→web-research · edge 1 · run 1",
+    "halt plan→web-research · tripped edge · edge 1/1 · run 1/5",
+  ]);
+
+  // The resume's grant buys one more round in the same invocation; the line resolved on that
+  // round's retry lets the list move on.
+  const resumed = await runDevpipe({
+    checkoutDirectory,
+    stages: { plan: [stillAsking, throughResearch.plan], ...laterStages },
+    options: { onlyStages: ["plan", "research"], resumeSpecDirectoryName: basename(halted.specDirectory) },
+  });
+  assert.equal(resumed.outcome, "completed (manual stages)", describeRun(resumed));
+  assert.deepEqual(resumed.stageNames, ["plan", "web-research", "plan", "research"]);
+  assert.deepEqual(recordedEvents(resumed), [
+    "traverse plan→web-research · edge 1 · run 1",
+    "halt plan→web-research · tripped edge · edge 1/1 · run 1/5",
+    "grant plan→web-research · edge +1 · run +1",
+    "traverse plan→web-research · edge 2 · run 2",
+  ]);
 });
