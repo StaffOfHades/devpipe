@@ -493,7 +493,8 @@ test("plan → web-research is recorded once, and a second NEEDS-WEB round halts
     },
   });
   assert.deepEqual(stageNames(run), ["plan", "web-research", "plan"], describeRun(run));
-  assert.match(run.outcome, /^halt: .*plan→web-research/);
+  assert.match(run.outcome, /^halt: /);
+  assert.match(haltText(run), /plan→web-research/);
   assert.ok(haltText(run).includes(webQuestionLine), haltText(run));
   assert.ok(resumeLines(run).some((line) => line.includes("--from plan")), resumeLines(run).join("\n"));
   const recorded = traversals(run);
