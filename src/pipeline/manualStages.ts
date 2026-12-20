@@ -7,7 +7,8 @@ import type { StageRunResult } from "../stage/stageSession.js";
 import type { Forge } from "../forge/forge.js";
 import { writeSpecFile } from "../specification/specRepository.js";
 import { validationFileName, webResearchFileName } from "../specification/specFileNames.js";
-import type { PipelineNodeName } from "./nodes.js";
+import { type PipelineNodeName, webResearchEdgeFrom } from "./nodes.js";
+import { loopBackDecision } from "./edgeRecord.js";
 import { recordedBaseCommitSha } from "./baseCommit.js";
 import { stageSessionPrompt } from "./stagePrompt.js";
 import { runValidationNode } from "./validation.js";
@@ -55,6 +56,7 @@ export async function runManualStageSequence(
   publishArchivePath: string | undefined,
   runStepTracker: RunStepTracker,
   forge: Forge | undefined,
+  maximumLoopBacksPerRun: number,
 ): Promise<string> {
   const { specDirectory, workingDirectory } = stageLocation;
   const requestedStageNames = pipelineStages
@@ -97,9 +99,28 @@ export async function runManualStageSequence(
 
     // The NEEDS-WEB edge of the full pipeline, one round: web-research answers, then the
     // emitting stage folds the answers in. A list that names web-research runs it as listed.
-    if (!onlyStages.includes("web-research") && stageDefinition.buildRetryPrompt) {
+    // The round is a traversal counted in edges.md like a full run's, so its cap holds across
+    // --stages runs; validate failure and REQUEST_CHANGES below halt and record nothing.
+    const webResearchEdge = webResearchEdgeFrom(stageDefinition.stageName as PipelineNodeName);
+    if (!onlyStages.includes("web-research") && stageDefinition.buildRetryPrompt && webResearchEdge) {
       const needsWebQuestions = unansweredWebQuestions(stageDefinition.stageName, specDirectory);
       if (needsWebQuestions.length > 0) {
+        const webResearchLoopBack = loopBackDecision(specDirectory, maximumLoopBacksPerRun, webResearchEdge.edgeName, {
+          triggerText: needsWebQuestions[0],
+          // No implement runs in this round; the record names the model implement is routed to.
+          implementModelIdentifier: modelForStageAtTier("implement", complexityTier),
+        });
+        if (!webResearchLoopBack.taken) {
+          const stagesFromEmitter = requestedStageNames.slice(requestedStageNames.indexOf(stageDefinition.stageName));
+          return haltWithResumeCommand(
+            webResearchLoopBack.halt === "cap"
+              ? `NEEDS-WEB lines remain in ${webQuestionDocuments[stageDefinition.stageName]} — ${webResearchLoopBack.haltReason}`
+              : webResearchLoopBack.haltReason,
+            [...webResearchLoopBack.detailLines, ...needsWebQuestions],
+            specDirectory,
+            resumeCommand(specDirectory, persistentResumeFlags, `--stages ${stagesFromEmitter.join(",")}`),
+          );
+        }
         runStepTracker.currentStep = "web-research";
         const webResearchOutputHalt =
           (await runAgentNode(
@@ -108,6 +129,9 @@ export async function runManualStageSequence(
             stageDefinitionByName("web-research").buildPrompt(specDirectory, needsWebQuestions.join("\n")),
             stageLocation,
             stageResults,
+            false,
+            undefined,
+            webResearchLoopBack.bannerNote,
           )) ??
           (await runAgentNode(
             stageDefinition.stageName as PipelineNodeName,

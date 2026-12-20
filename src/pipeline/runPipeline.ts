@@ -32,13 +32,8 @@ import {
 import { extractMarkerLines } from "../specification/specMarkers.js";
 import type { RunCollaborators, TicketContextRecord } from "../tracker/tracker.js";
 import { askTicketSummary as askTicketSummaryModel, ticketSummaryStepName } from "../routing/ticketSummary.js";
-import {
-  type PipelineNodeName,
-  pipelineNodeNames,
-  maximumValidationRetries,
-  maximumReviewIterations,
-  nodeAfter,
-} from "./nodes.js";
+import { type PipelineNodeName, pipelineNodeNames, nodeAfter, webResearchEdgeFrom } from "./nodes.js";
+import { grantAfterCapHalt, loopBackDecision } from "./edgeRecord.js";
 import { recordedBaseCommitSha } from "./baseCommit.js";
 import { stageSessionPrompt } from "./stagePrompt.js";
 import {
@@ -48,12 +43,12 @@ import {
   startRun,
   runLogLineFor,
 } from "./runStart.js";
-import { runValidationNode } from "./validation.js";
+import { normalizedFailureReport, readLoopBackRunCap, runValidationNode } from "./validation.js";
 import { stageSkippedAtTier, announceTrivialTierSkip } from "./tierSkip.js";
 import { nodeEntryHaltDecision, nodeExitHaltDecision, webQuestionDocuments, unansweredWebQuestions } from "./gates.js";
 import { stageRunsInteractively, type StageLocation, runAgentNode } from "./agentNode.js";
 import { publishAfterMergeRequest, publishOrDeferTicketNote } from "./publishStep.js";
-import { issueResumeFlagsOf, haltPipeline, resumeCommand, usageLimitHaltDetail } from "./halt.js";
+import { issueResumeFlagsOf, haltPipeline, haltWithResumeCommand, resumeCommand, usageLimitHaltDetail } from "./halt.js";
 import { implementResumeFlagsAfterPreemptedReviewEdge, reviewGateBeforeVerdictEdge } from "./reviewGate.js";
 import { haltManualStagesOnUsageLimit, runManualStageSequence } from "./manualStages.js";
 import { runTicketSummaryStep } from "./ticketSummaryStep.js";
@@ -199,6 +194,39 @@ export async function runPipeline(
     const { executionDirectory, specDirectory, publishArchivePath, taskDescription } = runStart;
     const stageLocation: StageLocation = { specDirectory, workingDirectory: executionDirectory, repositoryPath: workingDirectory };
 
+    // specs/0046: the run cap is read once, from the base commit, and the grant a cap halt earned
+    // is recorded before anything else can traverse. Both halt before any model call, resuming
+    // exactly as this invocation was started.
+    const invocationResumeCommand = resumeCommand(
+      specDirectory,
+      persistentResumeFlags + (resumeRetryContextFileName ? ` --retry-context ${resumeRetryContextFileName}` : ""),
+      onlyStages ? `--stages ${onlyStages.join(",")}` : `--from ${startNode ?? "plan"}`,
+    );
+    const loopBackRunCap = readLoopBackRunCap(executionDirectory, recordedBaseCommitSha(specDirectory));
+    if ("invalidRunCapReason" in loopBackRunCap) {
+      pipelineOutcome = haltWithResumeCommand(
+        loopBackRunCap.invalidRunCapReason,
+        [
+          "An invalid run cap is never skipped. The run reads .devpipe.json from its base commit when that copy parses: " +
+            "fix maximumLoopBacksPerRun there (commit it, then point base-commit.md at that commit or start a new run).",
+        ],
+        specDirectory,
+        invocationResumeCommand,
+      );
+      return stageResults;
+    }
+    const { maximumLoopBacksPerRun } = loopBackRunCap;
+    const unreadableEdgeRecord = grantAfterCapHalt(specDirectory, maximumLoopBacksPerRun);
+    if (unreadableEdgeRecord) {
+      pipelineOutcome = haltWithResumeCommand(
+        unreadableEdgeRecord.haltReason,
+        unreadableEdgeRecord.detailLines,
+        specDirectory,
+        invocationResumeCommand,
+      );
+      return stageResults;
+    }
+
     // After startRun, not inside it: the call is async, a usage limit must reach the halting
     // catch below (it needs runStart), and base-commit.md must exist before any halt so the
     // resume finds it. Fresh runs only — a resume never resummarizes or re-checks (AC7).
@@ -298,16 +326,20 @@ export async function runPipeline(
         publishArchivePath,
         runStepTracker,
         collaborators.forge,
+        maximumLoopBacksPerRun,
       );
       return stageResults;
     }
 
+    // Loop-back counts live in edges.md (edgeRecord.ts), never here. What this invocation still
+    // holds in memory is deliberately per invocation, not a loop-back counter: the escalation
+    // state below, requirementsRoutingAsked, the stall check's previous failure report, and the
+    // banner note of the traversal just taken.
     let currentNode: PipelineNodeName = startNode ?? "plan";
-    let validationRetryCount = 0;
-    let reviewIterationCount = 0;
     let retryContextFileName: string | undefined = resumeRetryContextFileName;
-    const webResearchCompletedStages = new Set<PipelineNodeName>();
     let requirementsRoutingAsked = false;
+    let previousNormalizedFailureReport: string | undefined;
+    let pendingLoopBackNote: string | undefined;
     // Re-derived once the second rating applies, before implement can have run or escalated.
     let startingImplementModelIdentifier =
       implementModelOverride ?? modelForStageAtTier("implement", complexityTier);
@@ -398,10 +430,35 @@ export async function runPipeline(
       );
       const validationOutcome = runValidationNode(executionDirectory, recordedBaseCommitSha(specDirectory));
       if (validationOutcome.passed) {
+        // A pass between two failures means implement moved: the next failure starts fresh.
+        previousNormalizedFailureReport = undefined;
         currentNode = "review";
         continue;
       }
-      if (validationRetryCount >= maximumValidationRetries) {
+      // AC8: a retry that changed nothing in the failure halts before it spends a loop-back or
+      // an escalation; the first failure of an invocation has nothing to compare against.
+      const normalizedReport = normalizedFailureReport(validationOutcome.failureReport);
+      if (normalizedReport === previousNormalizedFailureReport) {
+        writeSpecFile(specDirectory, validationFileName, `# Validation failures (unchanged)\n\n${validationOutcome.failureReport}\n`);
+        pipelineOutcome = haltPipeline(
+          "validation failure unchanged since the previous attempt — the last implement retry changed nothing it checks",
+          [validationOutcome.failureReport],
+          specDirectory,
+          "implement",
+          `${persistentResumeFlags} --retry-context validation.md`,
+        );
+        return stageResults;
+      }
+      previousNormalizedFailureReport = normalizedReport;
+      const validateLoopBack = loopBackDecision(specDirectory, maximumLoopBacksPerRun, "validate→implement", {
+        triggerText: validationOutcome.failingCheckNames.join(", "),
+        implementModelIdentifier,
+      });
+      if (!validateLoopBack.taken) {
+        if (validateLoopBack.halt === "unreadable-record") {
+          pipelineOutcome = haltPipeline(validateLoopBack.haltReason, validateLoopBack.detailLines, specDirectory, "validate", persistentResumeFlags);
+          return stageResults;
+        }
         // Rewrite validation.md with the final attempt's report before halting:
         // the file otherwise still holds the previous report — the one the last
         // implement run already addressed — and a --retry-context resume would
@@ -412,22 +469,22 @@ export async function runPipeline(
           `# Validation failures (final attempt)\n\n${validationOutcome.failureReport}\n`,
         );
         pipelineOutcome = haltPipeline(
-          `validation still failing after ${maximumValidationRetries} retries`,
-          [validationOutcome.failureReport],
+          `validation still failing — ${validateLoopBack.haltReason}`,
+          [...validateLoopBack.detailLines, validationOutcome.failureReport],
           specDirectory,
           "implement",
           `${persistentResumeFlags} --retry-context validation.md`,
         );
         return stageResults;
       }
-      validationRetryCount += 1;
       writeSpecFile(
         specDirectory,
         validationFileName,
-        `# Validation failures (attempt ${validationRetryCount})\n\n${validationOutcome.failureReport}\n`,
+        `# Validation failures (attempt ${validateLoopBack.edgeCount})\n\n${validationOutcome.failureReport}\n`,
       );
       retryContextFileName = validationFileName;
-      if (escalateImplementModel(`validation retry ${validationRetryCount}`)) return stageResults;
+      pendingLoopBackNote = validateLoopBack.bannerNote;
+      if (escalateImplementModel(`validation retry ${validateLoopBack.edgeCount}`)) return stageResults;
       currentNode = "implement";
       continue;
     }
@@ -452,6 +509,8 @@ export async function runPipeline(
 
     const nodeModelIdentifier =
       currentNode === "implement" ? implementModelIdentifier : modelForStageAtTier(currentNode, complexityTier);
+    const loopBackNote = pendingLoopBackNote;
+    pendingLoopBackNote = undefined;
     const stageOutputHalt = await runAgentNode(
       currentNode,
       nodeModelIdentifier,
@@ -460,6 +519,7 @@ export async function runPipeline(
       stageResults,
       runInteractively,
       { currentIndex: pipelineNodeNames.indexOf(currentNode), totalNodes: pipelineNodeNames.length },
+      loopBackNote,
     );
     if (stageOutputHalt) {
       pipelineOutcome = haltPipeline(stageOutputHalt, [], specDirectory, currentNode, usageLimitResumeFlags);
@@ -467,29 +527,49 @@ export async function runPipeline(
     }
 
     const needsWebQuestions = unansweredWebQuestions(currentNode, specDirectory);
-    if (needsWebQuestions.length > 0) {
-      if (webResearchCompletedStages.has(currentNode)) {
-        console.log(
-          `web-research: NEEDS-WEB lines remain in ${webQuestionDocuments[currentNode]} after one round — continuing (cap 1 per stage)`,
+    const webResearchEdge = webResearchEdgeFrom(currentNode);
+    if (needsWebQuestions.length > 0 && webResearchEdge) {
+      const webResearchLoopBack = loopBackDecision(specDirectory, maximumLoopBacksPerRun, webResearchEdge.edgeName, {
+        triggerText: needsWebQuestions[0],
+        implementModelIdentifier,
+      });
+      if (!webResearchLoopBack.taken) {
+        const nodeAfterEmitter = nodeAfter[currentNode];
+        pipelineOutcome = haltPipeline(
+          webResearchLoopBack.halt === "cap"
+            ? `NEEDS-WEB lines remain in ${webQuestionDocuments[currentNode]} — ${webResearchLoopBack.haltReason}`
+            : webResearchLoopBack.haltReason,
+          [
+            ...webResearchLoopBack.detailLines,
+            ...needsWebQuestions,
+            ...(webResearchLoopBack.halt === "cap" && nodeAfterEmitter
+              ? [`To skip the round instead, resolve these lines by hand and resume --from ${nodeAfterEmitter}.`]
+              : []),
+          ],
+          specDirectory,
+          currentNode,
+          persistentResumeFlags,
         );
-      } else {
-        webResearchCompletedStages.add(currentNode);
-        runStepTracker.currentStep = "web-research";
-        const webResearchStage = stageDefinitionByName("web-research");
-        const webResearchOutputHalt = await runAgentNode(
-          "web-research",
-          modelForStageAtTier("web-research", complexityTier),
-          webResearchStage.buildPrompt(specDirectory, needsWebQuestions.join("\n")),
-          stageLocation,
-          stageResults,
-        );
-        if (webResearchOutputHalt) {
-          pipelineOutcome = haltPipeline(webResearchOutputHalt, [], specDirectory, currentNode, persistentResumeFlags);
-          return stageResults;
-        }
-        retryContextFileName = webResearchFileName;
-        continue;
+        return stageResults;
       }
+      runStepTracker.currentStep = "web-research";
+      const webResearchStage = stageDefinitionByName("web-research");
+      const webResearchOutputHalt = await runAgentNode(
+        "web-research",
+        modelForStageAtTier("web-research", complexityTier),
+        webResearchStage.buildPrompt(specDirectory, needsWebQuestions.join("\n")),
+        stageLocation,
+        stageResults,
+        false,
+        undefined,
+        webResearchLoopBack.bannerNote,
+      );
+      if (webResearchOutputHalt) {
+        pipelineOutcome = haltPipeline(webResearchOutputHalt, [], specDirectory, currentNode, persistentResumeFlags);
+        return stageResults;
+      }
+      retryContextFileName = webResearchFileName;
+      continue;
     }
 
     const nodeExitHalt = nodeExitHaltDecision(currentNode, executionDirectory, specDirectory);
@@ -526,19 +606,28 @@ export async function runPipeline(
       if (reviewGate.verdict === "APPROVE") {
         currentNode = "merge-request";
       } else {
-        if (reviewIterationCount >= maximumReviewIterations) {
-          pipelineOutcome = haltPipeline(
-            `review still requesting changes after ${maximumReviewIterations} implement iterations`,
-            extractMarkerLines(readSpecArtifact(specDirectory, reviewFileName), "VERDICT:"),
-            specDirectory,
-            "implement",
-            `${persistentResumeFlags} --retry-context review.md`,
-          );
+        const reviewText = readSpecArtifact(specDirectory, reviewFileName);
+        const verdictLines = extractMarkerLines(reviewText, "VERDICT:");
+        const reviewLoopBack = loopBackDecision(specDirectory, maximumLoopBacksPerRun, "review→implement", {
+          triggerText: (verdictLines.find((verdictLine) => verdictLine.includes("REQUEST_CHANGES")) ?? verdictLines[0] ?? "").trim(),
+          implementModelIdentifier,
+        });
+        if (!reviewLoopBack.taken) {
+          pipelineOutcome =
+            reviewLoopBack.halt === "unreadable-record"
+              ? haltPipeline(reviewLoopBack.haltReason, reviewLoopBack.detailLines, specDirectory, "review", persistentResumeFlags)
+              : haltPipeline(
+                  `review still requesting changes — ${reviewLoopBack.haltReason}`,
+                  [...reviewLoopBack.detailLines, ...verdictLines],
+                  specDirectory,
+                  "implement",
+                  `${persistentResumeFlags} --retry-context review.md`,
+                );
           return stageResults;
         }
-        reviewIterationCount += 1;
         retryContextFileName = reviewFileName;
-        if (escalateImplementModel(`review iteration ${reviewIterationCount}`)) return stageResults;
+        pendingLoopBackNote = reviewLoopBack.bannerNote;
+        if (escalateImplementModel(`review iteration ${reviewLoopBack.edgeCount}`)) return stageResults;
         currentNode = "implement";
       }
     } else if (currentNode === "merge-request") {

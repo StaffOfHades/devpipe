@@ -7,6 +7,7 @@ import { gitRawOutput } from "../platform/git.js";
 import { paint } from "../platform/terminal.js";
 import { interruptSignalOfChildError, RunInterruptedError } from "../platform/runInterruption.js";
 import { devpipeConfigFileName } from "../platform/worktree.js";
+import { defaultMaximumLoopBacksPerRun } from "./nodes.js";
 
 // execSync's default 1 MB output buffer throws ENOBUFS on a passing but chatty suite, which
 // read as a validation failure no implement retry could ever fix.
@@ -20,19 +21,23 @@ interface ValidationConfig {
 
 // An unreadable config is an error, never an empty command list: skipping the gate would
 // pass a change nothing checked.
-type ParsedDevpipeConfig = { validationCommands?: unknown; validationTimeoutSeconds?: unknown };
+type ParsedDevpipeConfig = { validationCommands?: unknown; validationTimeoutSeconds?: unknown; maximumLoopBacksPerRun?: unknown };
 
 // The gate's commands come from the commit the run started from when it has a readable
 // .devpipe.json: the stage under test can rewrite the worktree's copy through Bash, and a
 // gate must not be defined by what it gates. A repository without one at the base (or
 // with a broken one) has nothing to protect, so the worktree's copy is used.
-function baseCommitDevpipeConfig(workingDirectory: string, baseCommitSha: string | undefined): ParsedDevpipeConfig | undefined {
+function baseCommitDevpipeConfig(
+  workingDirectory: string,
+  baseCommitSha: string | undefined,
+  announceChangedConfig = true,
+): ParsedDevpipeConfig | undefined {
   if (baseCommitSha === undefined) return undefined;
   try {
     const baseConfigText = gitRawOutput(workingDirectory, ["show", `${baseCommitSha}:./.devpipe.json`]);
     const baseConfig = JSON.parse(baseConfigText);
     const configPath = join(workingDirectory, devpipeConfigFileName);
-    if (!existsSync(configPath) || readFileSync(configPath, "utf8") !== baseConfigText) {
+    if (announceChangedConfig && (!existsSync(configPath) || readFileSync(configPath, "utf8") !== baseConfigText)) {
       console.log(
         `validate: .devpipe.json changed during this run — using the validation commands of the base commit ${baseCommitSha.slice(0, 8)}`,
       );
@@ -64,9 +69,35 @@ export function readValidationConfig(workingDirectory: string, baseCommitSha?: s
   };
 }
 
+export type LoopBackRunCapReading = { maximumLoopBacksPerRun: number } | { invalidRunCapReason: string };
+
+// specs/0046 AC5: read like validationCommands, from the base commit's copy first, so a stage
+// cannot raise its own cap. Unlike validationTimeoutSeconds a bad value is never defaulted: a
+// cap that silently became 5 would be a skipped gate.
+export function readLoopBackRunCap(workingDirectory: string, baseCommitSha?: string): LoopBackRunCapReading {
+  const configPath = join(workingDirectory, devpipeConfigFileName);
+  let parsedConfig = baseCommitDevpipeConfig(workingDirectory, baseCommitSha, false);
+  if (parsedConfig === undefined) {
+    if (!existsSync(configPath)) return { maximumLoopBacksPerRun: defaultMaximumLoopBacksPerRun };
+    try {
+      parsedConfig = JSON.parse(readFileSync(configPath, "utf8")) as ParsedDevpipeConfig;
+    } catch {
+      return { invalidRunCapReason: `${configPath} is not valid JSON, so maximumLoopBacksPerRun cannot be read` };
+    }
+  }
+  const configuredRunCap = parsedConfig.maximumLoopBacksPerRun;
+  if (configuredRunCap === undefined) return { maximumLoopBacksPerRun: defaultMaximumLoopBacksPerRun };
+  if (typeof configuredRunCap === "number" && Number.isInteger(configuredRunCap) && configuredRunCap > 0) {
+    return { maximumLoopBacksPerRun: configuredRunCap };
+  }
+  return { invalidRunCapReason: `maximumLoopBacksPerRun in .devpipe.json is ${JSON.stringify(configuredRunCap)}, not a positive integer` };
+}
+
 interface ValidationOutcome {
   passed: boolean;
   failureReport: string;
+  // What a validate → implement line in edges.md names as its trigger.
+  failingCheckNames: string[];
 }
 
 // "fail" is for a run meant to fail — the red check with markers removed — so the console
@@ -84,6 +115,7 @@ export function runValidationCommands(
   const commandEnvironment: NodeJS.ProcessEnv = { ...process.env, ...extraEnvironment };
   delete commandEnvironment.NODE_TEST_CONTEXT;
   const failureReports: string[] = [];
+  const failingCheckNames: string[] = [];
   for (const validationCommand of validationCommands) {
     try {
       execSync(validationCommand, {
@@ -109,6 +141,7 @@ export function runValidationCommands(
           ? `\ntimed out after ${timeoutSeconds}s (validationTimeoutSeconds in .devpipe.json)`
           : "";
       failureReports.push(`FAILED: ${validationCommand}${timeoutNote}\n${outputTail}`);
+      failingCheckNames.push(validationCommand);
       console.log(
         expectedResult === "pass"
           ? `${paint("✗", "red", "bold")} ${paint(`${runLabel} FAIL — ${validationCommand}`, "red")}`
@@ -116,7 +149,7 @@ export function runValidationCommands(
       );
     }
   }
-  return { passed: failureReports.length === 0, failureReport: failureReports.join("\n\n") };
+  return { passed: failureReports.length === 0, failureReport: failureReports.join("\n\n"), failingCheckNames };
 }
 
 // AC2b rides validate: a tdd marker or placeholder left behind fails it like a failing test,
@@ -125,13 +158,38 @@ export function runValidationNode(workingDirectory: string, baseCommitSha?: stri
   const validationConfig = readValidationConfig(workingDirectory, baseCommitSha);
   const tddFailures = tddValidationFailures(workingDirectory, baseCommitSha);
   for (const tddFailure of tddFailures) console.log(`${paint("✗", "red", "bold")} ${paint(`validate ${tddFailure}`, "red")}`);
+  const tddCheckNames = tddFailures.length > 0 ? ["tdd leftovers"] : [];
   if (validationConfig.validationCommands.length === 0) {
     console.log("validate: no validationCommands in .devpipe.json — skipping");
-    return { passed: tddFailures.length === 0, failureReport: tddFailures.join("\n") };
+    return { passed: tddFailures.length === 0, failureReport: tddFailures.join("\n"), failingCheckNames: tddCheckNames };
   }
   const commandOutcome = runValidationCommands(workingDirectory, validationConfig);
   return {
     passed: commandOutcome.passed && tddFailures.length === 0,
     failureReport: [tddFailures.join("\n"), commandOutcome.failureReport].filter((report) => report !== "").join("\n\n"),
+    failingCheckNames: [...tddCheckNames, ...commandOutcome.failingCheckNames],
   };
+}
+
+const ansiEscapePattern = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
+const isoTimestampPattern = /\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g;
+const clockTimePattern = /\b\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?\b/g;
+// node:test puts the unit first (`duration_ms 12.3`, `duration_ms: 12.3`); runners put it after.
+const unitFirstDurationPattern = /\bduration_ms:?\s*\d+(?:\.\d+)?/g;
+const unitLastDurationPattern = /\b\d+(?:\.\d+)?\s?(?:ms|s|m)\b/g;
+
+// specs/0046 AC8: two failure reports are the same attempt when they match after masking only
+// what changes on every run of an unchanged failure. Every other number stays significant (a
+// failing count, a line number): a false stall halts correct work, a missed one only spends a
+// retry the cap already bounds. No runner output is parsed; this is text over the whole report.
+export function normalizedFailureReport(failureReport: string): string {
+  return failureReport
+    .replace(ansiEscapePattern, "")
+    .replace(isoTimestampPattern, "<timestamp>")
+    .replace(clockTimePattern, "<time>")
+    .replace(unitFirstDurationPattern, "duration_ms <duration>")
+    .replace(unitLastDurationPattern, "<duration>")
+    .split("\n")
+    .map((reportLine) => reportLine.trimEnd())
+    .join("\n");
 }

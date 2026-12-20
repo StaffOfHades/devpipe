@@ -13,14 +13,19 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { gitOutput } from "../platform/git.js";
-import { reviewFileName, reviewMapFileNames } from "./specFileNames.js";
+import { edgesFileName, reviewFileName, reviewMapFileNames } from "./specFileNames.js";
 
 const humanEditDiffCharacterCap = 4000;
 
+// changedFiles and diff are what the next stage is told; unannouncedFiles were committed as the
+// human's too, but are code-owned records no stage acts on (edges.md, specs/0046).
 export interface HumanSpecEdits {
   changedFiles: string[];
   diff: string;
+  unannouncedFiles?: string[];
 }
+
+const unannouncedHumanEditFileNames = [edgesFileName];
 
 // One builder and one parser for the checkpoint subject (principle 6): observations harvest
 // reads a line's writer back from these subjects through git blame, so they change together.
@@ -130,6 +135,17 @@ export function specFileEditedSinceCodeWrote(specDirectory: string, fileName: st
   } catch {
     return true;
   }
+}
+
+// A code-written file left dirty is the human's: committed under their name before code writes
+// over it, so the write's own commit never absorbs the edit.
+export function commitHumanEditOf(specDirectory: string, fileName: string): void {
+  try {
+    if (gitOutput(specDirectory, ["status", "--porcelain", "--", fileName]) === "") return;
+  } catch {
+    return;
+  }
+  commitSpecFile(specDirectory, join(specDirectory, fileName), `human: edit ${fileName}`);
 }
 
 // Commits only the named file: `git commit -- <path>` takes that path's working-tree
@@ -272,19 +288,33 @@ export function setAsideStageLeftovers(
 // a newer diff. N is the highest retired round plus one, read over every retired name: a
 // round that retired only map files must not hand its number to the next round's review.md.
 export function retirePreviousReview(specDirectory: string): string[] {
-  const roundFileNames = [reviewFileName, ...reviewMapFileNames].filter((fileName) => existsSync(join(specDirectory, fileName)));
+  const roundFileNames = unretiredReviewRoundFileNames(specDirectory);
   if (roundFileNames.length === 0) return [];
-  const retiredRoundNumbers = readdirSync(specDirectory)
-    .map((fileName) => /^review(?:-tier-\d|-coverage)?-round-(\d+)\.md$/.exec(fileName)?.[1])
-    .filter((roundDigits): roundDigits is string => roundDigits !== undefined)
-    .map(Number);
-  const roundNumber = Math.max(0, ...retiredRoundNumbers) + 1;
+  const roundNumber = highestRetiredReviewRound(specDirectory) + 1;
   const retiredFileNames = roundFileNames.map((fileName) =>
     fileName.replace(/\.md$/, `-round-${roundNumber}.md`),
   );
   roundFileNames.forEach((fileName, index) => renameSync(join(specDirectory, fileName), join(specDirectory, retiredFileNames[index])));
   commitAllSpecChanges(specDirectory, `devpipe: retire review round ${roundNumber} as ${retiredFileNames.join(", ")}`);
   return retiredFileNames;
+}
+
+function highestRetiredReviewRound(specDirectory: string): number {
+  const retiredRoundNumbers = readdirSync(specDirectory)
+    .map((fileName) => /^review(?:-tier-\d|-coverage)?-round-(\d+)\.md$/.exec(fileName)?.[1])
+    .filter((roundDigits): roundDigits is string => roundDigits !== undefined)
+    .map(Number);
+  return Math.max(0, ...retiredRoundNumbers);
+}
+
+function unretiredReviewRoundFileNames(specDirectory: string): string[] {
+  return [reviewFileName, ...reviewMapFileNames].filter((fileName) => existsSync(join(specDirectory, fileName)));
+}
+
+// The round a review about to start is on (specs/0046 AC7). Read before retirePreviousReview
+// runs, so a previous round still sitting unretired counts as one more retired round.
+export function upcomingReviewRoundNumber(specDirectory: string): number {
+  return highestRetiredReviewRound(specDirectory) + 1 + (unretiredReviewRoundFileNames(specDirectory).length > 0 ? 1 : 0);
 }
 
 export function isInsideDirectory(absoluteFilePath: string, directory: string): boolean {
@@ -298,10 +328,15 @@ export function collectHumanSpecEdits(specDirectory: string): HumanSpecEdits | u
   if (!existsSync(join(specDirectory, ".git"))) return undefined;
   gitOutput(specDirectory, ["add", "-A"]);
   if (!hasStagedChanges(specDirectory)) return undefined;
-  const changedFiles = gitOutput(specDirectory, ["diff", "--cached", "--name-only"]).split("\n").filter(Boolean);
-  const diff = gitOutput(specDirectory, ["diff", "--cached"]);
-  commitInSpecRepository(specDirectory, `human: edit ${changedFiles.join(", ")}`);
-  return { changedFiles, diff };
+  const committedFiles = gitOutput(specDirectory, ["diff", "--cached", "--name-only"]).split("\n").filter(Boolean);
+  const changedFiles = committedFiles.filter((fileName) => !unannouncedHumanEditFileNames.includes(fileName));
+  const unannouncedFiles = committedFiles.filter((fileName) => unannouncedHumanEditFileNames.includes(fileName));
+  const diff =
+    changedFiles.length > 0
+      ? gitOutput(specDirectory, ["diff", "--cached", "--", ...unannouncedHumanEditFileNames.map((fileName) => `:(exclude)${fileName}`)])
+      : "";
+  commitInSpecRepository(specDirectory, `human: edit ${committedFiles.join(", ")}`);
+  return { changedFiles, diff, ...(unannouncedFiles.length > 0 ? { unannouncedFiles } : {}) };
 }
 
 // Replaces the archive whole, never overlays it: a file gone from the spec folder is gone

@@ -68,6 +68,8 @@ export function formatStageBanner(
   modelIdentifier: string,
   stageParticipants: StageParticipants,
   stagePosition?: StagePosition,
+  // What round the node is on: a loop-back's counts (specs/0046), review's round number.
+  bannerNote?: string,
 ): string {
   const progressSegment = stagePosition
     ? `${paint(`[${renderProgressBar(stagePosition.currentIndex, stagePosition.totalNodes)}]`, "cyan")} ` +
@@ -81,7 +83,8 @@ export function formatStageBanner(
         : paint("AI", "blue", "bold");
   return (
     `\n${paint("━━", "cyan")} ${progressSegment}${paint(stageName, "cyan", "bold")} ` +
-    `${paint(`· ${modelIdentifier} ·`, "dim")} ${participants}`
+    `${paint(`· ${modelIdentifier} ·`, "dim")} ${participants}` +
+    (bannerNote ? ` ${paint("·", "dim")} ${paint(bannerNote, "yellow")}` : "")
   );
 }
 
