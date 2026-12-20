@@ -255,7 +255,7 @@ test("every edges.md write is a code commit in the spec folder's repository (AC2
 
 test("validate → implement at its cap halts naming the edge, both counts and allowances, keeps --retry-context validation.md and the final report (AC4)", { todo: true }, async () => {
   const run = await sharedValidateCapHalt();
-  assert.match(run.outcome, /^halt: .*validate→implement/, describeRun(run));
+  assert.match(run.outcome, /^halt: /, describeRun(run));
   const halted = haltText(run);
   assert.match(halted, /validate→implement/);
   assert.match(halted, /2\/2/);
