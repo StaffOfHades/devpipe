@@ -102,8 +102,8 @@ export function renderSpecsIndex(entries: SpecsIndexEntry[]): string {
     .join("\n");
   return (
     `---\nokf_version: ${yamlString(okfVersion)}\n---\n# Specs\n\n` +
-    `One summary per shipped change, written by devpipe's merge-request stage; the working ` +
-    `spec folders never leave their run worktree.\n\n${listing}\n`
+    `One summary per shipped change, written by devpipe's merge-request stage or by hand for a ` +
+    `change made outside a run; the working spec folders never leave their run worktree.\n\n${listing}\n`
   );
 }
 

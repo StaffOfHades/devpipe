@@ -71,3 +71,10 @@ test("finalize stamps the summary, writes the index, and commits both to the pro
     committed: false,
   });
 });
+
+// finalize rewrites the index whenever its text differs from the rendering, so a hand edit
+// to the committed intro would be reverted by the next run's merge request.
+test("the committed specs index opens with the intro the renderer writes", () => {
+  const committedIndex = readFileSync(new URL("../../specs/index.md", import.meta.url), "utf8");
+  assert.ok(committedIndex.startsWith(renderSpecsIndex([]).trimEnd()));
+});

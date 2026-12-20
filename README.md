@@ -52,7 +52,7 @@ decisions, accepted costs, what was verified and what was not.
 | | |
 |---|---|
 | Source | about 10,700 lines of TypeScript, one runtime dependency |
-| Unit suite | 454 tests over the deterministic layer, free to run |
+| Unit suite | 456 tests over the deterministic layer, free to run |
 | Evals | 25 tasks for agent behavior, results committed in `evals/results.jsonl` |
 | Cost of a run | $6 to $32 per merged change on this repository, halts and resumes included (API-equivalent, run log 2026-11 to 2026-12) |
 | Forges and trackers | GitHub, GitLab, Bitbucket; Jira |
@@ -76,9 +76,18 @@ login: `gh auth login`, `glab auth login`, or Bitbucket credentials.
 git clone https://github.com/StaffOfHades/devpipe.git && cd devpipe
 npm install && npm run build && npm link
 
-cd /path/to/your/repo     # needs .claude/settings.json, see "Target repo configuration"
+cd /path/to/your/repo     # needs two committed files, see below
 devpipe "add rate limiting to the API"
 ```
+
+The target repository needs two files, both committed — the run's worktree
+is cut from HEAD: `.claude/settings.json` allowlisting the stage tools, and
+`.devpipe.json` with `validationCommands` (see
+[Target repo configuration](#target-repo-configuration)). Without
+`validationCommands` a standard or deep run halts at tdd and a trivial run
+opens its merge request with nothing validated. tdd also needs a test
+framework it knows: node:test, jest on jest-circus, vitest, or RSpec via
+rspec-rails.
 
 The run works in its own git worktree and branch; your checkout is never
 touched. In a terminal it waits for your `approve` at the plan stage and,
