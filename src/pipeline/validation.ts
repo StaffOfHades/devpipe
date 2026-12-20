@@ -176,7 +176,9 @@ const isoTimestampPattern = /\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\
 const clockTimePattern = /\b\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?\b/g;
 // node:test puts the unit first (`duration_ms 12.3`, `duration_ms: 12.3`); runners put it after.
 const unitFirstDurationPattern = /\bduration_ms:?\s*\d+(?:\.\d+)?/g;
-const unitLastDurationPattern = /\b\d+(?:\.\d+)?\s?(?:ms|s|m)\b/g;
+// One optional space or tab, never `\s`: a newline there would mask a line-final number whenever
+// the next line opens with a standalone `s`, `m` or `ms` word.
+const unitLastDurationPattern = /\b\d+(?:\.\d+)?[ \t]?(?:ms|s|m)\b/g;
 
 // specs/0046 AC8: two failure reports are the same attempt when they match after masking only
 // what changes on every run of an unchanged failure. Every other number stays significant (a
