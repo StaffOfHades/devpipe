@@ -153,6 +153,14 @@ export async function runManualStageSequence(
             persistentResumeFlags,
           );
         }
+        const recordedRound = recordLoopBackTraversal(specDirectory, maximumLoopBacksPerRun, webResearchEdge.edgeName, {
+          triggerText: needsWebQuestions[0],
+          // No implement runs in this round; the record names the model implement is routed to.
+          implementModelIdentifier: modelForStageAtTier("implement", complexityTier),
+        });
+        if (!recordedRound.taken) {
+          return haltWithResumeCommand(recordedRound.haltReason, recordedRound.detailLines, specDirectory, emitterResumeCommand);
+        }
       }
     }
 
