@@ -101,6 +101,7 @@ async function runDevpipe({ checkoutDirectory, stages = throughResearch, options
     specDirectory,
     consoleLines,
     stageNames: fakeClaude.stageCalls().map((call) => call.stageName),
+    implementModels: fakeClaude.stageCalls().filter((call) => call.stageName === "implement").map((call) => call.model),
     outcome: runLogLines.at(-1)?.outcome ?? `no run-log line; ${settledError?.message ?? "settled"}`,
     haltText: haltLineIndex === -1 ? "" : consoleLines.slice(haltLineIndex).join("\n"),
     resumeLines: consoleLines.filter((line) => line.includes("devpipe") && line.includes("--spec ")),
