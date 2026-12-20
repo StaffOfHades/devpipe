@@ -117,6 +117,21 @@ export async function runPipeline(
     approvedRouteTier,
   } = runOptions;
   const runStartedAt = new Date();
+  // The NEEDS-WEB cap halt's way past the round is a resume after the emitter, which skips the
+  // emitter's exit gate: offered only when that gate would pass. Otherwise the gate's own lines
+  // are shown and only the printed resume, rerunning the emitter and so its gate, remains.
+  const skipWebResearchRoundLines = (emitterNode: PipelineNodeName, executionDirectory: string, specDirectory: string): string[] => {
+    const nodeAfterEmitter = nodeAfter[emitterNode];
+    if (nodeAfterEmitter === undefined) return [];
+    const emitterExitHalt = nodeExitHaltDecision(emitterNode, executionDirectory, specDirectory);
+    if (emitterExitHalt === undefined) {
+      return [`To skip the round instead, resolve these lines by hand and resume --from ${nodeAfterEmitter}.`];
+    }
+    return [
+      `Also ${emitterExitHalt.haltReason} — ${emitterNode}'s exit gate holds them, so resume ${emitterNode} as below, never past it:`,
+      ...emitterExitHalt.detailLines,
+    ];
+  };
   const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, requestedTaskDescription);
   const runStepTracker: RunStepTracker = { currentStep: "worktree" };
   // Threaded into every halt's printed resume command: flags that must survive
