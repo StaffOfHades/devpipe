@@ -453,8 +453,9 @@ test("review → implement → review → implement through the fake CLI halts a
     ["plan", "research", "implement", "review", "implement", "review", "implement", "review"],
     describeRun(run),
   );
-  assert.match(run.outcome, /^halt: .*review→implement/);
+  assert.match(run.outcome, /^halt: /);
   const halted = haltText(run);
+  assert.match(halted, /review→implement/);
   assert.match(halted, /2\/2/);
   assert.match(halted, /VERDICT: REQUEST_CHANGES/);
   assert.ok(
