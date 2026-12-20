@@ -640,7 +640,7 @@ export async function runPipeline(
                   [...reviewLoopBack.detailLines, ...verdictLines],
                   specDirectory,
                   "implement",
-                  `${persistentResumeFlags} --retry-context review.md`,
+                  implementResumeFlagsInForce(reviewFileName),
                 );
           return stageResults;
         }
