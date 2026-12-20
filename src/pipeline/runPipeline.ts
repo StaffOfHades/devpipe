@@ -215,6 +215,10 @@ export async function runPipeline(
       }
     }
 
+    // Before the start-of-run halts below: --route-tier is recorded in complexity.md and never
+    // threaded into a resume command, so a halt ahead of it would drop the human's approval.
+    if (approvedRouteTier !== undefined) applyApprovedRouteTier(specDirectory, approvedRouteTier);
+
     // specs/0046: the run cap is read once, from the base commit, and the grant a cap halt earned
     // is recorded before anything else can traverse. Both halt before routing and any stage,
     // resuming exactly as this invocation was started. After the ticket summary, never before:
