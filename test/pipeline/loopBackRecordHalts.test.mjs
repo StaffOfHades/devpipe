@@ -18,6 +18,7 @@ delete process.env.MILVUS_ADDRESS;
 const fakeClaude = installFakeStageClaude();
 
 const { normalizedFailureReport } = await import("../../dist/pipeline/validation.js");
+const { sonnetModelIdentifier, opusModelIdentifier } = await import("../../dist/routing/router.js");
 
 const taskText = "Add a clamp function constraining a number to an inclusive range.";
 const resolvedRequirements = "# 0001 — Add clamp\n\n## Acceptance criteria\n\n1. clamp(value, low, high) bounds value to [low, high].\n";
