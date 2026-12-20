@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gitRawOutput } from "../../dist/platform/git.js";
 
 const devpipeRoot = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -11,7 +11,7 @@ const devpipeRoot = fileURLToPath(new URL("../..", import.meta.url));
 // commit, and working-tree junk (.DS_Store, editor swap files) never does. A file deleted
 // but not yet staged is still listed, hence the existence filter.
 function repositoryFiles() {
-  return execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: devpipeRoot, encoding: "utf8" })
+  return gitRawOutput(devpipeRoot, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"])
     .split("\0")
     .filter((path) => path !== "" && existsSync(join(devpipeRoot, path)));
 }
