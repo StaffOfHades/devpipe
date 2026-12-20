@@ -119,8 +119,19 @@ export function loopBackDecision(
   specDirectory: string,
   maximumLoopBacksPerRun: number,
   edgeName: LoopBackEdgeName,
-  { triggerText, implementModelIdentifier }: LoopBackRequest,
+  loopBackRequest: LoopBackRequest,
 ): LoopBackDecision {
+  const allowance = loopBackAllowance(specDirectory, maximumLoopBacksPerRun, edgeName);
+  if (!allowance.taken) return allowance;
+  return recordLoopBackTraversal(specDirectory, maximumLoopBacksPerRun, edgeName, loopBackRequest);
+}
+
+// The decision without its traverse line, for an edge whose round is several sessions long
+// (NEEDS-WEB: web-research, then the emitter folding the answers in). Its caller records the
+// traversal once the round finished, so a round a usage limit, an interrupt or a missing
+// output cut short is never counted and the resume gets the round it never had. A taken
+// answer carries the counts the traversal will have, for the target's banner.
+export function loopBackAllowance(specDirectory: string, maximumLoopBacksPerRun: number, edgeName: LoopBackEdgeName): LoopBackDecision {
   const recordReading = readEdgeEvents(specDirectory);
   if ("unreadableRecord" in recordReading) return { taken: false, halt: "unreadable-record", ...recordReading.unreadableRecord };
   const tally = tallyOf(recordReading.events, edgeName, maximumLoopBacksPerRun);
