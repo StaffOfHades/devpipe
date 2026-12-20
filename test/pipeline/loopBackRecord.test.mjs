@@ -531,7 +531,8 @@ test("a --stages run records its NEEDS-WEB round and the next --stages run count
     options: { onlyStages: ["plan"] },
   });
   assert.deepEqual(stageNames(secondRound), ["plan"], describeRun(secondRound));
-  assert.match(secondRound.outcome, /^halt: .*plan→web-research/);
+  assert.match(secondRound.outcome, /^halt: /);
+  assert.match(haltText(secondRound), /plan→web-research/);
   assert.ok(haltText(secondRound).includes(webQuestionLine));
   assert.ok(resumeLines(secondRound).some((line) => line.includes("--stages plan")), resumeLines(secondRound).join("\n"));
   assert.deepEqual(eventKinds(secondRound), ["traverse", "halt"]);
