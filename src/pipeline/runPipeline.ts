@@ -254,7 +254,6 @@ export async function runPipeline(
       return stageResults;
     }
 
-    if (approvedRouteTier !== undefined) applyApprovedRouteTier(specDirectory, approvedRouteTier);
     runStepTracker.currentStep = "route";
     routingDecision = await resolveComplexityTier(
       routerInputForRun(taskDescription, specDirectory),
