@@ -122,7 +122,7 @@ export async function runManualStageSequence(
               : webResearchLoopBack.haltReason,
             [...webResearchLoopBack.detailLines, ...needsWebQuestions],
             specDirectory,
-            resumeCommand(specDirectory, persistentResumeFlags, `--stages ${stagesFromEmitter.join(",")}`),
+            emitterResumeCommand,
           );
         }
         runStepTracker.currentStep = "web-research";
