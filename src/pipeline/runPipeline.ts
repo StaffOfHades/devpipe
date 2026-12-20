@@ -352,6 +352,11 @@ export async function runPipeline(
       implementModelOverride ?? modelForStageAtTier("implement", complexityTier);
     let implementModelIdentifier = startingImplementModelIdentifier;
     if (implementModelOverride) console.log(`route: implement model override — ${implementModelOverride}`);
+    // A halt that resumes implement after it failed a gate names the model that failed, like the
+    // implement exit-gate halt: the persistent flags carry only a human's override, so after an
+    // escalation they would resume on the routed model that already failed.
+    const implementResumeFlagsInForce = (retryContextFile: string): string =>
+      `${issueResumeFlags} --retry-context ${retryContextFile} --implement-model ${implementModelIdentifier}`;
 
     // Returns true when the run halted for escalation approval; the caller
     // must stop the transition loop. An "at-top" decision retries on the same
