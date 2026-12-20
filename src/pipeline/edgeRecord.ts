@@ -154,6 +154,21 @@ export function loopBackAllowance(specDirectory: string, maximumLoopBacksPerRun:
     };
   }
   const tallyAfter = { ...tally, edgeCount: tally.edgeCount + 1, runCount: tally.runCount + 1 };
+  return { taken: true, edgeCount: tallyAfter.edgeCount, bannerNote: tallyText(edgeName, tallyAfter) };
+}
+
+// Re-reads the record: a hand edit made while a NEEDS-WEB round ran binds here too, and one
+// that left the record unreadable halts instead of being appended to.
+export function recordLoopBackTraversal(
+  specDirectory: string,
+  maximumLoopBacksPerRun: number,
+  edgeName: LoopBackEdgeName,
+  { triggerText, implementModelIdentifier }: LoopBackRequest,
+): LoopBackDecision {
+  const recordReading = readEdgeEvents(specDirectory);
+  if ("unreadableRecord" in recordReading) return { taken: false, halt: "unreadable-record", ...recordReading.unreadableRecord };
+  const tally = tallyOf(recordReading.events, edgeName, maximumLoopBacksPerRun);
+  const tallyAfter = { ...tally, edgeCount: tally.edgeCount + 1, runCount: tally.runCount + 1 };
   appendEdgeLine(
     specDirectory,
     `traverse ${edgeName} · edge ${tallyAfter.edgeCount} · run ${tallyAfter.runCount} · model ${implementModelIdentifier} · ` +
