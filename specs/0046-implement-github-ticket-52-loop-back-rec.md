@@ -3,6 +3,11 @@ type: feature-summary
 title: Loop-back table with a traversal record and soft caps across resumes
 description: Loop-backs become rows of one code table, and a code-written edges.md record makes their soft caps hold across resumes.
 tags: [pipeline, loop-back, soft-caps, resume, spec-record]
+generated:
+  by: devpipe/merge-request
+  at: "2026-12-20T21:16:11.865Z"
+sources:
+  - "#52"
 ---
 # Loop-back table with a traversal record and soft caps across resumes
 
