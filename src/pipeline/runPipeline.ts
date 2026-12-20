@@ -585,7 +585,7 @@ export async function runPipeline(
           [
             ...webResearchLoopBack.detailLines,
             ...needsWebQuestions,
-            ...(webResearchLoopBack.halt === "cap" ? skipWebResearchRoundLines(currentNode) : []),
+            ...(webResearchLoopBack.halt === "cap" ? skipWebResearchRoundLines(currentNode, executionDirectory, specDirectory) : []),
           ],
           specDirectory,
           currentNode,
