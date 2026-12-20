@@ -492,7 +492,7 @@ export async function runPipeline(
           [...validateLoopBack.detailLines, validationOutcome.failureReport],
           specDirectory,
           "implement",
-          `${persistentResumeFlags} --retry-context validation.md`,
+          implementResumeFlagsInForce(validationFileName),
         );
         return stageResults;
       }
