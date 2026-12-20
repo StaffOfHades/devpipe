@@ -43,7 +43,7 @@ import {
   startRun,
   runLogLineFor,
 } from "./runStart.js";
-import { normalizedFailureReport, readLoopBackRunCap, runValidationNode } from "./validation.js";
+import { normalizedFailureReport, readLoopBackRunCap, runValidationNode, worktreeFingerprint } from "./validation.js";
 import { stageSkippedAtTier, announceTrivialTierSkip } from "./tierSkip.js";
 import { nodeEntryHaltDecision, nodeExitHaltDecision, webQuestionDocuments, unansweredWebQuestions } from "./gates.js";
 import { stageRunsInteractively, type StageLocation, runAgentNode } from "./agentNode.js";
