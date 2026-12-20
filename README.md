@@ -182,7 +182,8 @@ open or a gate halts it.
    command's `--implement-model` flag is the approval.
    Retries are capped at 2. A failure unchanged since the previous attempt
    (same commands, same output once ANSI codes, durations and timestamps
-   are masked) halts at once as a stall. A tdd marker or placeholder left
+   are masked) after a retry that left the worktree as it was halts at once
+   as a stall. A tdd marker or placeholder left
    in the tests also fails it.
 9. **Review** — adversarial by prompt: treats a green suite as a claim to
    verify, audits tests for weakened assertions, probes uncovered edges. Its

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
 import { installFakeStageClaude } from "../helpers/fakeStageClaude.mjs";
 
@@ -256,4 +256,103 @@ test("a --stages NEEDS-WEB line its round left open halts at the cap, never pass
     "grant plan→web-research · edge +1 · run +1",
     "traverse plan→web-research · edge 2 · run 2",
   ]);
+});
+
+// PR #81 review: five defects found outside the run, each pinned by a test that failed before.
+const failsEveryTime = `console.log("failing tests: " + attempt); process.exit(1);`;
+const failsIdentically = `console.log("not ok 1 - clamp bounds value\\n# fail 1"); process.exit(1);`;
+const requestChangesReview = {
+  write: { "review.md": "# Review\n\nOne finding.\n\nVERDICT: REQUEST_CHANGES\n", "review-tier-1.md": "# Tier 1 — Must review\n" },
+};
+const resumeOf = (run, startNode, options = {}) => ({
+  checkoutDirectory: dirname(dirname(run.specDirectory)),
+  options: { resumeSpecDirectoryName: basename(run.specDirectory), startNode, ...options },
+});
+
+test("a NEEDS-WEB round cut short before web-research wrote its answer is not counted: the resume runs the round, no cap halt (review 1)", async () => {
+  const unanswered = await runDevpipe({
+    checkoutDirectory: committedCheckout(),
+    stages: { plan: { write: { "requirements.md": needsWebRequirements } }, "web-research": {} },
+  });
+  assert.match(unanswered.outcome, /^halt: web-research ended without writing web-research\.md/, describeRun(unanswered));
+  assert.deepEqual(recordedEvents(unanswered), [], "the unfinished round records nothing");
+  const resumed = await runDevpipe({
+    ...resumeOf(unanswered, "plan"),
+    stages: { plan: [{ write: { "requirements.md": needsWebRequirements } }, throughResearch.plan], research: throughResearch.research, "web-research": webResearchAnswer },
+  });
+  assert.deepEqual(resumed.stageNames.slice(0, 4), ["plan", "web-research", "plan", "research"], describeRun(resumed));
+  assert.doesNotMatch(resumed.outcome, /NEEDS-WEB/);
+  assert.deepEqual(recordedEvents(resumed), ["traverse plan→web-research · edge 1 · run 1"]);
+});
+
+test("a --stages NEEDS-WEB round cut short is not counted either (review 1)", async () => {
+  const unanswered = await runDevpipe({
+    checkoutDirectory: committedCheckout(),
+    stages: { plan: { write: { "requirements.md": needsWebRequirements } }, "web-research": {} },
+    options: { onlyStages: ["plan"] },
+  });
+  assert.match(unanswered.outcome, /^halt: web-research ended without writing web-research\.md/, describeRun(unanswered));
+  assert.deepEqual(recordedEvents(unanswered), []);
+  const resumed = await runDevpipe({
+    ...resumeOf(unanswered, undefined, { onlyStages: ["plan"] }),
+    stages: { plan: [{ write: { "requirements.md": needsWebRequirements } }, throughResearch.plan], "web-research": webResearchAnswer },
+  });
+  assert.equal(resumed.outcome, "completed (manual stages)", describeRun(resumed));
+  assert.deepEqual(recordedEvents(resumed), ["traverse plan→web-research · edge 1 · run 1"]);
+});
+
+test("a NEEDS-WEB cap halt at plan shows plan's open questions and never offers a resume past plan's gate (review 2)", async () => {
+  const openLine = "OPEN: inclusive or exclusive bounds?";
+  const run = await runDevpipe({
+    checkoutDirectory: committedCheckout(),
+    stages: { plan: { write: { "requirements.md": `${needsWebRequirements}${openLine}\n` } }, "web-research": webResearchAnswer },
+  });
+  assert.match(run.outcome, /^halt: NEEDS-WEB lines remain in requirements\.md/, describeRun(run));
+  assert.ok(run.haltText.includes(openLine), `shows the open question:\n${run.haltText}`);
+  assert.doesNotMatch(run.haltText, /--from research/);
+  assert.ok(run.resumeLines.some((line) => line.endsWith("--from plan")), run.resumeLines.join("\n"));
+});
+
+test("stall and cap halts that resume implement name the implement model in force, escalated or not (review 3)", async () => {
+  const stalled = await runDevpipe({ checkoutDirectory: committedCheckout(validationConfig(failsIdentically)) });
+  assert.deepEqual(stalled.implementModels, [sonnetModelIdentifier, opusModelIdentifier], describeRun(stalled));
+  assert.match(stalled.haltText, /unchanged/);
+  const validateCapped = await runDevpipe({ checkoutDirectory: committedCheckout(validationConfig(failsEveryTime)) });
+  assert.match(validateCapped.outcome, /^halt: validation still failing/, describeRun(validateCapped));
+  const reviewCapped = await runDevpipe({
+    checkoutDirectory: committedCheckout(),
+    stages: { ...throughResearch, review: requestChangesReview },
+  });
+  assert.match(reviewCapped.outcome, /^halt: review still requesting changes/, describeRun(reviewCapped));
+  for (const [run, retryContext] of [[stalled, "validation.md"], [validateCapped, "validation.md"], [reviewCapped, "review.md"]]) {
+    assert.ok(
+      run.resumeLines.some((line) =>
+        line.includes(`--retry-context ${retryContext}`) && line.includes(`--implement-model ${run.implementModels.at(-1)}`) && line.endsWith("--from implement"),
+      ),
+      `resumes on ${run.implementModels.at(-1)}:\n${run.resumeLines.join("\n")}`,
+    );
+  }
+});
+
+test("an approved --route-tier survives a start-of-run halt: the printed resume runs at that tier (review 4)", async () => {
+  const twoRungs = { classifyTask: async () => rating("trivial"), classifyRequirements: async () => rating("deep") };
+  const held = await runDevpipe({ checkoutDirectory: committedCheckout(), options: twoRungs });
+  assert.match(held.outcome, /^halt: route tier jump trivial → deep/, describeRun(held));
+  writeFileSync(join(held.specDirectory, "edges.md"), malformedEdgeRecord);
+  const approved = await runDevpipe({ ...resumeOf(held, "research", { ...twoRungs, approvedRouteTier: "deep" }) });
+  assertUnreadableRecordHalt(approved, "--from research");
+  writeFileSync(join(held.specDirectory, "edges.md"), "");
+  const resumed = await runDevpipe({ ...resumeOf(held, "research", twoRungs) });
+  assert.deepEqual(resumed.stageNames.slice(0, 2), ["research", "solution"], `runs at deep, where solution is not skipped:\n${describeRun(resumed)}`);
+});
+
+test("an identical validation failure after an implement retry that changed the worktree is no stall (review 5)", async () => {
+  const run = await runDevpipe({
+    checkoutDirectory: committedCheckout(validationConfig(failsIdentically)),
+    // The second implement edits a tracked file; the third leaves it as the second did.
+    stages: { ...throughResearch, implement: [{}, { write: { "../../app.js": "code, changed by implement\n" } }] },
+  });
+  assert.deepEqual(run.stageNames, ["plan", "research", "implement", "implement", "implement"], describeRun(run));
+  assert.match(run.haltText, /unchanged/, "the retry that changed nothing is the stall");
+  assert.deepEqual(recordedEvents(run), ["traverse validate→implement · edge 1 · run 1", "traverse validate→implement · edge 2 · run 2"]);
 });
