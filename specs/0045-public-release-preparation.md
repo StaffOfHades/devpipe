@@ -50,8 +50,9 @@ DECIDED: the owner's own author and committer email was rewritten to the owner's
 - 2026-12-19, live: after the rewrite every branch's tree matched its pre-rewrite tree; GitHub resolves the master head commit's author to the owner's account.
 - 2026-12-19, live: the workflow ran green on pull request 80 with `actions/checkout@v7`, `actions/setup-node@v7`, the read-only token and the timeout; no deprecation annotation.
 - 2026-12-19, live: `npm run release` then `npm link` on the owner's machine — the global `devpipe` resolves to `release/dist/index.js`, prints its usage from another folder, and `devpipe eval` refuses with the checkout command. Unit: `releaseSnapshot.test.mjs` builds a snapshot, reads the stamp from its file, and sees a target, `.next` or `.previous` folder without `release-commit` left untouched. Live: `npm run release` refused a working tree with uncommitted changes.
+- 2026-12-19, live: the pull of this change's merge fired the `post-merge` hook on master — `npm ci` (the lockfile had changed), then a release stamped with the merge commit. A second link under another Node version still pointed at `dist/index.js` and failed with "permission denied" until `npm link` was run again there.
 
 ## Untested
 
-- 2026-12-19: the `post-merge` hook was syntax-checked only; no pull has fired it yet. No run has gone through the released command.
+- 2026-12-19: no run has gone through the released command.
 - 2026-12-19: the README's mermaid diagram and quick-start commands (`npm link`) were not run on a clean machine.

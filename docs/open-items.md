@@ -66,7 +66,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 ### Repository and docs
 
-- Public release (0045, 2026-12-19): the README's mermaid diagram and quick start (`npm link`, a first run in a foreign repository) were never run on a clean machine; the `post-merge` release hook has not fired on a real pull, and no run has gone through a `release/` snapshot.
+- Public release (0045, 2026-12-19): the README's mermaid diagram and quick start (`npm link`, a first run in a foreign repository) were never run on a clean machine; no run has gone through a `release/` snapshot. The `post-merge` hook's refusal on a working tree with uncommitted changes has not been seen live.
 
 ## Accepted limits and costs
 

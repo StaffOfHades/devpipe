@@ -265,7 +265,11 @@ alone; it changes only on the next `npm run release`, which refuses a
 working tree with uncommitted changes. `devpipe eval` is the
 exception — it runs from the checkout (`npm run pipeline -- eval`), since it
 measures the prompts being edited. The snapshot still loads the Agent SDK
-from the checkout's `node_modules`.
+from the checkout's `node_modules`. `npm link` belongs to one Node
+installation: under a version manager (fnm, nvm) run it once per Node version
+devpipe is called from. A link made before the release snapshot still points
+at `dist/index.js`, which a build leaves non-executable — the shell answers
+"permission denied" until `npm link` is run again under that version.
 
 `cp .githooks/post-merge .git/hooks/` (once per clone, optional; again when
 the hook changes) turns on a `post-merge` hook that releases whenever a plain
