@@ -29,6 +29,9 @@ test("a release holds the compiled code, prompts, bundled skills and the commit 
   writeFileSync(join(releaseFolder, "release-commit"), "0123abc\n");
   const { devpipeCommit } = await import(pathToFileURL(join(releaseFolder, "dist", "specification", "specFormat.js")).href);
   assert.equal(devpipeCommit(), "0123abc");
+
+  writeFileSync(join(releaseFolder, "release-commit"), "\n");
+  assert.equal(devpipeCommit(), "unknown");
 });
 
 test("a release refuses to replace a folder that is not a release snapshot", (testContext) => {

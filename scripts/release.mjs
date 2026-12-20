@@ -57,8 +57,15 @@ export function buildReleaseSnapshot(releaseFolder) {
   // path by name (the tdd reporter, the commit stamp), and a recursive delete would leave
   // that path half-empty or missing for as long as the delete takes.
   rmSync(previousFolder, { recursive: true, force: true });
-  if (existsSync(releaseFolder)) renameSync(releaseFolder, previousFolder);
-  renameSync(stagingFolder, releaseFolder);
+  const liveFolderWasMovedAside = existsSync(releaseFolder);
+  if (liveFolderWasMovedAside) renameSync(releaseFolder, previousFolder);
+  try {
+    renameSync(stagingFolder, releaseFolder);
+  } catch (swapError) {
+    // Without this the installed command would have no release folder at all.
+    if (liveFolderWasMovedAside) renameSync(previousFolder, releaseFolder);
+    throw swapError;
+  }
   rmSync(previousFolder, { recursive: true, force: true });
 
   return releaseCommit;

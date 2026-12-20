@@ -29,7 +29,7 @@ export function devpipeCommit(): string {
   try {
     const devpipeRoot = fileURLToPath(new URL("../..", import.meta.url));
     const releaseCommitFilePath = join(devpipeRoot, "release-commit");
-    if (existsSync(releaseCommitFilePath)) return readFileSync(releaseCommitFilePath, "utf8").trim();
+    if (existsSync(releaseCommitFilePath)) return readFileSync(releaseCommitFilePath, "utf8").trim() || "unknown";
     return gitOutput(devpipeRoot, ["rev-parse", "--short", "HEAD"]);
   } catch {
     return "unknown";

@@ -49,7 +49,7 @@ One line per file or source folder: what it owns. Behavior detail lives in the c
 - `specs/NNNN-slug.md`, `specs/index.md` — one committed summary per shipped spec; full requirements live in the spec's GitHub issue
 - `.github/ISSUE_TEMPLATE/spec.md` — requirements template for a new spec issue
 - `scripts/release.mjs` — `npm run release`: the snapshot the global `devpipe` runs (`release/`, ignored) — compiled code, prompts, bundled skills, `release-commit`; `dist/` is the checkout's build for tests and evals
-- `.githooks/post-merge` — opt-in (`git config core.hooksPath .githooks`): releases when a merge moves master, so the global devpipe runs merged code
+- `.githooks/post-merge` — opt-in by copy (`cp .githooks/post-merge .git/hooks/`; never `core.hooksPath`, which would run a checked-out branch's hooks): releases when a merge moves master, so the global devpipe runs merged code
 - `.github/workflows/test.yml` — CI: `npm test` on every push to master and every pull request
 
 ## Invariants the code enforces (keep in any refactor)

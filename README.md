@@ -74,7 +74,7 @@ login: `gh auth login`, `glab auth login`, or Bitbucket credentials.
 
 ```bash
 git clone https://github.com/StaffOfHades/devpipe.git && cd devpipe
-npm install && npm run release && npm link
+npm ci && npm run release && npm link
 
 cd /path/to/your/repo     # needs two committed files, see below
 devpipe "add rate limiting to the API"
@@ -249,7 +249,7 @@ opt-in), never as a side effect of generating them.
 ## Setup
 
 ```bash
-npm install && npm run build
+npm ci && npm run build
 npm test    # builds, then node --test over test/**/*.test.mjs — the free
             # unit suite for the deterministic parsing layer; agent
             # behavior is tested by the paid eval harness, never here
@@ -267,11 +267,14 @@ exception — it runs from the checkout (`npm run pipeline -- eval`), since it
 measures the prompts being edited. The snapshot still loads the Agent SDK
 from the checkout's `node_modules`.
 
-`git config core.hooksPath .githooks` (once per clone, optional) turns on a
-`post-merge` hook that releases whenever a plain `git pull` or merge moves
-master, with `npm ci` first when the lockfile changed; `git pull --rebase`
-does not fire it. Pull while no devpipe run is in flight when the lockfile
-changed: `npm ci` empties the `node_modules` a running command loads from.
+`cp .githooks/post-merge .git/hooks/` (once per clone, optional; again when
+the hook changes) turns on a `post-merge` hook that releases whenever a plain
+`git pull` or merge moves master, with `npm ci` first when the lockfile
+changed; `git pull --rebase` and `git merge --squash` do not fire it. Copy
+it, never point `core.hooksPath` at `.githooks`: git would then run whatever
+hook files the checked-out tree holds, a pull request's included. Pull while
+no devpipe run is in flight when the lockfile changed: `npm ci` empties the
+`node_modules` a running command loads from.
 
 Auth follows the Claude Code CLI that `query()` spawns: `ANTHROPIC_API_KEY` if set (per-token billing), else the claude.ai subscription login from `claude login` (`claude setup-token` → `CLAUDE_CODE_OAUTH_TOKEN` for headless machines). On a subscription, reported costs are API-equivalent, not billed, and hitting a plan usage limit halts the run with a resume command. `DEVPIPE_CLAUDE_BINARY=~/.local/bin/claude` runs the installed CLI instead of the SDK-bundled copy — one version, one login.
 
