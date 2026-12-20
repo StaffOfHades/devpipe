@@ -593,6 +593,7 @@ export async function runPipeline(
         pipelineOutcome = haltPipeline(webResearchOutputHalt, [], specDirectory, currentNode, persistentResumeFlags);
         return stageResults;
       }
+      pendingWebResearchTraversal = { edgeName: webResearchEdge.edgeName, triggerText: needsWebQuestions[0] };
       retryContextFileName = webResearchFileName;
       continue;
     }
