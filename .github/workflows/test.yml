@@ -1,0 +1,26 @@
+name: test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      # The suite creates throwaway git repositories and commits in them.
+      - run: git config --global user.name "devpipe ci" && git config --global user.email "ci@localhost" && git config --global init.defaultBranch master
+      - run: npm ci
+      - run: npm test

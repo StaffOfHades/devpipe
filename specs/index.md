@@ -3,7 +3,7 @@ okf_version: "0.2"
 ---
 # Specs
 
-One summary per shipped change, written by devpipe's merge-request stage; the working spec folders never leave their run worktree.
+One summary per shipped change, written by devpipe's merge-request stage or by hand for a change made outside a run; the working spec folders never leave their run worktree.
 
 - [Transition-table orchestration](./0001-transition-table-orchestration.md) — The linear stage loop becomes a deterministic transition table over marker lines, with gates, capped feedback edges, a code validate node and --spec/--from resume.
 - [Model routing and escalation](./0002-model-routing-and-escalation.md) — A tool-less Haiku router rates each task trivial, standard or deep; a (stage, tier) table in code picks models, and failed gates escalate the implement model.
@@ -44,3 +44,4 @@ One summary per shipped change, written by devpipe's merge-request stage; the wo
 - [Source folders with an enforced layer order](./0042-source-folder-layout.md) — Every source file but the entry and the flag parser lives in one of eleven folders, and a test fails when a folder imports from one above it.
 - [Test files grouped by source folder](./0043-test-folder-layout.md) — Each test file sits under test/ in the folder of the highest source layer it exercises, with repository checks in their own folder.
 - [Spec format and tdd files split by concern](./0044-spec-format-and-tdd-split.md) — specFormat.ts becomes five files and tdd.ts five, moved verbatim, so an importer names the concern it needs.
+- [Public release preparation](./0045-public-release-preparation.md) — MIT license, CI running the unit suite, package metadata, a first-reader README; the global command runs a release snapshot (`npm run release`, `post-merge` hook); test script narrowed to `test/**/*.test.mjs`.

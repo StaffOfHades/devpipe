@@ -1,25 +1,114 @@
-# devpipe — spec-driven agent pipeline on the Claude Agent SDK
+# devpipe
 
-A personal AI-assisted development platform. One command takes a task from
-description (or tracker ticket) to an open merge request: plan → research →
-solution → tdd → implement → validate → review → merge-request. Each stage is an
-isolated `query()` call with its own model, system prompt, and tool
-allowlist; the pipeline shape itself is plain TypeScript, never an agent's
+[![test](https://github.com/StaffOfHades/devpipe/actions/workflows/test.yml/badge.svg)](https://github.com/StaffOfHades/devpipe/actions/workflows/test.yml)
+
+A spec-driven agent pipeline on the Claude Agent SDK. One command takes a
+task or a tracker ticket to an open merge request, through seven stages with
+a code gate between implement and review:
+
+```mermaid
+flowchart LR
+  task([task or ticket]) --> plan --> research --> solution --> tdd --> implement --> validate{{validate}} --> review --> mr[merge-request] --> pr([open MR])
+  validate -. "tests fail: retry, escalate model" .-> implement
+  review -. "REQUEST_CHANGES" .-> implement
+```
+
+Each stage is an isolated `query()` call with its own model, system prompt
+and tool allowlist. The pipeline shape is plain TypeScript, never an agent's
 decision.
 
-Two ideas drive the design:
+## Why it is built this way
+
+Agent frameworks usually let a model decide what happens next and carry one
+growing transcript through the whole job. Both get expensive and hard to
+trust as the job grows. devpipe takes the opposite position on each:
 
 - **Specs are the memory.** Stages never share transcripts. They communicate
-  only through markdown artifacts in `specs/NNNN-slug/` — working documents
-  that live in the run's worktree beside the change, outside the project's
-  history, in their own git repository. What ships with the code is one summary, `specs/NNNN-slug.md`.
-  Anything decided is written to a file; anything in a file is never
-  re-derived in context.
-- **Deterministic orchestration.** Sequencing, gates, retries, model
-  escalation, and every tracker/forge write are code. Agentic freedom exists
-  only inside a stage.
+  only through markdown files in `specs/NNNN-slug/`: requirements, research,
+  solution, review. Anything decided is written to a file; anything in a file
+  is never re-derived in context. A stage starts cold, reads what it needs,
+  and a human can read or edit the same files at any halt.
+- **Orchestration is code.** Sequencing, gates, retry caps, model escalation
+  and every push or tracker write are TypeScript over machine-readable
+  marker lines (`VERDICT:`, `OPEN:`, `DECIDED:`). Agentic freedom exists
+  only inside a stage, and a gate never fails open.
+- **Each stage gets the smallest tool surface its job needs.** The reviewer
+  reports and cannot fix. The merge-request author reads the spec documents,
+  never the diff, which is why the cheapest model can write it.
+- **Stop under uncertainty.** A stage with an open question halts the run and
+  prints the exact command to resume it once the question is answered in the
+  file.
 
-## How a run flows
+## It builds itself
+
+devpipe runs on its own repository like on any other. Eleven of its merged
+pull requests were produced by its own runs, among them the
+[TDD stage](https://github.com/StaffOfHades/devpipe/pull/51), the
+[review priority map](https://github.com/StaffOfHades/devpipe/pull/49) and the
+[second routing pass](https://github.com/StaffOfHades/devpipe/pull/64). Each
+shipped change leaves one summary in [`specs/`](specs/index.md): goal,
+decisions, accepted costs, what was verified and what was not.
+
+| | |
+|---|---|
+| Source | about 10,700 lines of TypeScript, one runtime dependency |
+| Unit suite | the deterministic layer, free to run and run by CI on every pull request |
+| Evals | 25 tasks for agent behavior, results committed in `evals/results.jsonl` |
+| Cost of a run | $6 to $32 per merged change on this repository, halts and resumes included (API-equivalent, run log 2026-11 to 2026-12) |
+| Forges and trackers | GitHub, GitLab, Bitbucket; Jira |
+
+## Status
+
+A personal tool, built for one person's
+workflow. It is published to be read and borrowed from, not as a supported
+product: there is no npm package, interfaces change without notice, and
+issues and pull requests may go unanswered. What is still unverified live is
+listed in [`docs/open-items.md`](docs/open-items.md).
+
+## Quick start
+
+Needs Node 24 or later, git, and the Claude Code CLI login or an
+`ANTHROPIC_API_KEY` (see [Setup](#setup)). Opening the merge request also
+needs an `origin` remote on GitHub, GitLab or Bitbucket and that forge's
+login: `gh auth login`, `glab auth login`, or Bitbucket credentials.
+
+```bash
+git clone https://github.com/StaffOfHades/devpipe.git && cd devpipe
+npm ci && npm run release && npm link
+
+cd /path/to/your/repo     # needs two committed files, see below
+devpipe "add rate limiting to the API"
+```
+
+The target repository needs two files, both committed — the run's worktree
+is cut from HEAD: `.claude/settings.json` allowlisting the stage tools, and
+`.devpipe.json` with `validationCommands` (see
+[Target repo configuration](#target-repo-configuration)). Without
+`validationCommands` a standard or deep run halts at tdd and a trivial run
+opens its merge request with nothing validated. tdd also needs a test
+framework it knows: node:test, jest on jest-circus, vitest, or RSpec via
+rspec-rails.
+
+Gotchas on a first run:
+
+- The worktree holds only what git tracks, so it starts without installed
+  dependencies (`node_modules`, a bundle path). A target whose validation
+  needs them names the install in `setupCommands` (`npm ci`, `bundle
+  install`), which runs once when the worktree is created; without it the
+  validation commands fail on a missing binary that no code change fixes.
+- devpipe's own `npm test` needs a git checkout: one repository test lists
+  files with `git ls-files`, so it fails in a source archive downloaded
+  without `.git`. `npm run release` needs one too: it stamps the snapshot
+  with the commit it was built from, and refuses a working tree with
+  uncommitted changes. Clone the repository instead.
+
+The run works in its own git worktree and branch; your checkout is never
+touched. In a terminal it waits for your `approve` at the plan stage and,
+on standard and deep runs, again at solution and tdd (`--no-interactive`
+runs them unattended); between those it continues until a merge request is
+open or a gate halts it.
+
+## How a run flows, in detail
 
 `devpipe "add rate limiting to the API" [--issue 42]`
 
@@ -142,7 +231,7 @@ devpipe ticket-note <ticket-ref> --spec <NNNN-slug>
 devpipe cleanup [NNNN-slug ...] [--dry-run] [--force]
 devpipe observe "<text>" [--spec NNNN-slug]
 devpipe observe --list | --filed <id> <issue-ref>
-devpipe eval [--only <name>] [--kind router|stage|summary]
+npm run pipeline -- eval [--only <name>] [--kind router|stage|summary]   # from the checkout
 ```
 
 `devpipe observe` adds your own note on devpipe friction to the observations
@@ -160,11 +249,32 @@ opt-in), never as a side effect of generating them.
 ## Setup
 
 ```bash
-npm install && npm run build
+npm ci && npm run build
 npm test    # builds, then node --test over test/**/*.test.mjs — the free
             # unit suite for the deterministic parsing layer; agent
             # behavior is tested by the paid eval harness, never here
+node --test test/tdd/tdd.test.mjs   # one file, after a build; arguments
+            # after `npm test --` add to the glob, they do not narrow it
 ```
+
+The global `devpipe` that `npm link` installs runs `release/`, not `dist/`:
+`npm run release` compiles into that folder and copies the prompts and
+bundled skills beside the code, with the commit it was built from. Building,
+testing or switching branches in the checkout leaves the installed command
+alone; it changes only on the next `npm run release`, which refuses a
+working tree with uncommitted changes. `devpipe eval` is the
+exception — it runs from the checkout (`npm run pipeline -- eval`), since it
+measures the prompts being edited. The snapshot still loads the Agent SDK
+from the checkout's `node_modules`.
+
+`cp .githooks/post-merge .git/hooks/` (once per clone, optional; again when
+the hook changes) turns on a `post-merge` hook that releases whenever a plain
+`git pull` or merge moves master, with `npm ci` first when the lockfile
+changed; `git pull --rebase` and `git merge --squash` do not fire it. Copy
+it, never point `core.hooksPath` at `.githooks`: git would then run whatever
+hook files the checked-out tree holds, a pull request's included. Pull while
+no devpipe run is in flight when the lockfile changed: `npm ci` empties the
+`node_modules` a running command loads from.
 
 Auth follows the Claude Code CLI that `query()` spawns: `ANTHROPIC_API_KEY` if set (per-token billing), else the claude.ai subscription login from `claude login` (`claude setup-token` → `CLAUDE_CODE_OAUTH_TOKEN` for headless machines). On a subscription, reported costs are API-equivalent, not billed, and hitting a plan usage limit halts the run with a resume command. `DEVPIPE_CLAUDE_BINARY=~/.local/bin/claude` runs the installed CLI instead of the SDK-bundled copy — one version, one login.
 
@@ -252,5 +362,11 @@ Design rules and the file map live in `AGENTS.md`; what is still unverified
 live and the accepted limits in `docs/open-items.md`;
 verification history is on each spec's issue. The roadmap is the
 [devpipe roadmap](https://github.com/users/StaffOfHades/projects/1) Project.
-Every shipped feature has a summary in `specs/` (indexed by `specs/index.md`)
-and a closed `spec` issue holding the requirements it was built from.
+Every shipped change has a summary in `specs/` (indexed by `specs/index.md`).
+A change devpipe ran has a closed `spec` issue holding the requirements it
+was built from; one made by hand cites its pull request instead, or the file it
+changed when it landed without one.
+
+## License
+
+[MIT](LICENSE)

@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitOutput } from "../platform/git.js";
 import { extractMarkerLines } from "./specMarkers.js";
@@ -20,10 +22,14 @@ export function parseSpecFormatVersion(documentText: string): number | undefined
 }
 
 // The devpipe that wrote the documents, as a short commit; "unknown" when devpipe runs
-// from an install without its git history.
+// from an install without its git history. A release snapshot (scripts/release.mjs)
+// carries its commit in a file: it sits inside the checkout, where git would name
+// whatever is checked out now instead of what the snapshot was built from.
 export function devpipeCommit(): string {
   try {
     const devpipeRoot = fileURLToPath(new URL("../..", import.meta.url));
+    const releaseCommitFilePath = join(devpipeRoot, "release-commit");
+    if (existsSync(releaseCommitFilePath)) return readFileSync(releaseCommitFilePath, "utf8").trim() || "unknown";
     return gitOutput(devpipeRoot, ["rev-parse", "--short", "HEAD"]);
   } catch {
     return "unknown";

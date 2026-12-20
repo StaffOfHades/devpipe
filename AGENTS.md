@@ -45,9 +45,12 @@ One line per file or source folder: what it owns. Behavior detail lives in the c
 - `.claude/skills/spec-authoring`, `.claude/skills/code-search`, `.claude/skills/observations` — skills stages load inside target repos
 - `skills/devpipe-handoff/SKILL.md` — user-level skill: conversation → devpipe command
 - `docs/open-items.md` — what is unverified live, accepted limits and costs; read on demand, never imported
-- `test/<folder>/*.test.mjs` — free unit suite for the deterministic layer, a file in the folder of the highest source layer it exercises; `test/repository/` checks the repository itself (layer order, documented caps, bundled skills); `test/helpers/` holds the fake CLIs and in-memory contracts; agent behavior belongs to the eval harness
+- `test/<folder>/*.test.mjs` — free unit suite for the deterministic layer, a file in the folder of the highest source layer it exercises; `test/repository/` checks the repository itself (layer order, documented caps, bundled skills, test file names, specs index, eval fixture suites, release snapshot); `test/helpers/` holds the fake CLIs and in-memory contracts, and is the only place under `test/` for a file not ending `.test.mjs` — the name guard fails on any other; agent behavior belongs to the eval harness
 - `specs/NNNN-slug.md`, `specs/index.md` — one committed summary per shipped spec; full requirements live in the spec's GitHub issue
 - `.github/ISSUE_TEMPLATE/spec.md` — requirements template for a new spec issue
+- `scripts/release.mjs` — `npm run release`: the snapshot the global `devpipe` runs (`release/`, ignored) — compiled code, prompts, bundled skills, `release-commit`; `dist/` is the checkout's build for tests and evals
+- `.githooks/post-merge` — opt-in by copy (`cp .githooks/post-merge .git/hooks/`; never `core.hooksPath`, which would run a checked-out branch's hooks): releases when a merge moves master, so the global devpipe runs merged code
+- `.github/workflows/test.yml` — CI: `npm test` on every push to master and every pull request
 
 ## Invariants the code enforces (keep in any refactor)
 
@@ -90,7 +93,7 @@ Unverified-live items, accepted limits and costs live in `docs/open-items.md`, g
 
 ## Roadmap
 
-Planned and shipped work lives on GitHub: the [devpipe roadmap](https://github.com/users/StaffOfHades/projects/1) Project orders it. Every spec is an issue titled `NNNN: <title>` with the `spec` label — shipped ones closed, holding the full requirements; each committed summary names its issue in `sources:`. New work starts as an unnumbered issue and runs with `devpipe --issue <n>`; the run assigns its NNNN. The issue is a reference attached to the run, never the spec number.
+Planned and shipped work lives on GitHub: the [devpipe roadmap](https://github.com/users/StaffOfHades/projects/1) Project orders it. Every spec is an issue titled `NNNN: <title>` with the `spec` label — shipped ones closed, holding the full requirements; each committed summary names its issue in `sources:` (a hand-made change names its pull request instead, or the file it changed when it landed without one). New work starts as an unnumbered issue and runs with `devpipe --issue <n>`; the run assigns its NNNN. The issue is a reference attached to the run, never the spec number.
 
 Second arc (agreed 2026-07-15): grow devpipe from one coding pipeline into the owner's full staff-engineer workbench — docs, tickets, spikes, fulfillment, reviews — as paths over a shared stage pool. Workflow selection stays a human word on the CLI (never an agent router); within a workflow, halts happen only at genuine decision gates.
 
@@ -98,9 +101,9 @@ Deferred by choice (2026-10-29): OpenTelemetry GenAI conventions for the run log
 
 ## Working in this repo (for agents)
 
-devpipe runs on itself like on any target: a worktree under `~/.devpipe/worktrees/`, `npm ci` on creation, `npm test` as the validate gate (`.devpipe.json`), stage tools allowed by `.claude/settings.json`. The installed `dist/` keeps running from the global install, so a run never edits its own running code; changes land as an MR the owner merges.
+devpipe runs on itself like on any target: a worktree under `~/.devpipe/worktrees/`, `npm ci` on creation, `npm test` as the validate gate (`.devpipe.json`), stage tools allowed by `.claude/settings.json`. The global install runs the `release/` snapshot in the owner's checkout, which only `npm run release` rewrites, so a run never edits its own running code; changes land as an MR the owner merges.
 
-- `npm test` builds then runs the unit suite; it is free and must stay green. `devpipe eval` costs money (about $3.40 for nine of the eleven stage tasks, 2026-11-29; the router tasks add under a cent) and is the owner's call.
+- `npm test` builds then runs the unit suite; it is free and must stay green. `devpipe eval` (from a checkout: `npm run pipeline -- eval`) costs money (about $3.40 for nine of the eleven stage tasks, 2026-11-29; the router tasks add under a cent) and is the owner's call.
 - A change to `prompts/` or `.claude/skills/` is a behavior change: add or extend a regression eval in `evals/tasks/` that would have failed before it, and say so in implementation-notes.md. Never edit `evals/results.jsonl` by hand — the harness appends to it.
 - Every stage runs at `effort: "high"`; prompt wording tuned at another effort does not transfer.
 - Deterministic gates stay in TypeScript (principle 4). Do not move a gate, cap, or transition into a prompt to make a test pass.

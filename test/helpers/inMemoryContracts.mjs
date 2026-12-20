@@ -1,7 +1,6 @@
 // Stand-in implementations of the Forge and Tracker contracts for tests of the code that uses
 // them: everything lives in memory and every call is kept. The real implementations have their
 // own tests (forge.test.mjs, tracker.test.mjs, ticketContext*.test.mjs).
-// Importing this module does nothing: node --test collects it as a file with no tests.
 
 export class InMemoryForge {
   forgeName = "github";
