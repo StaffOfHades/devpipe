@@ -544,16 +544,24 @@ export async function runPipeline(
       pipelineOutcome = haltPipeline(stageOutputHalt, [], specDirectory, currentNode, usageLimitResumeFlags);
       return stageResults;
     }
+    // The emitter just folded web-research's answers in: the round finished, so it counts now.
+    if (pendingWebResearchTraversal) {
+      const recordedRound = recordLoopBackTraversal(specDirectory, maximumLoopBacksPerRun, pendingWebResearchTraversal.edgeName, {
+        triggerText: pendingWebResearchTraversal.triggerText,
+        implementModelIdentifier,
+      });
+      pendingWebResearchTraversal = undefined;
+      if (!recordedRound.taken) {
+        pipelineOutcome = haltPipeline(recordedRound.haltReason, recordedRound.detailLines, specDirectory, currentNode, persistentResumeFlags);
+        return stageResults;
+      }
+    }
 
     const needsWebQuestions = unansweredWebQuestions(currentNode, specDirectory);
     const webResearchEdge = webResearchEdgeFrom(currentNode);
     if (needsWebQuestions.length > 0 && webResearchEdge) {
-      const webResearchLoopBack = loopBackDecision(specDirectory, maximumLoopBacksPerRun, webResearchEdge.edgeName, {
-        triggerText: needsWebQuestions[0],
-        implementModelIdentifier,
-      });
+      const webResearchLoopBack = loopBackAllowance(specDirectory, maximumLoopBacksPerRun, webResearchEdge.edgeName);
       if (!webResearchLoopBack.taken) {
-        const nodeAfterEmitter = nodeAfter[currentNode];
         pipelineOutcome = haltPipeline(
           webResearchLoopBack.halt === "cap"
             ? `NEEDS-WEB lines remain in ${webQuestionDocuments[currentNode]} — ${webResearchLoopBack.haltReason}`
@@ -561,9 +569,7 @@ export async function runPipeline(
           [
             ...webResearchLoopBack.detailLines,
             ...needsWebQuestions,
-            ...(webResearchLoopBack.halt === "cap" && nodeAfterEmitter
-              ? [`To skip the round instead, resolve these lines by hand and resume --from ${nodeAfterEmitter}.`]
-              : []),
+            ...(webResearchLoopBack.halt === "cap" ? skipWebResearchRoundLines(currentNode) : []),
           ],
           specDirectory,
           currentNode,
