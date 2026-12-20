@@ -14,6 +14,9 @@ const devpipeRoot = fileURLToPath(new URL("../..", import.meta.url));
 test("a release holds the compiled code, prompts, bundled skills and the commit it was built from", async (testContext) => {
   const temporaryFolder = mkdtempSync(join(tmpdir(), "devpipe-release-test-"));
   testContext.after(() => rmSync(temporaryFolder, { recursive: true, force: true }));
+  // The compiled files are imported from here, outside devpipe's package: without this
+  // a CommonJS package.json above the temporary folder would decide how they load.
+  writeFileSync(join(temporaryFolder, "package.json"), '{"type":"module"}\n');
   const releaseFolder = join(temporaryFolder, "release");
   buildReleaseSnapshot(releaseFolder);
 
@@ -44,4 +47,32 @@ test("a release refuses to replace a folder that is not a release snapshot", (te
   assert.throws(() => buildReleaseSnapshot(foreignFolder), /is not a release snapshot/);
   assert.equal(readFileSync(join(foreignFolder, "kept.txt"), "utf8"), "kept\n");
   assert.equal(existsSync(`${foreignFolder}.next`), false);
+});
+
+for (const siblingSuffix of [".next", ".previous"]) {
+  test(`a release refuses to remove a ${siblingSuffix} folder that no release wrote`, (testContext) => {
+    const temporaryFolder = mkdtempSync(join(tmpdir(), "devpipe-release-test-"));
+    testContext.after(() => rmSync(temporaryFolder, { recursive: true, force: true }));
+    const releaseFolder = join(temporaryFolder, "release");
+    const foreignSibling = `${releaseFolder}${siblingSuffix}`;
+    mkdirSync(foreignSibling);
+    writeFileSync(join(foreignSibling, "kept.txt"), "kept\n");
+
+    assert.throws(() => buildReleaseSnapshot(releaseFolder), /is not a release snapshot/);
+    assert.equal(readFileSync(join(foreignSibling, "kept.txt"), "utf8"), "kept\n");
+    assert.equal(existsSync(releaseFolder), false);
+  });
+}
+
+test("a release replaces a staging folder an interrupted release left", (testContext) => {
+  const temporaryFolder = mkdtempSync(join(tmpdir(), "devpipe-release-test-"));
+  testContext.after(() => rmSync(temporaryFolder, { recursive: true, force: true }));
+  const releaseFolder = join(temporaryFolder, "release");
+  mkdirSync(`${releaseFolder}.next`);
+  writeFileSync(join(`${releaseFolder}.next`, "release-commit"), "0123abc\n");
+  writeFileSync(join(`${releaseFolder}.next`, "leftover.txt"), "leftover\n");
+
+  buildReleaseSnapshot(releaseFolder);
+  assert.equal(existsSync(join(releaseFolder, "leftover.txt")), false);
+  assert.equal(existsSync(`${releaseFolder}.next`), false);
 });

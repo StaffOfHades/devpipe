@@ -11,6 +11,14 @@
 [ "$1" = "1" ] && exit 0
 [ "$(git rev-parse --abbrev-ref HEAD)" = "master" ] || exit 0
 
+# The release refuses a working tree with uncommitted or untracked files. Checked here
+# first: an install followed by a refused release would leave the old snapshot running
+# against the new node_modules.
+if [ -n "$(git status --porcelain)" ]; then
+  echo "post-merge: the working tree has uncommitted changes; nothing installed, nothing released. Commit or stash them, then run: npm ci && npm run release" >&2
+  exit 1
+fi
+
 # ORIG_HEAD is the commit the merge started from.
 if ! git diff --quiet ORIG_HEAD HEAD -- package-lock.json; then
   npm ci || exit 1

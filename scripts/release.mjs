@@ -18,14 +18,19 @@ function gitText(gitArguments) {
   return gitRun.stdout.trim();
 }
 
+function refuseFolderNoReleaseWrote(folder) {
+  if (existsSync(folder) && !existsSync(join(folder, releaseCommitFileName))) {
+    throw new Error(`${folder} exists and is not a release snapshot (no ${releaseCommitFileName} file); it is left as it is`);
+  }
+}
+
 export function buildReleaseSnapshot(releaseFolder) {
   const stagingFolder = `${releaseFolder}.next`;
   const previousFolder = `${releaseFolder}.previous`;
 
-  // The swap below removes what stood at the target: only a folder an earlier release wrote.
-  if (existsSync(releaseFolder) && !existsSync(join(releaseFolder, releaseCommitFileName))) {
-    throw new Error(`${releaseFolder} exists and is not a release snapshot (no ${releaseCommitFileName} file); it is left as it is`);
-  }
+  // All three are removed below, the target by the swap: only folders a release wrote.
+  // The staging folder gets its stamp first, so one left by an interrupted release passes.
+  for (const folder of [releaseFolder, stagingFolder, previousFolder]) refuseFolderNoReleaseWrote(folder);
 
   // Read before the compile: a source copy without git history fails here, with nothing built.
   // The snapshot sits inside the checkout, where `git rev-parse HEAD` answers with whatever
@@ -34,6 +39,7 @@ export function buildReleaseSnapshot(releaseFolder) {
 
   rmSync(stagingFolder, { recursive: true, force: true });
   mkdirSync(stagingFolder, { recursive: true });
+  writeFileSync(join(stagingFolder, releaseCommitFileName), `${releaseCommit}\n`);
 
   const compileRun = spawnSync(
     process.execPath,
@@ -47,7 +53,6 @@ export function buildReleaseSnapshot(releaseFolder) {
 
   cpSync(join(devpipeRoot, "prompts"), join(stagingFolder, "prompts"), { recursive: true });
   cpSync(join(devpipeRoot, ".claude", "skills"), join(stagingFolder, ".claude", "skills"), { recursive: true });
-  writeFileSync(join(stagingFolder, releaseCommitFileName), `${releaseCommit}\n`);
 
   // npm link made the entry file executable once; a freshly compiled one is not.
   chmodSync(join(stagingFolder, "dist", "index.js"), 0o755);
