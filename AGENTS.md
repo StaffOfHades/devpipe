@@ -45,7 +45,7 @@ One line per file or source folder: what it owns. Behavior detail lives in the c
 - `.claude/skills/spec-authoring`, `.claude/skills/code-search`, `.claude/skills/observations` — skills stages load inside target repos
 - `skills/devpipe-handoff/SKILL.md` — user-level skill: conversation → devpipe command
 - `docs/open-items.md` — what is unverified live, accepted limits and costs; read on demand, never imported
-- `test/<folder>/*.test.mjs` — free unit suite for the deterministic layer, a file in the folder of the highest source layer it exercises; `test/repository/` checks the repository itself (layer order, documented caps, bundled skills, test file names); `test/helpers/` holds the fake CLIs and in-memory contracts; agent behavior belongs to the eval harness
+- `test/<folder>/*.test.mjs` — free unit suite for the deterministic layer, a file in the folder of the highest source layer it exercises; `test/repository/` checks the repository itself (layer order, documented caps, bundled skills, test file names, specs index, eval fixture suites); `test/helpers/` holds the fake CLIs and in-memory contracts; agent behavior belongs to the eval harness
 - `specs/NNNN-slug.md`, `specs/index.md` — one committed summary per shipped spec; full requirements live in the spec's GitHub issue
 - `.github/ISSUE_TEMPLATE/spec.md` — requirements template for a new spec issue
 - `.github/workflows/test.yml` — CI: `npm test` on every push to master and every pull request
@@ -91,7 +91,7 @@ Unverified-live items, accepted limits and costs live in `docs/open-items.md`, g
 
 ## Roadmap
 
-Planned and shipped work lives on GitHub: the [devpipe roadmap](https://github.com/users/StaffOfHades/projects/1) Project orders it. Every spec is an issue titled `NNNN: <title>` with the `spec` label — shipped ones closed, holding the full requirements; each committed summary names its issue in `sources:` (a hand-made change names its pull request instead). New work starts as an unnumbered issue and runs with `devpipe --issue <n>`; the run assigns its NNNN. The issue is a reference attached to the run, never the spec number.
+Planned and shipped work lives on GitHub: the [devpipe roadmap](https://github.com/users/StaffOfHades/projects/1) Project orders it. Every spec is an issue titled `NNNN: <title>` with the `spec` label — shipped ones closed, holding the full requirements; each committed summary names its issue in `sources:` (a hand-made change names its pull request instead, or the file it changed when it landed without one). New work starts as an unnumbered issue and runs with `devpipe --issue <n>`; the run assigns its NNNN. The issue is a reference attached to the run, never the spec number.
 
 Second arc (agreed 2026-07-15): grow devpipe from one coding pipeline into the owner's full staff-engineer workbench — docs, tickets, spikes, fulfillment, reviews — as paths over a shared stage pool. Workflow selection stays a human word on the CLI (never an agent router); within a workflow, halts happen only at genuine decision gates.
 

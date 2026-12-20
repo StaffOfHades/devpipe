@@ -9,7 +9,7 @@ sources:
 
 # Local working specs, committed summary
 
-Full spec: #20. Shipped 2026-10-24, verified live on StaffOfHades/AegleReWrite#4. Supersedes the spec layout of [Worktree isolation](./0006-worktree-isolation.md).
+Full spec: #20. Shipped 2026-10-24, verified live on a second repository. Supersedes the spec layout of [Worktree isolation](./0006-worktree-isolation.md).
 
 ## Goal
 

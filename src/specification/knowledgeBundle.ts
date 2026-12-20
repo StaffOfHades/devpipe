@@ -8,7 +8,7 @@ import { commitRepositoryPaths, specsDirectoryName, summaryFileRelativePath } fr
 export const okfVersion = "0.2";
 export const summaryConceptType = "feature-summary";
 const specsIndexFileName = "index.md";
-const summaryFileNamePattern = /^\d{4}-.*\.md$/;
+export const summaryFileNamePattern = /^\d{4}-.*\.md$/;
 const topLevelKeyPattern = /^([A-Za-z_][\w-]*):/;
 
 export interface SummaryStamp {

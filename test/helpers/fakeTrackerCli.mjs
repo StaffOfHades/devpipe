@@ -2,7 +2,6 @@
 // real tool does for every route the implementation may reasonably take (gh issue view --json,
 // gh api REST, glab api, Jira REST v2 through curl), so the tests pin behavior, not call shape.
 // Every call is appended to a log; failures are injected per call target from the fixture.
-// Importing this module does nothing: node --test collects it as a file with no tests.
 import { mkdtempSync, readFileSync, writeFileSync, appendFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

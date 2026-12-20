@@ -7,7 +7,7 @@ generated:
   by: claude-code
   at: "2026-12-17T00:00:00.000Z"
 sources:
-  - "https://github.com/StaffOfHades/devpipe/blob/master/src/specFormat.ts"
+  - "https://github.com/StaffOfHades/devpipe/blob/master/src/specification/specFormat.ts"
 ---
 
 # Spec document line cap raised to 160

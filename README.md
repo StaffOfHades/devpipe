@@ -240,6 +240,8 @@ npm install && npm run build
 npm test    # builds, then node --test over test/**/*.test.mjs — the free
             # unit suite for the deterministic parsing layer; agent
             # behavior is tested by the paid eval harness, never here
+node --test test/tdd/tdd.test.mjs   # one file, after a build; arguments
+            # after `npm test --` add to the glob, they do not narrow it
 ```
 
 Auth follows the Claude Code CLI that `query()` spawns: `ANTHROPIC_API_KEY` if set (per-token billing), else the claude.ai subscription login from `claude login` (`claude setup-token` → `CLAUDE_CODE_OAUTH_TOKEN` for headless machines). On a subscription, reported costs are API-equivalent, not billed, and hitting a plan usage limit halts the run with a resume command. `DEVPIPE_CLAUDE_BINARY=~/.local/bin/claude` runs the installed CLI instead of the SDK-bundled copy — one version, one login.
@@ -330,7 +332,8 @@ verification history is on each spec's issue. The roadmap is the
 [devpipe roadmap](https://github.com/users/StaffOfHades/projects/1) Project.
 Every shipped change has a summary in `specs/` (indexed by `specs/index.md`).
 A change devpipe ran has a closed `spec` issue holding the requirements it
-was built from; one made by hand cites its pull request instead.
+was built from; one made by hand cites its pull request instead, or the file it
+changed when it landed without one.
 
 ## License
 
