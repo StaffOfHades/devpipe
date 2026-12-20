@@ -103,21 +103,19 @@ export async function runManualStageSequence(
     // validate failure and REQUEST_CHANGES below halt and record nothing.
     // The lines are read again after every round: the emitter's exit gate does not look at
     // NEEDS-WEB, so lines its retry left open would otherwise pass to the next listed stage. The
-    // re-read asks the edge again, and at its allowance that is the cap halt.
+    // re-read asks the edge again, and at its allowance that is the cap halt. The traversal is
+    // recorded only once both sessions of the round ended without a halt.
     const webResearchEdge = webResearchEdgeFrom(stageDefinition.stageName as PipelineNodeName);
     if (!onlyStages.includes("web-research") && stageDefinition.buildRetryPrompt && webResearchEdge) {
+      const stagesFromEmitter = requestedStageNames.slice(requestedStageNames.indexOf(stageDefinition.stageName));
+      const emitterResumeCommand = resumeCommand(specDirectory, persistentResumeFlags, `--stages ${stagesFromEmitter.join(",")}`);
       for (
         let needsWebQuestions = unansweredWebQuestions(stageDefinition.stageName, specDirectory);
         needsWebQuestions.length > 0;
         needsWebQuestions = unansweredWebQuestions(stageDefinition.stageName, specDirectory)
       ) {
-        const webResearchLoopBack = loopBackDecision(specDirectory, maximumLoopBacksPerRun, webResearchEdge.edgeName, {
-          triggerText: needsWebQuestions[0],
-          // No implement runs in this round; the record names the model implement is routed to.
-          implementModelIdentifier: modelForStageAtTier("implement", complexityTier),
-        });
+        const webResearchLoopBack = loopBackAllowance(specDirectory, maximumLoopBacksPerRun, webResearchEdge.edgeName);
         if (!webResearchLoopBack.taken) {
-          const stagesFromEmitter = requestedStageNames.slice(requestedStageNames.indexOf(stageDefinition.stageName));
           return haltWithResumeCommand(
             webResearchLoopBack.halt === "cap"
               ? `NEEDS-WEB lines remain in ${webQuestionDocuments[stageDefinition.stageName]} — ${webResearchLoopBack.haltReason}`
