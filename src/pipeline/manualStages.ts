@@ -97,14 +97,20 @@ export async function runManualStageSequence(
       );
     }
 
-    // The NEEDS-WEB edge of the full pipeline, one round: web-research answers, then the
-    // emitting stage folds the answers in. A list that names web-research runs it as listed.
-    // The round is a traversal counted in edges.md like a full run's, so its cap holds across
-    // --stages runs; validate failure and REQUEST_CHANGES below halt and record nothing.
+    // The NEEDS-WEB edge of the full pipeline: web-research answers, then the emitting stage
+    // folds the answers in. A list that names web-research runs it as listed. Each round is a
+    // traversal counted in edges.md like a full run's, so its cap holds across --stages runs;
+    // validate failure and REQUEST_CHANGES below halt and record nothing.
+    // The lines are read again after every round: the emitter's exit gate does not look at
+    // NEEDS-WEB, so lines its retry left open would otherwise pass to the next listed stage. The
+    // re-read asks the edge again, and at its allowance that is the cap halt.
     const webResearchEdge = webResearchEdgeFrom(stageDefinition.stageName as PipelineNodeName);
     if (!onlyStages.includes("web-research") && stageDefinition.buildRetryPrompt && webResearchEdge) {
-      const needsWebQuestions = unansweredWebQuestions(stageDefinition.stageName, specDirectory);
-      if (needsWebQuestions.length > 0) {
+      for (
+        let needsWebQuestions = unansweredWebQuestions(stageDefinition.stageName, specDirectory);
+        needsWebQuestions.length > 0;
+        needsWebQuestions = unansweredWebQuestions(stageDefinition.stageName, specDirectory)
+      ) {
         const webResearchLoopBack = loopBackDecision(specDirectory, maximumLoopBacksPerRun, webResearchEdge.edgeName, {
           triggerText: needsWebQuestions[0],
           // No implement runs in this round; the record names the model implement is routed to.
