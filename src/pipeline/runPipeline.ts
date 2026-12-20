@@ -338,13 +338,15 @@ export async function runPipeline(
 
     // Loop-back counts live in edges.md (edgeRecord.ts), never here. What this invocation still
     // holds in memory is deliberately per invocation, not a loop-back counter: the escalation
-    // state below, requirementsRoutingAsked, the stall check's previous failure report, and the
-    // banner note of the traversal just taken.
+    // state below, requirementsRoutingAsked, the stall check's previous failure, the banner note
+    // of the traversal just taken, and a NEEDS-WEB round waiting for its emitter's fold-in
+    // before it is recorded — lost with the invocation, so an unfinished round never counts.
     let currentNode: PipelineNodeName = startNode ?? "plan";
     let retryContextFileName: string | undefined = resumeRetryContextFileName;
     let requirementsRoutingAsked = false;
-    let previousNormalizedFailureReport: string | undefined;
+    let previousValidationFailure: { normalizedReport: string; worktreeState: string } | undefined;
     let pendingLoopBackNote: string | undefined;
+    let pendingWebResearchTraversal: { edgeName: LoopBackEdgeName; triggerText: string } | undefined;
     // Re-derived once the second rating applies, before implement can have run or escalated.
     let startingImplementModelIdentifier =
       implementModelOverride ?? modelForStageAtTier("implement", complexityTier);
