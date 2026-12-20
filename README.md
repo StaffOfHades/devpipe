@@ -193,15 +193,6 @@ open or a gate halts it.
    read; a missing map, 5 or more tier 1 entries, or a map over 160 lines
    halts the run. REQUEST_CHANGES feeds back to implement (also escalating),
    capped at 2 iterations.
-
-Every loop-back (validate → implement, review → implement, NEEDS-WEB →
-web-research) is a line of `edges.md` in the spec folder, written by code,
-so its cap counts across resumes; the banner of the node it enters shows
-the round (`review→implement 2/2 · run 3/5`), and review's banner its round
-number. Besides each edge's cap, a run takes at most 5 loop-backs per run
-(`maximumLoopBacksPerRun` in `.devpipe.json`). At a cap the run halts; the
-first resume after it grants one more batch. Editing or deleting `edges.md`
-changes the counts.
 10. **Merge request** — Haiku (Read/Write/Edit, spec folder and summary only) writes the feature summary
    `specs/NNNN-slug.md` into the branch and `merge-request.md` from the spec
    docs (never the diff — that is why Haiku suffices), distilling their
@@ -215,6 +206,15 @@ changes the counts.
 11. **Ticket note** — deterministic code posts `ticket-note.md` + the MR
     link to the ticket, or (the unconfigured default) prints the one-shot
     `devpipe ticket-note` command for you to run after reading the note.
+
+Every loop-back (validate → implement, review → implement, NEEDS-WEB →
+web-research) is a line of `edges.md` in the spec folder, written by code,
+so its cap counts across resumes; the banner of the node it enters shows
+the round (`review→implement 2/2 · run 3/5`), and review's banner its round
+number. Besides each edge's cap, a run takes at most 5 loop-backs per run
+(`maximumLoopBacksPerRun` in `.devpipe.json`). At a cap the run halts; the
+first resume after it grants one more batch. Editing or deleting `edges.md`
+changes the counts.
 
 Every halt prints the exact resume command
 (`devpipe [flags] --spec NNNN-slug --from <node>` — the task is recorded in
