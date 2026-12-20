@@ -138,7 +138,7 @@ export function loopBackDecision(
     return {
       taken: false,
       halt: "cap",
-      haltReason: `${capDescription} — ${tallyText(edgeName, tally)}`,
+      haltReason: `${capDescription}: ${tallyText(edgeName, tally)}`,
       detailLines: [`The next resume grants one more batch (${edgeName} +${edgeGrant}, run +${runGrant}), recorded in ${edgesFileName}.`],
     };
   }

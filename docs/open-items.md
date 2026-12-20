@@ -25,6 +25,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 - Escalation: declining with `--retry-context` and retry-cap exhaustion.
 - Halts never fired live: plan usage limit, turn cap, stage-ended-early, validation timeout.
+- Loop-back record (0046): `edges.md` counts, cap halts, the resume grant and the validate stall halt are covered by fake-CLI unit tests only; the stall mask is untested against real jest, vitest and RSpec output.
 - All of PR #3 beyond the unit suite: gates on `--stages` runs, review-round retirement, base-commit validation config, `task.md` resume, non-owning shell refusals, stage leftovers set aside, `tokenUsage` in a live run-log line.
 
 ### Archive and cleanup
