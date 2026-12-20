@@ -195,3 +195,18 @@ export function normalizedFailureReport(failureReport: string): string {
     .map((reportLine) => reportLine.trimEnd())
     .join("\n");
 }
+
+// The report keeps only an output tail, which unchanged lines (coverage rows, totals) can fill
+// while the failure above them moved, so a stall also needs a worktree implement left as it
+// was. Implement's writes are checkpoint commits, so HEAD carries nearly every change; the
+// status and the uncommitted diff catch what the hook did not commit.
+export function worktreeFingerprint(workingDirectory: string): string {
+  const uncommittedDiffHash = createHash("sha256")
+    .update(gitRawOutput(workingDirectory, ["diff", "HEAD", "--binary"]))
+    .digest("hex");
+  return [
+    gitRawOutput(workingDirectory, ["rev-parse", "HEAD"]).trim(),
+    gitRawOutput(workingDirectory, ["status", "--porcelain=v1", "--untracked-files=all"]),
+    uncommittedDiffHash,
+  ].join("\n");
+}
