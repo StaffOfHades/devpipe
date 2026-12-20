@@ -13,7 +13,7 @@ import { recordedBaseCommitSha } from "./baseCommit.js";
 import { stageSessionPrompt } from "./stagePrompt.js";
 import { runValidationNode } from "./validation.js";
 import { stageSkippedAtTier, announceTrivialTierSkip } from "./tierSkip.js";
-import { nodeEntryHaltDecision, nodeExitHaltDecision, unansweredWebQuestions } from "./gates.js";
+import { nodeEntryHaltDecision, nodeExitHaltDecision, unansweredWebQuestions, webQuestionDocuments } from "./gates.js";
 import { stageRunsInteractively, type StageLocation, runAgentNode } from "./agentNode.js";
 import { publishAfterMergeRequest } from "./publishStep.js";
 import { reviewGateBeforeVerdictEdge } from "./reviewGate.js";
