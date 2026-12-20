@@ -175,7 +175,7 @@ const ansiEscapePattern = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 const isoTimestampPattern = /\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g;
 const clockTimePattern = /\b\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?\b/g;
 // node:test puts the unit first (`duration_ms 12.3`, `duration_ms: 12.3`); runners put it after.
-const unitFirstDurationPattern = /\bduration_ms:?\s*\d+(?:\.\d+)?/g;
+const unitFirstDurationPattern = /\bduration_ms:?[ \t]*\d+(?:\.\d+)?/g;
 // One optional space or tab, never `\s`: a newline there would mask a line-final number whenever
 // the next line opens with a standalone `s`, `m` or `ms` word.
 const unitLastDurationPattern = /\b\d+(?:\.\d+)?[ \t]?(?:ms|s|m)\b/g;

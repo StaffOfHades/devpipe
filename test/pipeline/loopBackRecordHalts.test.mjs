@@ -1,0 +1,211 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
+import { installFakeStageClaude } from "../helpers/fakeStageClaude.mjs";
+
+// specs/0046 review: what loopBackRecord.test.mjs leaves unpinned — a failure report whose
+// numbers sit at line ends, the resume target of each mid-loop unreadable-record halt (a human
+// edit of edges.md made while a stage ran), and the research → web-research row. Same harness:
+// the real transition loop, a fake Claude CLI, the trivial tier.
+process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
+process.env.DEVPIPE_OBSERVATIONS_LOG = join(mkdtempSync(join(tmpdir(), "devpipe-observations-")), "observations.jsonl");
+delete process.env.MILVUS_ADDRESS;
+const fakeClaude = installFakeStageClaude();
+
+const { normalizedFailureReport } = await import("../../dist/pipeline/validation.js");
+
+const taskText = "Add a clamp function constraining a number to an inclusive range.";
+const resolvedRequirements = "# 0001 — Add clamp\n\n## Acceptance criteria\n\n1. clamp(value, low, high) bounds value to [low, high].\n";
+const webQuestionLine = "NEEDS-WEB: Does Math.min coerce strings?";
+const needsWebRequirements = `# 0001 — Add clamp\n\n## Acceptance criteria\n\n1. clamp bounds value.\n\n## Open questions\n\n${webQuestionLine}\n`;
+const researchDocument = "# Research\n\n- src/calculator.js holds every function.\n";
+const throughResearch = {
+  plan: { write: { "requirements.md": resolvedRequirements } },
+  research: { write: { "research.md": researchDocument } },
+};
+const webResearchAnswer = { write: { "web-research.md": "# Web research\n\n- Math.min coerces strings to numbers.\n" } };
+const malformedLine = "- a loop happened during the stage, trust me";
+const malformedEdgeRecord = `# Loop-back record (code-written; a hand edit binds)\n\n${malformedLine}\n`;
+
+const rating = (complexityTier) => ({
+  complexityTier,
+  costUsd: 0.001,
+  durationMs: 1,
+  selfReport: { judgedContextLevel: 1, contextSufficiency: "enough", contextWhy: "the task sentence suffices" },
+});
+
+function git(directory, ...gitArguments) {
+  return execFileSync("git", gitArguments, { cwd: directory, stdio: "pipe" }).toString().trim();
+}
+
+function committedCheckout(files = {}) {
+  const checkoutDirectory = mkdtempSync(join(tmpdir(), "devpipe-loop-back-halts-"));
+  git(checkoutDirectory, "init", "-q", "-b", "main");
+  git(checkoutDirectory, "config", "user.name", "devpipe-test");
+  git(checkoutDirectory, "config", "user.email", "devpipe-test@example.com");
+  writeFileSync(join(checkoutDirectory, "app.js"), "code\n");
+  for (const [relativePath, content] of Object.entries(files)) writeFileSync(join(checkoutDirectory, relativePath), content);
+  git(checkoutDirectory, "add", "-A");
+  git(checkoutDirectory, "commit", "-q", "-m", "base");
+  return checkoutDirectory;
+}
+
+function validationScript(attemptBody) {
+  const scriptDirectory = mkdtempSync(join(tmpdir(), "devpipe-loop-back-halts-validate-"));
+  const scriptPath = join(scriptDirectory, "validate.mjs");
+  const counterPath = join(scriptDirectory, "attempts");
+  writeFileSync(
+    scriptPath,
+    `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const counterPath = ${JSON.stringify(counterPath)};
+const attempt = (existsSync(counterPath) ? Number(readFileSync(counterPath, "utf8")) : 0) + 1;
+writeFileSync(counterPath, String(attempt));
+${attemptBody}
+`,
+  );
+  return `node ${scriptPath}`;
+}
+const validationConfig = (attemptBody) => ({ ".devpipe.json": JSON.stringify({ validationCommands: [validationScript(attemptBody)] }) });
+
+async function runDevpipe({ checkoutDirectory, stages = throughResearch, options = {} }) {
+  fakeClaude.configure({ stages });
+  const runLogPath = join(mkdtempSync(join(tmpdir(), "devpipe-loop-back-halts-log-")), "runs.jsonl");
+  process.env.DEVPIPE_RUN_LOG = runLogPath;
+  const { runPipeline } = await import("../../dist/pipeline/runPipeline.js");
+  let settledError;
+  const { capturedLines } = await captureConsoleLines(async () => {
+    try {
+      await runPipeline(taskText, checkoutDirectory, {
+        worktreeEnabled: false,
+        interactiveEnabled: false,
+        classifyTask: async () => rating("trivial"),
+        classifyRequirements: async () => rating("trivial"),
+        ...options,
+      });
+    } catch (error) {
+      settledError = error;
+    }
+  });
+  const specsDirectory = join(checkoutDirectory, "specs");
+  const specDirectory = join(specsDirectory, readdirSync(specsDirectory).find((entry) => /^\d{4}-/.test(entry)));
+  const runLogLines = existsSync(runLogPath) ? readFileSync(runLogPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
+  const consoleLines = capturedLines.flatMap((line) => line.split("\n")).map((line) => line.replace(/\u001b\[[0-9;]*m/g, ""));
+  const haltLineIndex = consoleLines.findLastIndex((line) => line.includes("■ HALT"));
+  return {
+    specDirectory,
+    consoleLines,
+    stageNames: fakeClaude.stageCalls().map((call) => call.stageName),
+    outcome: runLogLines.at(-1)?.outcome ?? `no run-log line; ${settledError?.message ?? "settled"}`,
+    haltText: haltLineIndex === -1 ? "" : consoleLines.slice(haltLineIndex).join("\n"),
+    resumeLines: consoleLines.filter((line) => line.includes("devpipe") && line.includes("--spec ")),
+  };
+}
+
+const describeRun = (run) => `${run.outcome}\n${run.consoleLines.join("\n")}`;
+const edgesRecord = (run) => {
+  const edgesPath = join(run.specDirectory, "edges.md");
+  return existsSync(edgesPath) ? readFileSync(edgesPath, "utf8") : "";
+};
+const recordedTraversals = (run) =>
+  edgesRecord(run)
+    .split("\n")
+    .map((line) => /^- \S+ traverse (\S+) · edge (\d+) · run (\d+) · model \S+ · trigger (.+)$/.exec(line))
+    .filter(Boolean)
+    .map(([, edgeName, edgeCount, runCount, trigger]) => ({ edgeName, counts: `${edgeCount}/${runCount}`, trigger }));
+
+function assertUnreadableRecordHalt(run, expectedResumeTarget) {
+  assert.match(run.outcome, /^halt: edges\.md is malformed/, describeRun(run));
+  assert.ok(run.haltText.includes(malformedLine), `names the bad line:\n${run.haltText}`);
+  assert.ok(
+    run.resumeLines.some((line) => line.endsWith(expectedResumeTarget)),
+    `resumes with ${expectedResumeTarget}:\n${run.resumeLines.join("\n")}`,
+  );
+}
+
+test("a number at a line end stays significant when the next line opens with a unit-like word (AC8)", () => {
+  assert.notEqual(normalizedFailureReport("failing 3\nm here"), normalizedFailureReport("failing 4\nm here"));
+  assert.notEqual(normalizedFailureReport("failing 3\ns here"), normalizedFailureReport("failing 4\ns here"));
+  assert.notEqual(normalizedFailureReport("duration_ms\n3"), normalizedFailureReport("duration_ms\n4"));
+  assert.equal(normalizedFailureReport("Time: 1.234 s"), normalizedFailureReport("Time: 9.8 s"), "one space before the unit is still a duration");
+});
+
+test("validation failures differing only in a line-final number traverse instead of stalling (AC8)", async () => {
+  const run = await runDevpipe({
+    checkoutDirectory: committedCheckout(validationConfig(`console.log("failing tests: " + attempt + "\\nm odule load order"); process.exit(1);`)),
+  });
+  assert.deepEqual(run.stageNames, ["plan", "research", "implement", "implement", "implement"], describeRun(run));
+  assert.doesNotMatch(run.haltText, /unchanged/);
+  assert.deepEqual(
+    recordedTraversals(run).map(({ edgeName, counts }) => `${edgeName} ${counts}`),
+    ["validate→implement 1/1", "validate→implement 2/2"],
+  );
+});
+
+test("an edges.md made unreadable while implement ran halts at the validate decision and resumes --from validate (AC9)", async () => {
+  const run = await runDevpipe({
+    checkoutDirectory: committedCheckout(validationConfig(`console.log("failing tests: " + attempt); process.exit(1);`)),
+    stages: { ...throughResearch, implement: { write: { "edges.md": malformedEdgeRecord } } },
+  });
+  assert.deepEqual(run.stageNames, ["plan", "research", "implement"], describeRun(run));
+  assertUnreadableRecordHalt(run, "--from validate");
+});
+
+test("an edges.md made unreadable while review ran halts at the review decision and resumes --from review (AC9)", async () => {
+  const run = await runDevpipe({
+    checkoutDirectory: committedCheckout(),
+    stages: {
+      ...throughResearch,
+      review: {
+        write: {
+          "review.md": "# Review\n\nOne finding.\n\nVERDICT: REQUEST_CHANGES\n",
+          "review-tier-1.md": "# Tier 1 — Must review\n",
+          "edges.md": malformedEdgeRecord,
+        },
+      },
+    },
+  });
+  assert.deepEqual(run.stageNames, ["plan", "research", "implement", "review"], describeRun(run));
+  assertUnreadableRecordHalt(run, "--from review");
+});
+
+test("an edges.md made unreadable while a NEEDS-WEB emitter ran halts at its decision and resumes --from the emitter (AC9)", async () => {
+  const run = await runDevpipe({
+    checkoutDirectory: committedCheckout(),
+    stages: { plan: { write: { "requirements.md": needsWebRequirements, "edges.md": malformedEdgeRecord } }, "web-research": webResearchAnswer },
+  });
+  assert.deepEqual(run.stageNames, ["plan"], describeRun(run));
+  assertUnreadableRecordHalt(run, "--from plan");
+});
+
+test("a --stages NEEDS-WEB decision over an unreadable edges.md halts and resumes --stages from the emitter (AC9)", async () => {
+  const run = await runDevpipe({
+    checkoutDirectory: committedCheckout(),
+    stages: {
+      plan: { write: { "requirements.md": needsWebRequirements, "edges.md": malformedEdgeRecord } },
+      research: { write: { "research.md": researchDocument } },
+      "web-research": webResearchAnswer,
+    },
+    options: { onlyStages: ["plan", "research"] },
+  });
+  assert.deepEqual(run.stageNames, ["plan"], describeRun(run));
+  assertUnreadableRecordHalt(run, "--stages plan,research");
+});
+
+test("research → web-research is recorded with its NEEDS-WEB trigger, and research folds the answer in (AC2, AC4)", async () => {
+  const run = await runDevpipe({
+    checkoutDirectory: committedCheckout(),
+    stages: {
+      plan: throughResearch.plan,
+      research: [{ write: { "research.md": `${researchDocument}\n${webQuestionLine}\n` } }, { write: { "research.md": researchDocument } }],
+      "web-research": webResearchAnswer,
+    },
+  });
+  assert.deepEqual(run.stageNames.slice(0, 4), ["plan", "research", "web-research", "research"], describeRun(run));
+  const recorded = recordedTraversals(run);
+  assert.deepEqual(recorded.map(({ edgeName, counts }) => `${edgeName} ${counts}`), ["research→web-research 1/1"], edgesRecord(run));
+  assert.ok(recorded[0].trigger.includes(webQuestionLine), recorded[0].trigger);
+});

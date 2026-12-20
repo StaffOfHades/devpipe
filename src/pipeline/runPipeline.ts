@@ -194,9 +194,32 @@ export async function runPipeline(
     const { executionDirectory, specDirectory, publishArchivePath, taskDescription } = runStart;
     const stageLocation: StageLocation = { specDirectory, workingDirectory: executionDirectory, repositoryPath: workingDirectory };
 
+    // After startRun, not inside it: the call is async, a usage limit must reach the halting
+    // catch below (it needs runStart), and base-commit.md must exist before any halt so the
+    // resume finds it. Fresh runs only — a resume never resummarizes or re-checks (AC7).
+    if (!resumed && issueMarkdown && ticketContextRecord) {
+      const { summaryTriggered, ...capCounts } = ticketContextRecord;
+      ticketContextLog = { ...capCounts, summaryOutcome: "not-triggered", summaryRatio: null };
+      if (summaryTriggered) {
+        runStepTracker.currentStep = ticketSummaryStepName;
+        const summaryHalt = await runTicketSummaryStep(
+          { issueMarkdown, issueExtrasMarkdown, specDirectory, executionDirectory },
+          askTicketSummary,
+          ticketContextLog,
+          stageResults,
+        );
+        if (summaryHalt) {
+          pipelineOutcome = haltPipeline(summaryHalt.haltReason, summaryHalt.detailLines, specDirectory, "plan", persistentResumeFlags);
+          return stageResults;
+        }
+      }
+    }
+
     // specs/0046: the run cap is read once, from the base commit, and the grant a cap halt earned
-    // is recorded before anything else can traverse. Both halt before any model call, resuming
-    // exactly as this invocation was started.
+    // is recorded before anything else can traverse. Both halt before routing and any stage,
+    // resuming exactly as this invocation was started. After the ticket summary, never before:
+    // that step is fresh-runs-only, so a halt ahead of it would leave the resumed run without
+    // issue-summary.md and its run-log ticket context.
     const invocationResumeCommand = resumeCommand(
       specDirectory,
       persistentResumeFlags + (resumeRetryContextFileName ? ` --retry-context ${resumeRetryContextFileName}` : ""),
@@ -225,27 +248,6 @@ export async function runPipeline(
         invocationResumeCommand,
       );
       return stageResults;
-    }
-
-    // After startRun, not inside it: the call is async, a usage limit must reach the halting
-    // catch below (it needs runStart), and base-commit.md must exist before any halt so the
-    // resume finds it. Fresh runs only — a resume never resummarizes or re-checks (AC7).
-    if (!resumed && issueMarkdown && ticketContextRecord) {
-      const { summaryTriggered, ...capCounts } = ticketContextRecord;
-      ticketContextLog = { ...capCounts, summaryOutcome: "not-triggered", summaryRatio: null };
-      if (summaryTriggered) {
-        runStepTracker.currentStep = ticketSummaryStepName;
-        const summaryHalt = await runTicketSummaryStep(
-          { issueMarkdown, issueExtrasMarkdown, specDirectory, executionDirectory },
-          askTicketSummary,
-          ticketContextLog,
-          stageResults,
-        );
-        if (summaryHalt) {
-          pipelineOutcome = haltPipeline(summaryHalt.haltReason, summaryHalt.detailLines, specDirectory, "plan", persistentResumeFlags);
-          return stageResults;
-        }
-      }
     }
 
     if (approvedRouteTier !== undefined) applyApprovedRouteTier(specDirectory, approvedRouteTier);
