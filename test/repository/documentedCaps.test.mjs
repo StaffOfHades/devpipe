@@ -15,7 +15,7 @@ const devpipeRoot = fileURLToPath(new URL("../..", import.meta.url));
 const documentText = (...pathParts) => readFileSync(join(devpipeRoot, ...pathParts), "utf8").replace(/\s+/g, " ");
 const nodesModulePath = "../../dist/pipeline/nodes.js";
 
-test("every document sentence that restates a cap states the constant's value", { todo: true }, async () => {
+test("every document sentence that restates a cap states the constant's value", async () => {
   // specs/0046: the loop-back caps are rows of one table, read here rather than restated.
   const { loopBackEdges, defaultMaximumLoopBacksPerRun } = await import(nodesModulePath);
   const softCapOf = (edgeName) => {

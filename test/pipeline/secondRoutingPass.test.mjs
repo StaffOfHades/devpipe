@@ -336,7 +336,7 @@ test("--implement-model overrides implement's model over the second tier, and th
   assert.deepEqual(stageModels(run, "review"), [sonnetModelIdentifier]);
 });
 
-test("implement's escalation ladder starts at the second tier's model (AC7)", { todo: true }, async () => {
+test("implement's escalation ladder starts at the second tier's model (AC7)", async () => {
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout({ ".devpipe.json": JSON.stringify({ validationCommands: ["exit 1"] }) }),
     firstTier: "standard",

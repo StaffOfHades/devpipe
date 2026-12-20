@@ -212,7 +212,7 @@ async function validateCapHalt() {
 let sharedValidateCapHaltPromise;
 const sharedValidateCapHalt = () => (sharedValidateCapHaltPromise ??= validateCapHalt());
 
-test("the loop-back table holds the four shipped rows with their soft caps, and the run cap defaults to 5 (AC1)", { todo: true }, async () => {
+test("the loop-back table holds the four shipped rows with their soft caps, and the run cap defaults to 5 (AC1)", async () => {
   const { loopBackEdges, defaultMaximumLoopBacksPerRun } = await import(nodesModulePath);
   assert.deepEqual(
     loopBackEdges.map(({ edgeName, fromNode, toNode, softCap }) => ({ edgeName, fromNode, toNode, softCap })),
@@ -227,7 +227,7 @@ test("the loop-back table holds the four shipped rows with their soft caps, and 
   assert.equal(defaultMaximumLoopBacksPerRun, 5);
 });
 
-test("each validate → implement traversal appends one edges.md line: date, edge, edge and run counts, model in force, failing command (AC2)", { todo: true }, async () => {
+test("each validate → implement traversal appends one edges.md line: date, edge, edge and run counts, model in force, failing command (AC2)", async () => {
   const run = await sharedValidateCapHalt();
   assert.deepEqual(stageModels(run, "implement"), [sonnetModelIdentifier, opusModelIdentifier, opusModelIdentifier], describeRun(run));
   const recorded = traversals(run);
@@ -245,7 +245,7 @@ test("each validate → implement traversal appends one edges.md line: date, edg
   }
 });
 
-test("every edges.md write is a code commit in the spec folder's repository (AC2)", { todo: true }, async () => {
+test("every edges.md write is a code commit in the spec folder's repository (AC2)", async () => {
   const run = await sharedValidateCapHalt();
   const subjects = git(run.specDirectory, "log", "--format=%s", "--", "edges.md").split("\n").filter(Boolean);
   assert.ok(subjects.length >= 3, `two traversals and a halt, each committed: ${subjects.join(" | ")}`);
@@ -253,7 +253,7 @@ test("every edges.md write is a code commit in the spec folder's repository (AC2
   assert.equal(git(run.specDirectory, "status", "--porcelain", "--", "edges.md"), "", "nothing left uncommitted");
 });
 
-test("validate → implement at its cap halts naming the edge, both counts and allowances, keeps --retry-context validation.md and the final report (AC4)", { todo: true }, async () => {
+test("validate → implement at its cap halts naming the edge, both counts and allowances, keeps --retry-context validation.md and the final report (AC4)", async () => {
   const run = await sharedValidateCapHalt();
   assert.match(run.outcome, /^halt: /, describeRun(run));
   const halted = haltText(run);
@@ -270,7 +270,7 @@ test("validate → implement at its cap halts naming the edge, both counts and a
   assert.deepEqual(halts(run), ["validate→implement edge 2/2 2/5"], edgesRecord(run));
 });
 
-test("an implement entered through validate → implement shows the edge and run counts against their allowances in its banner (AC7)", { todo: true }, async () => {
+test("an implement entered through validate → implement shows the edge and run counts against their allowances in its banner (AC7)", async () => {
   const run = await sharedValidateCapHalt();
   const implementBanners = bannerLines(run, "implement");
   assert.equal(implementBanners.length, 3, describeRun(run));
@@ -279,7 +279,7 @@ test("an implement entered through validate → implement shows the edge and run
   assert.match(implementBanners[2], /validate→implement 2\/2 · run 2\/5/);
 });
 
-test("lintSpecFolder reports nothing for edges.md, even past the line cap (AC10)", { todo: true }, async () => {
+test("lintSpecFolder reports nothing for edges.md, even past the line cap (AC10)", async () => {
   const run = await validateCapHalt();
   const record = edgesRecord(run);
   const firstTraverseLine = record.split("\n").find((line) => traversePattern.test(line));
@@ -290,7 +290,7 @@ test("lintSpecFolder reports nothing for edges.md, even past the line cap (AC10)
   assert.deepEqual(edgeFindings, []);
 });
 
-test("resuming a cap halt appends one grant line before any traversal, and counting continues from the record (AC3, AC6)", { todo: true }, async () => {
+test("resuming a cap halt appends one grant line before any traversal, and counting continues from the record (AC3, AC6)", async () => {
   const halted = await validateCapHalt();
   assert.deepEqual(eventKinds(halted), ["traverse", "traverse", "halt"], describeRun(halted));
   const resumed = await runDevpipe(resumeOf(halted, "implement", { retryContextFileName: "validation.md" }));
@@ -304,7 +304,7 @@ test("resuming a cap halt appends one grant line before any traversal, and count
   assert.equal(stageModels(resumed, "implement").length, 3, "the tripped retry runs, then the granted batch is spent");
 });
 
-test("a resume after a non-cap halt records no grant, and its counts continue at the recorded N (AC3, AC6)", { todo: true }, async () => {
+test("a resume after a non-cap halt records no grant, and its counts continue at the recorded N (AC3, AC6)", async () => {
   const validationCommand = validationScript(failsOnAttempts([1, 3]));
   const halted = await runDevpipe({ checkoutDirectory: committedCheckout(devpipeConfig({ validationCommands: [validationCommand] })) });
   assert.match(halted.outcome, reviewHaltPattern, describeRun(halted));
@@ -318,7 +318,7 @@ test("a resume after a non-cap halt records no grant, and its counts continue at
   );
 });
 
-test("a traversal followed by an escalation-approval halt is recorded once; its resume adds neither the line again nor a grant (constraint, AC6)", { todo: true }, async () => {
+test("a traversal followed by an escalation-approval halt is recorded once; its resume adds neither the line again nor a grant (constraint, AC6)", async () => {
   const validationCommand = validationScript(failsOnAttempts([1, 2]));
   const checkoutDirectory = committedCheckout(devpipeConfig({ validationCommands: [validationCommand] }));
   const halted = await runDevpipe({
@@ -339,7 +339,7 @@ test("a traversal followed by an escalation-approval halt is recorded once; its 
   assert.deepEqual(eventKinds(resumed), ["traverse", "traverse", "traverse"], edgesRecord(resumed));
 });
 
-test("the per-run cap halts across two different edges while neither edge is at its allowance (AC5, AC9)", { todo: true }, async () => {
+test("the per-run cap halts across two different edges while neither edge is at its allowance (AC5, AC9)", async () => {
   const validationCommand = validationScript(failsOnAttempts([1, 3]));
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(devpipeConfig({ validationCommands: [validationCommand], maximumLoopBacksPerRun: 2 })),
@@ -357,7 +357,7 @@ test("the per-run cap halts across two different edges while neither edge is at 
   assert.deepEqual(halts(run), ["validate→implement run 1/2 2/2"], edgesRecord(run));
 });
 
-test("the run cap comes from the base commit's .devpipe.json; a run-cap grant grows the run allowance by it, an edge also at its allowance by its own cap (AC5, AC6)", { todo: true }, async () => {
+test("the run cap comes from the base commit's .devpipe.json; a run-cap grant grows the run allowance by it, an edge also at its allowance by its own cap (AC5, AC6)", async () => {
   const validationCommand = validationScript(failsEveryTime);
   const checkoutDirectory = committedCheckout(devpipeConfig({ validationCommands: [validationCommand], maximumLoopBacksPerRun: 1 }));
   const fable = { implementModelOverride: fableModelIdentifier };
@@ -378,7 +378,7 @@ test("the run cap comes from the base commit's .devpipe.json; a run-cap grant gr
   assert.deepEqual(eventKinds(runCapAgain), ["traverse", "halt", "grant", "traverse", "halt", "grant", "traverse", "halt"]);
 });
 
-test("a present but invalid maximumLoopBacksPerRun halts naming the key and value, never a skipped cap (AC5)", { todo: true }, async () => {
+test("a present but invalid maximumLoopBacksPerRun halts naming the key and value, never a skipped cap (AC5)", async () => {
   for (const invalidRunCap of [0, "3"]) {
     const validationCommand = validationScript(failsEveryTime);
     const run = await runDevpipe({
@@ -391,7 +391,7 @@ test("a present but invalid maximumLoopBacksPerRun halts naming the key and valu
   }
 });
 
-test("an unchanged validation failure halts as a stall before escalation, recording nothing (AC8)", { todo: true }, async () => {
+test("an unchanged validation failure halts as a stall before escalation, recording nothing (AC8)", async () => {
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(devpipeConfig({ validationCommands: [validationScript(failsUnchanged)] })),
   });
@@ -407,7 +407,7 @@ test("an unchanged validation failure halts as a stall before escalation, record
   assert.match(readFileSync(join(run.specDirectory, "validation.md"), "utf8"), /not ok 1 - clamp bounds value/);
 });
 
-test("the first validate failure after a resume is never a stall, and a stall halt earns no grant (AC8, AC6)", { todo: true }, async () => {
+test("the first validate failure after a resume is never a stall, and a stall halt earns no grant (AC8, AC6)", async () => {
   const stalled = await runDevpipe({
     checkoutDirectory: committedCheckout(devpipeConfig({ validationCommands: [validationScript(failsUnchanged)] })),
   });
@@ -418,7 +418,7 @@ test("the first validate failure after a resume is never a stall, and a stall ha
   assert.deepEqual(eventKinds(resumed), ["traverse", "traverse"], edgesRecord(resumed));
 });
 
-test("a malformed edges.md halts naming the file, never read as zero (AC9)", { todo: true }, async () => {
+test("a malformed edges.md halts naming the file, never read as zero (AC9)", async () => {
   const validationCommand = validationScript(failsOnAttempts([2]));
   const halted = await runDevpipe({ checkoutDirectory: committedCheckout(devpipeConfig({ validationCommands: [validationCommand] })) });
   assert.match(halted.outcome, reviewHaltPattern, describeRun(halted));
@@ -430,7 +430,7 @@ test("a malformed edges.md halts naming the file, never read as zero (AC9)", { t
   assert.deepEqual(stageNames(resumed), [], "no implement run on an unreadable record");
 });
 
-test("a hand-deleted edges.md resets the counts, commits as a human edit and is not announced to the next stage (constraint)", { todo: true }, async () => {
+test("a hand-deleted edges.md resets the counts, commits as a human edit and is not announced to the next stage (constraint)", async () => {
   const halted = await validateCapHalt();
   assert.ok(existsSync(edgesPath(halted)), describeRun(halted));
   rmSync(edgesPath(halted));
@@ -443,7 +443,7 @@ test("a hand-deleted edges.md resets the counts, commits as a human edit and is 
   assert.deepEqual(traversals(resumed).map(({ edgeCount, runCount }) => `${edgeCount}/${runCount}`), ["1/1", "2/2"]);
 });
 
-test("review → implement → review → implement through the fake CLI halts at the cap with the VERDICT lines and --retry-context review.md (AC4, AC9)", { todo: true }, async () => {
+test("review → implement → review → implement through the fake CLI halts at the cap with the VERDICT lines and --retry-context review.md (AC4, AC9)", async () => {
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(),
     stages: { ...throughResearch, review: requestChangesReview },
@@ -471,7 +471,7 @@ test("review → implement → review → implement through the fake CLI halts a
   assert.deepEqual(halts(run), ["review→implement edge 2/2 2/5"]);
 });
 
-test("review banners show the round number and implement banners the review → implement counts (AC7)", { todo: true }, async () => {
+test("review banners show the round number and implement banners the review → implement counts (AC7)", async () => {
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(),
     stages: { ...throughResearch, review: requestChangesReview },
@@ -484,7 +484,7 @@ test("review banners show the round number and implement banners the review → 
   assert.match(implementBanners[2], /review→implement 2\/2 · run 2\/5/);
 });
 
-test("plan → web-research is recorded once, and a second NEEDS-WEB round halts at its cap with the unresolved lines (AC4)", { todo: true }, async () => {
+test("plan → web-research is recorded once, and a second NEEDS-WEB round halts at its cap with the unresolved lines (AC4)", async () => {
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(),
     stages: {
@@ -504,7 +504,7 @@ test("plan → web-research is recorded once, and a second NEEDS-WEB round halts
   assert.match(bannerLines(run, "web-research")[0] ?? "", /plan→web-research 1\/1 · run 1\/5/);
 });
 
-test("a --stages run records its NEEDS-WEB round and the next --stages run counts it; its validate failure records nothing (AC1, AC9)", { todo: true }, async () => {
+test("a --stages run records its NEEDS-WEB round and the next --stages run counts it; its validate failure records nothing (AC1, AC9)", async () => {
   const checkoutDirectory = committedCheckout(devpipeConfig({ validationCommands: [validationScript(failsEveryTime)] }));
   const webResearchAnswer = { write: { "web-research.md": "# Web research\n\n- Math.min coerces strings to numbers.\n" } };
   const firstRound = await runDevpipe({
