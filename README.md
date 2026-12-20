@@ -98,7 +98,9 @@ Gotchas on a first run:
   validation commands fail on a missing binary that no code change fixes.
 - devpipe's own `npm test` needs a git checkout: one repository test lists
   files with `git ls-files`, so it fails in a source archive downloaded
-  without `.git`. Clone the repository instead.
+  without `.git`. `npm run release` needs one too: it stamps the snapshot
+  with the commit it was built from, and refuses a working tree with
+  uncommitted changes. Clone the repository instead.
 
 The run works in its own git worktree and branch; your checkout is never
 touched. In a terminal it waits for your `approve` at the plan stage and,
@@ -259,7 +261,8 @@ The global `devpipe` that `npm link` installs runs `release/`, not `dist/`:
 `npm run release` compiles into that folder and copies the prompts and
 bundled skills beside the code, with the commit it was built from. Building,
 testing or switching branches in the checkout leaves the installed command
-alone; it changes only on the next `npm run release`. `devpipe eval` is the
+alone; it changes only on the next `npm run release`, which refuses a
+working tree with uncommitted changes. `devpipe eval` is the
 exception — it runs from the checkout (`npm run pipeline -- eval`), since it
 measures the prompts being edited. The snapshot still loads the Agent SDK
 from the checkout's `node_modules`.
@@ -267,7 +270,8 @@ from the checkout's `node_modules`.
 `git config core.hooksPath .githooks` (once per clone, optional) turns on a
 `post-merge` hook that releases whenever a plain `git pull` or merge moves
 master, with `npm ci` first when the lockfile changed; `git pull --rebase`
-does not fire it.
+does not fire it. Pull while no devpipe run is in flight when the lockfile
+changed: `npm ci` empties the `node_modules` a running command loads from.
 
 Auth follows the Claude Code CLI that `query()` spawns: `ANTHROPIC_API_KEY` if set (per-token billing), else the claude.ai subscription login from `claude login` (`claude setup-token` → `CLAUDE_CODE_OAUTH_TOKEN` for headless machines). On a subscription, reported costs are API-equivalent, not billed, and hitting a plan usage limit halts the run with a resume command. `DEVPIPE_CLAUDE_BINARY=~/.local/bin/claude` runs the installed CLI instead of the SDK-bundled copy — one version, one login.
 

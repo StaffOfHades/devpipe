@@ -14,5 +14,10 @@ test("the committed specs index is what the renderer writes from the committed s
   const entries = readdirSync(specsRoot)
     .filter((fileName) => summaryFileNamePattern.test(fileName))
     .map((fileName) => summaryIndexEntry(fileName, readFileSync(join(specsRoot, fileName), "utf8")));
-  assert.equal(readFileSync(join(specsRoot, "index.md"), "utf8"), renderSpecsIndex(entries));
+  assert.equal(
+    readFileSync(join(specsRoot, "index.md"), "utf8"),
+    renderSpecsIndex(entries),
+    "specs/index.md differs from this branch's rendering. If a devpipe run rewrote it, the installed release renders the old shape: " +
+      "restore the index, and run `npm run release` once the renderer change is merged",
+  );
 });

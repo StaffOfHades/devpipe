@@ -35,5 +35,9 @@ test("every test file is one the test script's glob runs", () => {
       !runByTestScript(path) &&
       (path.startsWith("test/") || looksLikeTestFile(path)),
   );
-  assert.deepEqual(unrunFiles, []);
+  assert.deepEqual(
+    unrunFiles,
+    [],
+    "npm test runs only test/**/*.test.mjs: rename each listed file to end .test.mjs under test/, or move a helper or test double to test/helpers/",
+  );
 });

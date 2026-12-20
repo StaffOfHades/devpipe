@@ -12,7 +12,7 @@ export const devpipeUsageText =
   "       devpipe cleanup [NNNN-slug ...] [--dry-run] [--force]\n" +
   '       devpipe observe "<text>" [--spec NNNN-slug]    log friction in devpipe itself (-- before text starting with -)\n' +
   "       devpipe observe --list | --filed <id> <issue-ref>\n" +
-  "       devpipe eval [--only <name>] [--kind router|stage|summary]\n" +
+  "       devpipe eval [--only <name>] [--kind router|stage|summary]    from a devpipe checkout only: npm run pipeline -- eval\n" +
   "       devpipe --help";
 
 export function isHelpRequested(commandLineArguments: string[]): boolean {

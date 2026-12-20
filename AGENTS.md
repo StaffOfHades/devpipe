@@ -45,7 +45,7 @@ One line per file or source folder: what it owns. Behavior detail lives in the c
 - `.claude/skills/spec-authoring`, `.claude/skills/code-search`, `.claude/skills/observations` — skills stages load inside target repos
 - `skills/devpipe-handoff/SKILL.md` — user-level skill: conversation → devpipe command
 - `docs/open-items.md` — what is unverified live, accepted limits and costs; read on demand, never imported
-- `test/<folder>/*.test.mjs` — free unit suite for the deterministic layer, a file in the folder of the highest source layer it exercises; `test/repository/` checks the repository itself (layer order, documented caps, bundled skills, test file names, specs index, eval fixture suites); `test/helpers/` holds the fake CLIs and in-memory contracts; agent behavior belongs to the eval harness
+- `test/<folder>/*.test.mjs` — free unit suite for the deterministic layer, a file in the folder of the highest source layer it exercises; `test/repository/` checks the repository itself (layer order, documented caps, bundled skills, test file names, specs index, eval fixture suites, release snapshot); `test/helpers/` holds the fake CLIs and in-memory contracts, and is the only place under `test/` for a file not ending `.test.mjs` — the name guard fails on any other; agent behavior belongs to the eval harness
 - `specs/NNNN-slug.md`, `specs/index.md` — one committed summary per shipped spec; full requirements live in the spec's GitHub issue
 - `.github/ISSUE_TEMPLATE/spec.md` — requirements template for a new spec issue
 - `scripts/release.mjs` — `npm run release`: the snapshot the global `devpipe` runs (`release/`, ignored) — compiled code, prompts, bundled skills, `release-commit`; `dist/` is the checkout's build for tests and evals
