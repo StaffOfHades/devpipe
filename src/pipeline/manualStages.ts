@@ -8,7 +8,7 @@ import type { Forge } from "../forge/forge.js";
 import { writeSpecFile } from "../specification/specRepository.js";
 import { validationFileName, webResearchFileName } from "../specification/specFileNames.js";
 import { type PipelineNodeName, webResearchEdgeFrom } from "./nodes.js";
-import { loopBackDecision } from "./edgeRecord.js";
+import { loopBackAllowance, recordLoopBackTraversal } from "./edgeRecord.js";
 import { recordedBaseCommitSha } from "./baseCommit.js";
 import { stageSessionPrompt } from "./stagePrompt.js";
 import { runValidationNode } from "./validation.js";
