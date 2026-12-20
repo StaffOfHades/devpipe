@@ -32,8 +32,8 @@ import {
 import { extractMarkerLines } from "../specification/specMarkers.js";
 import type { RunCollaborators, TicketContextRecord } from "../tracker/tracker.js";
 import { askTicketSummary as askTicketSummaryModel, ticketSummaryStepName } from "../routing/ticketSummary.js";
-import { type PipelineNodeName, pipelineNodeNames, nodeAfter, webResearchEdgeFrom } from "./nodes.js";
-import { grantAfterCapHalt, loopBackDecision } from "./edgeRecord.js";
+import { type LoopBackEdgeName, type PipelineNodeName, pipelineNodeNames, nodeAfter, webResearchEdgeFrom } from "./nodes.js";
+import { grantAfterCapHalt, loopBackAllowance, loopBackDecision, recordLoopBackTraversal } from "./edgeRecord.js";
 import { recordedBaseCommitSha } from "./baseCommit.js";
 import { stageSessionPrompt } from "./stagePrompt.js";
 import {
