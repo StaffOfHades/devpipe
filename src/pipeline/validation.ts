@@ -200,14 +200,20 @@ export function normalizedFailureReport(failureReport: string): string {
 // The report keeps only an output tail, which unchanged lines (coverage rows, totals) can fill
 // while the failure above them moved, so a stall also needs a worktree implement left as it
 // was. Implement's writes are checkpoint commits, so HEAD carries nearly every change; the
-// status and the uncommitted diff catch what the hook did not commit.
-export function worktreeFingerprint(workingDirectory: string): string {
-  const uncommittedDiffHash = createHash("sha256")
-    .update(gitRawOutput(workingDirectory, ["diff", "HEAD", "--binary"]))
-    .digest("hex");
-  return [
-    gitRawOutput(workingDirectory, ["rev-parse", "HEAD"]).trim(),
-    gitRawOutput(workingDirectory, ["status", "--porcelain=v1", "--untracked-files=all"]),
-    uncommittedDiffHash,
-  ].join("\n");
+// status and the uncommitted diff catch what the hook did not commit. Both can pass 1 MB when
+// the tests rewrite a fixture or leave many untracked files, so they get validation's buffer.
+// No fingerprint (a git failure, or output past even that) never matches, so it is no stall:
+// a missed stall only spends a retry the cap bounds, a crash here would end the run.
+export function worktreeFingerprint(workingDirectory: string): string | undefined {
+  const outputHash = (gitArguments: string[]) =>
+    createHash("sha256").update(gitRawOutput(workingDirectory, gitArguments, validationOutputBufferBytes)).digest("hex");
+  try {
+    return [
+      gitRawOutput(workingDirectory, ["rev-parse", "HEAD"]).trim(),
+      outputHash(["status", "--porcelain=v1", "--untracked-files=all"]),
+      outputHash(["diff", "HEAD", "--binary"]),
+    ].join("\n");
+  } catch {
+    return undefined;
+  }
 }

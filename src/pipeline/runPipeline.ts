@@ -360,7 +360,7 @@ export async function runPipeline(
     let currentNode: PipelineNodeName = startNode ?? "plan";
     let retryContextFileName: string | undefined = resumeRetryContextFileName;
     let requirementsRoutingAsked = false;
-    let previousValidationFailure: { normalizedReport: string; worktreeState: string } | undefined;
+    let previousValidationFailure: { normalizedReport: string; worktreeState: string | undefined } | undefined;
     let pendingLoopBackNote: string | undefined;
     let pendingWebResearchTraversal: { edgeName: LoopBackEdgeName; triggerText: string } | undefined;
     // Re-derived once the second rating applies, before implement can have run or escalated.
@@ -472,6 +472,7 @@ export async function runPipeline(
       };
       if (
         validationFailure.normalizedReport === previousValidationFailure?.normalizedReport &&
+        validationFailure.worktreeState !== undefined &&
         validationFailure.worktreeState === previousValidationFailure.worktreeState
       ) {
         writeSpecFile(specDirectory, validationFileName, `# Validation failures (unchanged)\n\n${validationOutcome.failureReport}\n`);

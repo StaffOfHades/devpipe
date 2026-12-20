@@ -17,7 +17,7 @@ process.env.DEVPIPE_OBSERVATIONS_LOG = join(mkdtempSync(join(tmpdir(), "devpipe-
 delete process.env.MILVUS_ADDRESS;
 const fakeClaude = installFakeStageClaude();
 
-const { normalizedFailureReport } = await import("../../dist/pipeline/validation.js");
+const { normalizedFailureReport, worktreeFingerprint } = await import("../../dist/pipeline/validation.js");
 const { sonnetModelIdentifier, opusModelIdentifier } = await import("../../dist/routing/router.js");
 
 const taskText = "Add a clamp function constraining a number to an inclusive range.";
@@ -355,4 +355,24 @@ test("an identical validation failure after an implement retry that changed the 
   assert.deepEqual(run.stageNames, ["plan", "research", "implement", "implement", "implement"], describeRun(run));
   assert.match(run.haltText, /unchanged/, "the retry that changed nothing is the stall");
   assert.deepEqual(recordedEvents(run), ["traverse validate→implement · edge 1 · run 1", "traverse validate→implement · edge 2 · run 2"]);
+});
+
+// PR #81 review 6: the fingerprint read the uncommitted diff through git's default 1 MB buffer.
+const writesLargeFixture = `writeFileSync("fixture.bin", Buffer.alloc(3 * 1024 * 1024, attempt)); ${failsEveryTime}`;
+
+test("a failed validation that leaves over 1 MB of uncommitted output still loops back to implement (review 6)", async () => {
+  const run = await runDevpipe({
+    checkoutDirectory: committedCheckout({ ...validationConfig(writesLargeFixture), "fixture.bin": "small\n" }),
+  });
+  assert.deepEqual(run.stageNames, ["plan", "research", "implement", "implement", "implement"], describeRun(run));
+  assert.match(run.outcome, /^halt: validation still failing/, describeRun(run));
+  assert.deepEqual(recordedEvents(run).slice(0, 2), ["traverse validate→implement · edge 1 · run 1", "traverse validate→implement · edge 2 · run 2"]);
+});
+
+test("the worktree fingerprint reads a diff over 1 MB, and a git failure yields no fingerprint (review 6)", () => {
+  const checkoutDirectory = committedCheckout({ "fixture.bin": "small\n" });
+  writeFileSync(join(checkoutDirectory, "fixture.bin"), Buffer.alloc(3 * 1024 * 1024, 1));
+  assert.equal(typeof worktreeFingerprint(checkoutDirectory), "string");
+  assert.equal(worktreeFingerprint(checkoutDirectory), worktreeFingerprint(checkoutDirectory), "an unchanged worktree keeps its fingerprint");
+  assert.equal(worktreeFingerprint(mkdtempSync(join(tmpdir(), "devpipe-not-a-repository-"))), undefined);
 });
