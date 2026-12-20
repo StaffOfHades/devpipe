@@ -424,7 +424,8 @@ test("a malformed edges.md halts naming the file, never read as zero (AC9)", { t
   assert.match(halted.outcome, reviewHaltPattern, describeRun(halted));
   writeFileSync(join(halted.specDirectory, "edges.md"), "# Loop-back record (code-written; a hand edit binds)\n\n- three loops happened, trust me\n");
   const resumed = await runDevpipe(resumeOf(halted, "validate"));
-  assert.match(resumed.outcome, /^halt: .*edges\.md/, describeRun(resumed));
+  assert.match(resumed.outcome, /^halt: /, describeRun(resumed));
+  assert.match(haltText(resumed), /edges\.md/);
   assert.match(haltText(resumed), /three loops happened, trust me/, "names the bad line");
   assert.deepEqual(stageNames(resumed), [], "no implement run on an unreadable record");
 });
