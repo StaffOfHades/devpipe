@@ -443,25 +443,32 @@ export async function runPipeline(
       const validationOutcome = runValidationNode(executionDirectory, recordedBaseCommitSha(specDirectory));
       if (validationOutcome.passed) {
         // A pass between two failures means implement moved: the next failure starts fresh.
-        previousNormalizedFailureReport = undefined;
+        previousValidationFailure = undefined;
         currentNode = "review";
         continue;
       }
       // AC8: a retry that changed nothing in the failure halts before it spends a loop-back or
-      // an escalation; the first failure of an invocation has nothing to compare against.
-      const normalizedReport = normalizedFailureReport(validationOutcome.failureReport);
-      if (normalizedReport === previousNormalizedFailureReport) {
+      // an escalation; the first failure of an invocation has nothing to compare against. Both
+      // the report and the worktree must be unchanged: the report is only an output tail.
+      const validationFailure = {
+        normalizedReport: normalizedFailureReport(validationOutcome.failureReport),
+        worktreeState: worktreeFingerprint(executionDirectory),
+      };
+      if (
+        validationFailure.normalizedReport === previousValidationFailure?.normalizedReport &&
+        validationFailure.worktreeState === previousValidationFailure.worktreeState
+      ) {
         writeSpecFile(specDirectory, validationFileName, `# Validation failures (unchanged)\n\n${validationOutcome.failureReport}\n`);
         pipelineOutcome = haltPipeline(
-          "validation failure unchanged since the previous attempt — the last implement retry changed nothing it checks",
+          "validation failure unchanged since the previous attempt — the last implement retry changed nothing in the worktree or the failure",
           [validationOutcome.failureReport],
           specDirectory,
           "implement",
-          `${persistentResumeFlags} --retry-context validation.md`,
+          implementResumeFlagsInForce(validationFileName),
         );
         return stageResults;
       }
-      previousNormalizedFailureReport = normalizedReport;
+      previousValidationFailure = validationFailure;
       const validateLoopBack = loopBackDecision(specDirectory, maximumLoopBacksPerRun, "validate→implement", {
         triggerText: validationOutcome.failingCheckNames.join(", "),
         implementModelIdentifier,
