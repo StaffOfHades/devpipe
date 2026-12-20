@@ -1,0 +1,12 @@
+#!/bin/sh
+# The global devpipe (npm link) runs the release/ snapshot, which only `npm run release`
+# rewrites. Releasing when master moves keeps the next run on merged code; other branches
+# are left alone, so merging master into a work branch does not put that branch behind
+# the global command.
+[ "$(git rev-parse --abbrev-ref HEAD)" = "master" ] || exit 0
+
+# ORIG_HEAD is the commit the merge started from.
+if ! git diff --quiet ORIG_HEAD HEAD -- package-lock.json; then
+  npm ci || exit 1
+fi
+npm run release

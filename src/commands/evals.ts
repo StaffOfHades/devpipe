@@ -788,6 +788,11 @@ function reportRouterEvals(currentRouterResults: EvalResult[]): void {
 }
 
 export async function runEvalHarness(selection: EvalSelection = {}): Promise<boolean> {
+  // A release snapshot carries no evals: they measure the prompts and code being edited,
+  // and append to the checkout's committed results file.
+  if (!existsSync(join(evalsRoot, "tasks"))) {
+    throw new Error("devpipe eval runs from a devpipe checkout, not from the installed release: npm run build && npm run pipeline -- eval");
+  }
   const evalDefinitions = loadEvalDefinitions(join(evalsRoot, "tasks"), selection);
   const harnessRunId = new Date().toISOString();
   const harnessDevpipeVersion = devpipeVersion();

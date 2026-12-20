@@ -66,11 +66,11 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 ### Repository and docs
 
-- Public release (0045, 2026-12-19): the README's mermaid diagram and quick start (`npm link`, a first run in a foreign repository) were never run on a clean machine.
+- Public release (0045, 2026-12-19): the README's mermaid diagram and quick start (`npm link`, a first run in a foreign repository) were never run on a clean machine; the `post-merge` release hook has not fired on a real pull, and no run has gone through a `release/` snapshot.
 
 ## Accepted limits and costs
 
-- Public release (0045): the README's figures table (line, test and eval counts, run cost) is hand-written and no test checks it. `devpipeVersion` hashes in `evals/results.jsonl` from before the 2026-12-19 history rewrite name commits outside the published history; the file is append-only and stays as written.
+- Public release (0045): the README's figures table (line and eval counts, run cost) is hand-written and no test checks it. `npm test` fails outside a git checkout (a source archive without `.git`): the test-name guard lists files with `git ls-files`. A devpipe run whose tdd stage adds or changes a test inside `evals/fixtures/` halts at the red check — the test script's glob leaves fixture suites out and the nested fixture run carries no tdd reporter — so fixture tests are written by hand. Eval fixtures that declare dependencies are skipped by `evalFixtures.test.mjs`, their baseline unchecked. `devpipeVersion` hashes in `evals/results.jsonl` from before the 2026-12-19 history rewrite name commits outside the published history; the file is append-only and stays as written.
 - Haiku rewrites the summary 2–3 times per merge-request stage, each a checkpoint commit.
 - A heredoc or quoted text containing a denied command name is refused.
 - Ticket summary (0031): the summary eval's fixture is 2.2 KB, below the 10000-character trigger, so no eval covers a summary of the size real runs make; the router rates model-written text, so a lossy summary can change the tier (issue.md stays the record plan trusts).

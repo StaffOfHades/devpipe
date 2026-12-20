@@ -52,7 +52,7 @@ decisions, accepted costs, what was verified and what was not.
 | | |
 |---|---|
 | Source | about 10,700 lines of TypeScript, one runtime dependency |
-| Unit suite | 456 tests over the deterministic layer, free to run |
+| Unit suite | the deterministic layer, free to run and run by CI on every pull request |
 | Evals | 25 tasks for agent behavior, results committed in `evals/results.jsonl` |
 | Cost of a run | $6 to $32 per merged change on this repository, halts and resumes included (API-equivalent, run log 2026-11 to 2026-12) |
 | Forges and trackers | GitHub, GitLab, Bitbucket; Jira |
@@ -74,7 +74,7 @@ login: `gh auth login`, `glab auth login`, or Bitbucket credentials.
 
 ```bash
 git clone https://github.com/StaffOfHades/devpipe.git && cd devpipe
-npm install && npm run build && npm link
+npm install && npm run release && npm link
 
 cd /path/to/your/repo     # needs two committed files, see below
 devpipe "add rate limiting to the API"
@@ -88,6 +88,17 @@ is cut from HEAD: `.claude/settings.json` allowlisting the stage tools, and
 opens its merge request with nothing validated. tdd also needs a test
 framework it knows: node:test, jest on jest-circus, vitest, or RSpec via
 rspec-rails.
+
+Gotchas on a first run:
+
+- The worktree holds only what git tracks, so it starts without installed
+  dependencies (`node_modules`, a bundle path). A target whose validation
+  needs them names the install in `setupCommands` (`npm ci`, `bundle
+  install`), which runs once when the worktree is created; without it the
+  validation commands fail on a missing binary that no code change fixes.
+- devpipe's own `npm test` needs a git checkout: one repository test lists
+  files with `git ls-files`, so it fails in a source archive downloaded
+  without `.git`. Clone the repository instead.
 
 The run works in its own git worktree and branch; your checkout is never
 touched. In a terminal it waits for your `approve` at the plan stage and,
@@ -218,7 +229,7 @@ devpipe ticket-note <ticket-ref> --spec <NNNN-slug>
 devpipe cleanup [NNNN-slug ...] [--dry-run] [--force]
 devpipe observe "<text>" [--spec NNNN-slug]
 devpipe observe --list | --filed <id> <issue-ref>
-devpipe eval [--only <name>] [--kind router|stage|summary]
+npm run pipeline -- eval [--only <name>] [--kind router|stage|summary]   # from the checkout
 ```
 
 `devpipe observe` adds your own note on devpipe friction to the observations
@@ -243,6 +254,20 @@ npm test    # builds, then node --test over test/**/*.test.mjs — the free
 node --test test/tdd/tdd.test.mjs   # one file, after a build; arguments
             # after `npm test --` add to the glob, they do not narrow it
 ```
+
+The global `devpipe` that `npm link` installs runs `release/`, not `dist/`:
+`npm run release` compiles into that folder and copies the prompts and
+bundled skills beside the code, with the commit it was built from. Building,
+testing or switching branches in the checkout leaves the installed command
+alone; it changes only on the next `npm run release`. `devpipe eval` is the
+exception — it runs from the checkout (`npm run pipeline -- eval`), since it
+measures the prompts being edited. The snapshot still loads the Agent SDK
+from the checkout's `node_modules`.
+
+`git config core.hooksPath .githooks` (once per clone, optional) turns on a
+`post-merge` hook that releases whenever a plain `git pull` or merge moves
+master, with `npm ci` first when the lockfile changed; `git pull --rebase`
+does not fire it.
 
 Auth follows the Claude Code CLI that `query()` spawns: `ANTHROPIC_API_KEY` if set (per-token billing), else the claude.ai subscription login from `claude login` (`claude setup-token` → `CLAUDE_CODE_OAUTH_TOKEN` for headless machines). On a subscription, reported costs are API-equivalent, not billed, and hitting a plan usage limit halts the run with a resume command. `DEVPIPE_CLAUDE_BINARY=~/.local/bin/claude` runs the installed CLI instead of the SDK-bundled copy — one version, one login.
 
