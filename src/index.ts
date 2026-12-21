@@ -157,8 +157,9 @@ async function main(): Promise<void> {
   rejectUnrecognizedFlags(commandLineArguments);
 
   const onlyStages = stagesFlagValue?.split(",");
-  if (fromFlagValue && !pipelineNodeNames.includes(fromFlagValue as PipelineNodeName)) {
-    console.error(`--from must be one of: ${pipelineNodeNames.join(", ")}`);
+  const runShapeRefusal = (onlyStages && listedStagesRefusal(onlyStages)) || (fromFlagValue && startNodeRefusal(fromFlagValue));
+  if (runShapeRefusal) {
+    console.error(runShapeRefusal);
     process.exit(1);
   }
   if (fromFlagValue && !specFlagValue) {
