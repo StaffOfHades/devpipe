@@ -1,19 +1,12 @@
-import { join } from "node:path";
-import { stageDefinitionByName } from "../stage/stages.js";
-import { formatStageBanner } from "../platform/terminal.js";
 import { UsageLimitReachedError } from "../agent/claudeCli.js";
 import {
   classifyRequirementsComplexity,
   classifyTaskComplexity,
   isComplexityTier,
-  modelForStageAtTier,
-  requirementsRoutingStepName,
-  resolveRetryStep,
-  parseComplexityTier,
   type ComplexityTier,
 } from "../routing/router.js";
 import type { StageRunResult } from "../stage/stageSession.js";
-import { readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
+import { readSpecArtifact } from "../specification/specRepository.js";
 import { appendRunLogEntry, type RunLogTicketContext } from "../run/runLog.js";
 import {
   installRunInterruptListeners,
@@ -23,19 +16,12 @@ import {
   RunInterruptedError,
 } from "../platform/runInterruption.js";
 import { recordedFirstRatingTier, routerInputForRun, type RoutingDecision } from "../routing/routerInput.js";
-import {
-  complexityFileName,
-  reviewFileName,
-  validationFileName,
-  webResearchFileName,
-} from "../specification/specFileNames.js";
-import { extractMarkerLines } from "../specification/specMarkers.js";
+import { complexityFileName } from "../specification/specFileNames.js";
 import type { RunCollaborators, TicketContextRecord } from "../tracker/tracker.js";
 import { askTicketSummary as askTicketSummaryModel, ticketSummaryStepName } from "../routing/ticketSummary.js";
-import { type LoopBackEdgeName, type PipelineNodeName, pipelineNodeNames, nodeAfter, webResearchEdgeFrom } from "./nodes.js";
-import { grantAfterCapHalt, loopBackAllowance, loopBackDecision, recordLoopBackTraversal } from "./edgeRecord.js";
+import type { PipelineNodeName } from "./nodes.js";
+import { grantAfterCapHalt } from "./edgeRecord.js";
 import { recordedBaseCommitSha } from "./baseCommit.js";
-import { stageSessionPrompt } from "./stagePrompt.js";
 import {
   nextSpecDirectoryName,
   type RunStepTracker,
@@ -43,22 +29,19 @@ import {
   startRun,
   runLogLineFor,
 } from "./runStart.js";
-import { normalizedFailureReport, readLoopBackRunCap, runValidationNode, worktreeFingerprint } from "./validation.js";
-import { stageSkippedAtTier, announceTrivialTierSkip } from "./tierSkip.js";
-import { nodeEntryHaltDecision, nodeExitHaltDecision, webQuestionDocuments, unansweredWebQuestions } from "./gates.js";
-import { stageRunsInteractively, type StageLocation, runAgentNode } from "./agentNode.js";
-import { publishAfterMergeRequest, publishOrDeferTicketNote } from "./publishStep.js";
-import { issueResumeFlagsOf, haltPipeline, haltWithResumeCommand, resumeCommand, usageLimitHaltDetail } from "./halt.js";
-import { implementResumeFlagsAfterPreemptedReviewEdge, reviewGateBeforeVerdictEdge } from "./reviewGate.js";
-import { haltManualStagesOnUsageLimit, runManualStageSequence } from "./manualStages.js";
-import { runTicketSummaryStep } from "./ticketSummaryStep.js";
+import { readLoopBackRunCap } from "./validation.js";
 import {
-  resolveComplexityTier,
-  type RequirementsRoutingHalt,
-  requirementsRoutingState,
-  applyApprovedRouteTier,
-  resolveRequirementsTier,
-} from "../routing/tierResolution.js";
+  haltManualStagesOnUsageLimit,
+  haltPipeline,
+  haltWithResumeCommand,
+  persistentResumeFlagsOf,
+  resumeCommand,
+  usageLimitHaltDetail,
+} from "./halt.js";
+import { runTicketSummaryStep } from "./ticketSummaryStep.js";
+import { resolveComplexityTier, applyApprovedRouteTier } from "../routing/tierResolution.js";
+import { pipelineTransitionTable, type TransitionRow } from "./transitionTable.js";
+import { type RunContext, runTransitionTable } from "./transitionInterpreter.js";
 
 export interface RunPipelineOptions {
   onlyStages?: string[];
