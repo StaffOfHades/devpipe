@@ -40,7 +40,7 @@ import {
 } from "./halt.js";
 import { runTicketSummaryStep } from "./ticketSummaryStep.js";
 import { resolveComplexityTier, applyApprovedRouteTier } from "../routing/tierResolution.js";
-import { pipelineTransitionTable, type TransitionRow } from "./transitionTable.js";
+import { listedStagesRefusal, pipelineTransitionTable, startNodeRefusal, type TransitionRow } from "./transitionTable.js";
 import { type RunContext, runTransitionTable } from "./transitionInterpreter.js";
 
 export interface RunPipelineOptions {
