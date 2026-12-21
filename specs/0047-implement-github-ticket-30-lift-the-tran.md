@@ -48,4 +48,5 @@ The interpreter keeps the old per-node phase order: routing check, step tracker,
 - 2026-12-20, unit suite (`npm test`), review round 2: 522 pass, 0 fail. Round 1 had 515; the seven new tests cover the two refusals, the NEEDS-WEB round-skip line for plan and research, and the resolver refusal on merge-request.
 - Two stage-gate tests were rewritten; each keeps its outcomes, and the gate-caller check names more guards. No other existing test changed.
 - 2026-12-20, full eval pass (`devpipe eval`) at 420fe73, live: 25 of 25 pass, $4.59 — 11 stage tasks, the summary task, 13 router tasks. Results in `evals/results.jsonl`. The pass predates round 2's CLI and resolver refusals, which are unit-tested only.
+- 2026-12-20, the 11 stage evals at 91321e6 (round 2), live, $4.34: 10 pass; `add-average-function` completed with the expected verdict and checks and failed only the format lint, on a wrapped review.md line starting with the word DECIDED. Its one rerun passed ($1.58). The router and summary evals were not rerun; round 2 changed no code they call. The refusals themselves fire in no eval.
 - No prompt or skill changed, so no regression eval was added.
