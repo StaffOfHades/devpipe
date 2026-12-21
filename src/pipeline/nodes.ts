@@ -40,14 +40,10 @@ export function loopBackEdgeNamed(edgeName: string): LoopBackEdge | undefined {
   return loopBackEdges.find((loopBackEdge) => loopBackEdge.edgeName === edgeName);
 }
 
-// NEEDS-WEB rows are keyed by the emitting node: the edge a node's unresolved questions take.
-export function webResearchEdgeFrom(emittingNode: PipelineNodeName): LoopBackEdge | undefined {
-  return loopBackEdges.find((loopBackEdge) => loopBackEdge.fromNode === emittingNode && loopBackEdge.toNode === "web-research");
-}
-
 // The edge a node leaves by once its gates pass; a tier that skips a node leaves by the same
-// one. Validate, review and merge-request are absent: validate leaves by its result, review by
-// its verdict, and merge-request ends the run.
+// one. The transition table's unconditional forward rows are built from this record.
+// Validate, review and merge-request are absent: validate leaves by its result, review by its
+// verdict, and merge-request ends the run — rows of their own in the table.
 export const nodeAfter: Partial<Record<PipelineNodeName, PipelineNodeName>> = {
   plan: "research",
   research: "solution",
