@@ -48,5 +48,5 @@ The interpreter keeps the old per-node phase order: routing check, step tracker,
 - Unit tests cover the paths the old loops covered. The transition-table test runs real fake-CLI runs and asserts outcomes, resume lines, banners, edges.md and spec content.
 - Two tests in the stage-gate test file were rewritten. Each asserts the same outcomes; the check that gates are called only from the table now names more guards.
 - Probed by hand against the built code with the fake CLI, not in tests: a `--stages` list of web-research alone, implement and review with approval, and plan with tickets.
-- Live model runs: none for this change.
-- Not yet run when this was written: the full eval pass (`devpipe eval`, about $3.40), which the owner runs before the PR closes. Its result belongs in this section.
+- 2026-12-20, full eval pass (`devpipe eval`) at 420fe73, live: 25 of 25 pass, $4.59 — 11 stage tasks, the summary task, 13 router tasks (11 exact, 2 over by one). Results in `evals/results.jsonl`.
+- That pass is the only live model run: full runs to completion, `--stages` runs, and halts on an open question, divergent solutions and a review requesting changes. No loop-back, NEEDS-WEB round, escalation or resume ran live.
