@@ -102,6 +102,10 @@ export async function runPipeline(
     approvedRouteTier,
     transitionTable = pipelineTransitionTable,
   } = runOptions;
+  // Before the worktree, the router and the run-log line: a run that could only end in a no-op
+  // or an unfinishable walk never starts.
+  const runShapeRefusal = (onlyStages && listedStagesRefusal(onlyStages)) || (startNode && startNodeRefusal(startNode));
+  if (runShapeRefusal) throw new Error(runShapeRefusal);
   const runStartedAt = new Date();
   const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, requestedTaskDescription);
   const runStepTracker: RunStepTracker = { currentStep: "worktree" };
