@@ -244,6 +244,31 @@ export const transitionNodes: Record<PipelineNodeName, TransitionNode> = {
   "merge-request": { action: "agent-session", afterSession: "publish" },
 };
 
+// A --stages list picks nodes of this registry. A name outside it (tickets, a typo) would run
+// nothing and still pay for the worktree and the first rating, so it is refused before either.
+export function listedStagesRefusal(listedStages: readonly string[]): string | undefined {
+  const unknownStageNames = listedStages.filter((stageName) => !Object.hasOwn(transitionNodes, stageName));
+  if (unknownStageNames.length === 0) return undefined;
+  const ticketsHint = unknownStageNames.includes("tickets") ? "; tickets runs outside the pipeline: devpipe tickets <doc>" : "";
+  return (
+    `--stages names ${unknownStageNames.map((stageName) => JSON.stringify(stageName)).join(", ")}, not a pipeline node — ` +
+    `list only ${Object.keys(transitionNodes).join(", ")}${ticketsHint}`
+  );
+}
+
+// web-research is a bench stage: no full-run edge row leaves it, so a resume from it could
+// never finish. Its two ways in are named instead.
+export function startNodeRefusal(startNode: string): string | undefined {
+  if (startNode === "web-research") {
+    return (
+      "--from web-research is not a resume point: web-research runs when plan or research emits NEEDS-WEB: (resume --from that stage), " +
+      "or on its own with --stages web-research"
+    );
+  }
+  if (!pipelineNodeNames.includes(startNode as PipelineNodeName)) return `--from must be one of: ${pipelineNodeNames.join(", ")}`;
+  return undefined;
+}
+
 // The output halt is not a row: every agent session has it.
 export const stageOutputHaltData: TransitionHaltData = { haltKind: "stage-output", resumeFlags: "attempt" };
 
