@@ -94,7 +94,7 @@ export function readLoopBackRunCap(workingDirectory: string, baseCommitSha?: str
   return { invalidRunCapReason: `maximumLoopBacksPerRun in .devpipe.json is ${JSON.stringify(configuredRunCap)}, not a positive integer` };
 }
 
-interface ValidationOutcome {
+export interface ValidationOutcome {
   passed: boolean;
   failureReport: string;
   // What a validate → implement line in edges.md names as its trigger.
