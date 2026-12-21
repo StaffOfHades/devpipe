@@ -24,8 +24,8 @@ export interface LoopBackEdge {
 }
 
 // specs/0046: every loop-back is a row here, counted from edges.md in the spec folder, so a
-// cap holds across resumes. A new loop-back is a new row plus its site calling
-// loopBackDecision (edgeRecord.ts); no site keeps a counter of its own.
+// cap holds across resumes. A new loop-back is a new row plus a transition row naming it
+// (transitionTable.ts); no site keeps a counter of its own.
 export const loopBackEdges: readonly LoopBackEdge[] = [
   { edgeName: "validate→implement", fromNode: "validate", toNode: "implement", trigger: "gate: validate", softCap: 2 },
   { edgeName: "review→implement", fromNode: "review", toNode: "implement", trigger: "verdict: REQUEST_CHANGES", softCap: 2 },
