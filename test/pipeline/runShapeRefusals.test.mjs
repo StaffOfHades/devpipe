@@ -89,8 +89,24 @@ function devpipeCommandLine(commandLineArguments) {
 for (const listedStages of [["tickets"], ["plan", "tickets"]]) {
   test(`--stages ${listedStages.join(",")} is refused before the run starts: no worktree, no router call, no stage`, async () => {
     const run = await runDevpipe({ onlyStages: listedStages });
-    assert.match(run.settledError?.message ?? "", /--stages names "tickets", not a pipeline node/);
+    assert.match(run.settledError?.message ?? "", /--stages names "tickets", not a pipeline stage/);
     assert.match(run.settledError.message, /devpipe tickets <doc>/);
+    assert.deepEqual(run.routerCalls, []);
+    assert.deepEqual(run.stageNames, []);
+    assert.equal(run.specsCreated, false, "no spec folder, so no worktree either");
+    assert.equal(run.runLogText, "", "a refused run never started, so it logs nothing");
+  });
+}
+
+// validate is a node but no agent session: the --stages walk never reaches it by name, so listing
+// it ran nothing (alone) or silently dropped it (beside review).
+for (const listedStages of [["validate"], ["validate", "review"]]) {
+  test(`--stages ${listedStages.join(",")} is refused before the run starts, and the stages to list leave validate out`, async () => {
+    const run = await runDevpipe({ onlyStages: listedStages });
+    assert.match(run.settledError?.message ?? "", /--stages names "validate", not a pipeline stage/);
+    assert.match(run.settledError.message, /--stages implement/);
+    assert.match(run.settledError.message, /--from validate/);
+    assert.match(run.settledError.message, /list only plan, research, web-research, solution, tdd, implement, review, merge-request;/);
     assert.deepEqual(run.routerCalls, []);
     assert.deepEqual(run.stageNames, []);
     assert.equal(run.specsCreated, false, "no spec folder, so no worktree either");
@@ -101,7 +117,7 @@ for (const listedStages of [["tickets"], ["plan", "tickets"]]) {
 test("the CLI refuses --stages tickets with the pointer to devpipe tickets, before touching the repository", () => {
   const refused = devpipeCommandLine(["Add a clamp function.", "--stages", "plan,tickets", "--no-worktree"]);
   assert.equal(refused.status, 1, refused.stderr);
-  assert.match(refused.stderr, /--stages names "tickets", not a pipeline node/);
+  assert.match(refused.stderr, /--stages names "tickets", not a pipeline stage/);
   assert.match(refused.stderr, /devpipe tickets <doc>/);
 });
 
@@ -128,7 +144,26 @@ const mergeRequestGateTables = {
       .filter((row) => row.fromNode === "plan" && row.phase === "marker")
       .map((row) => ({ ...row, fromNode: "merge-request" })),
   ],
+  // Edge rows run behind the publish too: review's own halt and loop-back rows, moved here.
+  "a halting edge row": [
+    ...pipelineTransitionTable,
+    ...pipelineTransitionTable
+      .filter((row) => row.fromNode === "review" && row.phase === "edge" && row.outcome.kind === "halt")
+      .map((row) => ({ ...row, fromNode: "merge-request" })),
+  ],
+  "a loop-back edge row": [
+    ...pipelineTransitionTable,
+    ...pipelineTransitionTable
+      .filter((row) => row.fromNode === "review" && row.phase === "edge" && row.outcome.kind === "loop-back")
+      .map((row) => ({ ...row, fromNode: "merge-request" })),
+  ],
 };
+
+test("every table that moves a row onto merge-request adds at least one row", () => {
+  for (const [rowDescription, transitionTable] of Object.entries(mergeRequestGateTables)) {
+    assert.ok(transitionTable.length > pipelineTransitionTable.length, `${rowDescription}: no row was added, so the refusal would go untested`);
+  }
+});
 
 for (const [rowDescription, transitionTable] of Object.entries(mergeRequestGateTables)) {
   test(`${rowDescription} on merge-request fails table resolution before any node runs: no push, merge request or ticket note`, async () => {

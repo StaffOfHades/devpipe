@@ -254,9 +254,9 @@ newest first; `--filed` marks one filed by appending a line. Filing the issue
 stays yours.
 
 `--stages` is the human checkpoint: run `plan,research`, hand-edit the spec,
-resume with `implement,review`. It names pipeline nodes only — anything else,
-`tickets` included (that is `devpipe tickets`), is refused before the run
-starts. `--from` takes any node but web-research, which runs on a
+resume with `implement,review`. It names pipeline stages only — anything else,
+`tickets` (that is `devpipe tickets`) and `validate` (the code gate behind
+`implement`) included, is refused before the run starts. `--from` takes any node but web-research, which runs on a
 `NEEDS-WEB:` line or with `--stages web-research`. Generation and publication are always
 separate invocations — a review is posted, tickets are created, and a ticket
 note is published only by a second command (or an explicit config/flag

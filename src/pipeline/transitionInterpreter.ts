@@ -126,9 +126,12 @@ function assertResolvableTable(transitionTable: readonly TransitionRow[]): void 
       if ((row.escalationHalt === undefined) !== (row.escalationRetryReason === undefined)) refuse("escalation needs both its halt and its retry reason");
     }
     if (row.phase === "routing" && row.routingHalt === undefined) refuse("a routing row names its halt");
-    // Publish runs in the node's action, ahead of its marker and exit rows: a gate there would
-    // decide after the push and the merge request, and its resume would publish again.
-    if ((row.phase === "marker" || row.phase === "exit") && transitionNodes[row.fromNode].afterSession === "publish") {
+    // Publish runs in the node's action, ahead of its marker, exit and edge rows: a row there that
+    // can stop the run or send it back would decide after the push and the merge request, and its
+    // resume would publish again. An edge row that advances or ends decides nothing, so it stays.
+    const stopsOrLoopsBack =
+      row.phase === "marker" || row.phase === "exit" || (row.phase === "edge" && (row.outcome.kind === "halt" || row.outcome.kind === "loop-back"));
+    if (stopsOrLoopsBack && transitionNodes[row.fromNode].afterSession === "publish") {
       refuse(`a ${row.phase} row on ${row.fromNode} would run after its outward write (push, merge request, ticket note), never ahead of it`);
     }
     for (const haltKind of haltKindFieldsOf(row)) {

@@ -244,15 +244,22 @@ export const transitionNodes: Record<PipelineNodeName, TransitionNode> = {
   "merge-request": { action: "agent-session", afterSession: "publish" },
 };
 
-// A --stages list picks nodes of this registry. A name outside it (tickets, a typo) would run
-// nothing and still pay for the worktree and the first rating, so it is refused before either.
+// A --stages list picks the agent sessions of this registry. Any other name — tickets, a typo,
+// or validate, a node the walk only reaches behind implement — would run nothing and still pay
+// for the worktree and the first rating, so it is refused before either.
 export function listedStagesRefusal(listedStages: readonly string[]): string | undefined {
-  const unknownStageNames = listedStages.filter((stageName) => !Object.hasOwn(transitionNodes, stageName));
-  if (unknownStageNames.length === 0) return undefined;
-  const ticketsHint = unknownStageNames.includes("tickets") ? "; tickets runs outside the pipeline: devpipe tickets <doc>" : "";
+  const listableStageNames = Object.entries(transitionNodes)
+    .filter(([, transitionNode]) => transitionNode.action === "agent-session")
+    .map(([nodeName]) => nodeName);
+  const refusedStageNames = listedStages.filter((stageName) => !listableStageNames.includes(stageName));
+  if (refusedStageNames.length === 0) return undefined;
+  const ticketsHint = refusedStageNames.includes("tickets") ? "; tickets runs outside the pipeline: devpipe tickets <doc>" : "";
+  const validateHint = refusedStageNames.includes("validate")
+    ? "; validate is a code gate, not a stage: it runs behind implement (--stages implement) or on a resume --from validate"
+    : "";
   return (
-    `--stages names ${unknownStageNames.map((stageName) => JSON.stringify(stageName)).join(", ")}, not a pipeline node — ` +
-    `list only ${Object.keys(transitionNodes).join(", ")}${ticketsHint}`
+    `--stages names ${refusedStageNames.map((stageName) => JSON.stringify(stageName)).join(", ")}, not a pipeline stage — ` +
+    `list only ${listableStageNames.join(", ")}${ticketsHint}${validateHint}`
   );
 }
 
