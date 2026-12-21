@@ -72,22 +72,8 @@ export interface RunPipelineOptions {
   // --route-tier: the human's answer to a held second rating. Recorded in complexity.md, so it
   // is never threaded into later resume commands.
   approvedRouteTier?: ComplexityTier;
-}
-
-// The NEEDS-WEB cap halt's way past the round is a resume after the emitter, which skips the
-// emitter's exit gate: offered only when that gate would pass. Otherwise the gate's own lines
-// are shown and only the printed resume, rerunning the emitter and so its gate, remains.
-function skipWebResearchRoundLines(emitterNode: PipelineNodeName, executionDirectory: string, specDirectory: string): string[] {
-  const nodeAfterEmitter = nodeAfter[emitterNode];
-  if (nodeAfterEmitter === undefined) return [];
-  const emitterExitHalt = nodeExitHaltDecision(emitterNode, executionDirectory, specDirectory);
-  if (emitterExitHalt === undefined) {
-    return [`To skip the round instead, resolve these lines by hand and resume --from ${nodeAfterEmitter}.`];
-  }
-  return [
-    `Also ${emitterExitHalt.haltReason} — ${emitterNode}'s exit gate holds them, so resume ${emitterNode} as below, never past it:`,
-    ...emitterExitHalt.detailLines,
-  ];
+  // Replaced only by tests, later by named workflows (#18): the rows the interpreter runs.
+  transitionTable?: readonly TransitionRow[];
 }
 
 export async function runPipeline(
