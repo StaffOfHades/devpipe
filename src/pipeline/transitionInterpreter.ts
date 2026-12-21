@@ -163,8 +163,8 @@ export async function runTransitionTable(
   const usageLimitResume = (runContext.usageLimitResume ??= { resumeNode: runContext.startNode, resumeFlags: persistentResumeFlags });
   const stageLocation: StageLocation = { specDirectory, workingDirectory: executionDirectory, repositoryPath };
   const listedStages = runContext.listedStages ?? [];
-  const listedNodes = pipelineStages
-    .map((stageDefinition) => stageDefinition.stageName)
+  const listedNodes: PipelineNodeName[] = pipelineStages
+    .map((stageDefinition): string => stageDefinition.stageName)
     .filter((stageName): stageName is PipelineNodeName => Object.hasOwn(transitionNodes, stageName) && listedStages.includes(stageName));
 
   // Per invocation, never a loop-back counter (those live in edges.md): lost with the
@@ -260,11 +260,12 @@ export async function runTransitionTable(
     row.traversalModel === "implement-routed" ? routedImplementModel() : implementModelIdentifier;
 
   const runWebResearchSession = (webResearchEdge: LoopBackEdge, webQuestions: string[], bannerNote: string): Promise<string | undefined> => {
+    const webResearchDefinition = stageDefinitionByName(webResearchEdge.toNode);
     runStepTracker.currentStep = webResearchEdge.toNode;
     return runAgentNode(
       webResearchEdge.toNode,
-      modelForStageAtTier(webResearchEdge.toNode, runContext.complexityTier),
-      stageDefinitionByName(webResearchEdge.toNode).buildPrompt(specDirectory, webQuestions.join("\n")),
+      modelForStageAtTier(webResearchDefinition.stageName, runContext.complexityTier),
+      webResearchDefinition.buildPrompt(specDirectory, webQuestions.join("\n")),
       stageLocation,
       stageResults,
       false,
@@ -379,7 +380,7 @@ export async function runTransitionTable(
           (await runWebResearchSession(loopBackEdge, roundMatch.webQuestions ?? [], allowance.bannerNote)) ??
           (await runAgentNode(
             node,
-            modelForStageAtTier(node, runContext.complexityTier),
+            modelForStageAtTier(emitterDefinition.stageName, runContext.complexityTier),
             emitterDefinition.buildRetryPrompt(specDirectory, row.retryContextFile ?? ""),
             stageLocation,
             stageResults,
@@ -502,7 +503,7 @@ export async function runTransitionTable(
     pendingLoopBackNote = undefined;
     const stageOutputHalt = await runAgentNode(
       node,
-      onImplementLadder ? implementModelIdentifier : modelForStageAtTier(node, runContext.complexityTier),
+      onImplementLadder ? implementModelIdentifier : modelForStageAtTier(stageDefinition.stageName, runContext.complexityTier),
       stagePrompt,
       stageLocation,
       stageResults,
