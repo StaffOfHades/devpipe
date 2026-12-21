@@ -84,14 +84,7 @@ export async function resolveComplexityTier(
   return routedDecision;
 }
 
-export interface RequirementsRoutingHalt {
-  haltReason: string;
-  detailLines: string[];
-  // Added to the printed resume command: the held tier's approval.
-  extraResumeFlags: string;
-}
-
-type RequirementsRouting =
+export type RequirementsRouting =
   | { routing: "applied" | "held"; decision: RoutingDecision }
   | { routing: "failed"; haltReason: string };
 
