@@ -157,11 +157,11 @@ export async function runTransitionTable(
     pinnedComplexityTier,
     classifyRequirements = classifyRequirementsComplexity,
   } = runContext;
-  const escalationEvents = (runContext.escalationEvents ??= []);
-  const usageLimitResume = (runContext.usageLimitResume ??= { resumeNode: runContext.startNode, resumeFlags: "" });
-  const stageLocation: StageLocation = { specDirectory, workingDirectory: executionDirectory, repositoryPath };
   const issueResumeFlags = issueResumeFlagsOf(issueReference);
   const persistentResumeFlags = persistentResumeFlagsOf(issueReference, implementModelOverride);
+  const escalationEvents = (runContext.escalationEvents ??= []);
+  const usageLimitResume = (runContext.usageLimitResume ??= { resumeNode: runContext.startNode, resumeFlags: persistentResumeFlags });
+  const stageLocation: StageLocation = { specDirectory, workingDirectory: executionDirectory, repositoryPath };
   const listedStages = runContext.listedStages ?? [];
   const listedNodes = pipelineStages
     .map((stageDefinition) => stageDefinition.stageName)
