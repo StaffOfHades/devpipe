@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { PipelineStageDefinition, StageName } from "../stage/stages.js";
+import type { PipelineStageDefinition } from "../stage/stages.js";
 import { confirmTddTestsRed } from "../tdd/tddRedCheck.js";
 import { detectTestFrameworks } from "../tdd/testFrameworks.js";
 import { readTddRecord } from "../tdd/tddRecord.js";
