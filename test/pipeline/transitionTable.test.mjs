@@ -293,6 +293,53 @@ test("runPipeline runs a test-only table: a forward edge redirected in the data 
   assert.match(run.outcome, /^halt: review ended without writing review\.md/, describeRun(run));
 });
 
+// The one test below the runPipeline seam: it builds a run context by hand, pinning only the
+// fields plan.md lists as required, over a table whose nodes need no model session.
+test("runTransitionTable runs a test-only table over a hand-built run context: solution skipped, validate passes, the run ends (AC10)", { todo: true }, async () => {
+  const { pipelineTransitionTable } = await import(transitionTableModulePath);
+  const interpreterModulePath = "../../dist/pipeline/transitionInterpreter.js";
+  const { runTransitionTable } = await import(interpreterModulePath);
+  const fullRows = rowsFor(pipelineTransitionTable, "full");
+  const [unconditionalAdvance] = rowsFrom(fullRows, "plan", "edge").filter((row) => row.outcome.kind === "advance");
+  const validatePassRows = rowsFrom(fullRows, "validate", "edge").filter((row) => row.outcome.kind === "advance" && row.outcome.toNode === "review");
+  assert.ok(unconditionalAdvance && validatePassRows.length > 0);
+  const skipThenValidate = [
+    ...rowsFrom(fullRows, "solution", "skip"),
+    { ...unconditionalAdvance, fromNode: "solution", outcome: { kind: "advance", toNode: "validate" } },
+    ...validatePassRows.map((row) => ({ ...row, outcome: { kind: "end" } })),
+  ];
+
+  const executionDirectory = committedCheckout(passingValidation);
+  const specDirectory = mkdtempSync(join(tmpdir(), "devpipe-transition-table-spec-"));
+  git(specDirectory, "init", "-q");
+  git(specDirectory, "config", "user.name", "devpipe-test");
+  git(specDirectory, "config", "user.email", "devpipe-test@example.com");
+  fakeClaude.configure({ stages: {} });
+  const runContext = {
+    specDirectory,
+    executionDirectory,
+    repositoryPath: executionDirectory,
+    taskDescription: taskText,
+    startNode: "solution",
+    complexityTier: "trivial",
+    stageResults: [],
+    runStepTracker: { currentStep: "route" },
+    maximumLoopBacksPerRun: 5,
+  };
+  let outcome;
+  const { capturedLines } = await captureConsoleLines(async () => {
+    outcome = await runTransitionTable(skipThenValidate, "full", runContext);
+  });
+  const consoleLines = capturedLines.flatMap((line) => line.split("\n")).map(withoutAnsi);
+  assert.equal(outcome, "completed", consoleLines.join("\n"));
+  assert.ok(consoleLines.includes("━━ solution skipped: trivial tier — status-quo auto-selected"), consoleLines.join("\n"));
+  assert.ok(consoleLines.some((line) => /^━━ \[[^\]]*\] 6\/8 validate · code gate · code/.test(line)), consoleLines.join("\n"));
+  assert.equal(readFileSync(join(specDirectory, "solution.md"), "utf8"), "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n");
+  assert.deepEqual(runContext.stageResults, []);
+  assert.equal(runContext.runStepTracker.currentStep, "validate");
+  assert.deepEqual(fakeClaude.stageCalls(), [], "no model session ran");
+});
+
 test("a gate added as a row takes effect with no interpreter edit: solution's gate on research's entry halts before research (AC6)", { todo: true }, async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const solutionExitRows = rowsFrom(pipelineTransitionTable, "solution", "exit");
