@@ -13,6 +13,7 @@ import {
   repositoryHeadSha,
   retirePreviousReview,
   setAsideStageLeftovers,
+  upcomingReviewRoundNumber,
   uncommittedRepositoryEntries,
   humanEditNotice,
 } from "../specification/specRepository.js";
@@ -52,12 +53,13 @@ export async function runAgentNode(
   stageResults: StageRunResult[],
   interactive = false,
   stagePosition?: StagePosition,
+  loopBackNote?: string,
 ): Promise<string | undefined> {
   const { specDirectory, repositoryPath } = stageLocation;
   let stageInterrupted = false;
   const stageStartedAt = new Date();
   try {
-    return await runAgentNodeStage(nodeName, modelIdentifier, stagePrompt, stageLocation, stageResults, interactive, stagePosition);
+    return await runAgentNodeStage(nodeName, modelIdentifier, stagePrompt, stageLocation, stageResults, interactive, stagePosition, loopBackNote);
   } catch (stageError) {
     stageInterrupted = stageError instanceof RunInterruptedError;
     throw stageError;
@@ -84,14 +86,18 @@ async function runAgentNodeStage(
   stageResults: StageRunResult[],
   interactive: boolean,
   stagePosition: StagePosition | undefined,
+  loopBackNote: string | undefined,
 ): Promise<string | undefined> {
   const stageDefinition = stageDefinitionByName(nodeName);
-  console.log(formatStageBanner(stageDefinition.stageName, modelIdentifier, interactive ? "ai+human" : "ai", stagePosition));
+  const bannerNote = nodeName === "review" ? `round ${upcomingReviewRoundNumber(specDirectory)}` : loopBackNote;
+  console.log(formatStageBanner(stageDefinition.stageName, modelIdentifier, interactive ? "ai+human" : "ai", stagePosition, bannerNote));
   const humanSpecEdits = collectHumanSpecEdits(specDirectory);
   if (humanSpecEdits) {
-    console.log(`${paint("you", "green", "bold")} ${paint(`edited ${humanSpecEdits.changedFiles.join(", ")}`, "green")}`);
+    const editedFiles = [...humanSpecEdits.changedFiles, ...(humanSpecEdits.unannouncedFiles ?? [])];
+    console.log(`${paint("you", "green", "bold")} ${paint(`edited ${editedFiles.join(", ")}`, "green")}`);
   }
-  const promptWithHumanEdits = humanSpecEdits ? humanEditNotice(humanSpecEdits, specDirectory) + stagePrompt : stagePrompt;
+  const promptWithHumanEdits =
+    humanSpecEdits && humanSpecEdits.changedFiles.length > 0 ? humanEditNotice(humanSpecEdits, specDirectory) + stagePrompt : stagePrompt;
   if (nodeName === "review") {
     const retiredReviewFileNames = retirePreviousReview(specDirectory);
     if (retiredReviewFileNames.length > 0) {

@@ -342,7 +342,8 @@ test("implement's escalation ladder starts at the second tier's model (AC7)", as
     firstTier: "standard",
     secondAnswer: secondRating("trivial"),
   });
-  assert.deepEqual(stageModels(run, "implement"), [sonnetModelIdentifier, opusModelIdentifier, opusModelIdentifier], describeRun(run));
+  // `exit 1` fails the same way every time, so the second failure halts as a stall (specs/0046 AC8).
+  assert.deepEqual(stageModels(run, "implement"), [sonnetModelIdentifier, opusModelIdentifier], describeRun(run));
   assert.equal(run.runLogLine.escalations[0], `implement ${sonnetModelIdentifier} → ${opusModelIdentifier} (validation retry 1)`);
 });
 

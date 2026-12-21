@@ -14,6 +14,8 @@ export const solutionFileName = "solution.md";
 export const tddPlanFileName = "plan.md";
 export const implementationNotesFileName = "implementation-notes.md";
 export const validationFileName = "validation.md";
+// The loop-back record (specs/0046): code-written, never linted, never announced to a stage.
+export const edgesFileName = "edges.md";
 export const reviewFileName = "review.md";
 export const mergeRequestFileName = "merge-request.md";
 export const ticketNoteFileName = "ticket-note.md";

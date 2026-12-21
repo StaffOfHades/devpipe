@@ -25,6 +25,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 - Escalation: declining with `--retry-context` and retry-cap exhaustion.
 - Halts never fired live: plan usage limit, turn cap, stage-ended-early, validation timeout.
+- Loop-back record (0046): `edges.md` counts, cap halts, the resume grant and the validate stall halt are covered by fake-CLI unit tests only; the stall mask is untested against real jest, vitest and RSpec output. The stall's worktree check sees HEAD, `git status` and the uncommitted tracked diff: an edit to an untracked file the checkpoint hook did not commit is invisible to it, so such a retry can still halt as a stall. A worktree whose status or uncommitted diff passes 256 MB, or a git failure while reading them, gets no fingerprint, so that failure never halts as a stall and only spends retries the cap bounds.
 - All of PR #3 beyond the unit suite: gates on `--stages` runs, review-round retirement, base-commit validation config, `task.md` resume, non-owning shell refusals, stage leftovers set aside, `tokenUsage` in a live run-log line.
 
 ### Archive and cleanup
@@ -78,6 +79,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 - A large untracked build output left by a non-owning stage is moved into the spec folder.
 - A SIGTERM sent to devpipe's pid alone, not its process group, during sync work is logged against the step where it lands, and publish can open the MR before the interrupt is written (0027). Ctrl+C is attributed correctly.
 - A setup, validation or publish child killed by SIGINT or SIGTERM counts as a user interrupt even when devpipe got no signal, so a watchdog kill skips the validation retry and exits 128 + n (0027). A validation timeout stays a named failure.
+- A Ctrl+C that lands just as one command of a setup or validation shell line exits normally can be swallowed by that shell: the line runs on and devpipe, blocked on it in `execSync`, exits only when it ends (0027; found by 0046). Inferred from one flaky unit failure and a `/bin/sh` probe (5 of 600 signals survived after `touch`), never reproduced in devpipe itself.
 - Observations (0028): a line edited in place is logged again as a new entry (stored verbatim, the id is content); a line a human types into `observations.md` after the last stage, or during an interactive session before the agent's next checkpoint sweeps it, is never harvested or is attributed to the stage — `devpipe observe` is the path for human notes. tickets and standalone review attribute every new line in their folder to their one stage.
 - Module split (0044): `src/specification/` exports 61 names and `src/tdd/` 34 where the two single files exported 54 and 20 — helpers once private to a file are visible to their folder, and the red check reads twelve marker internals of `tddMarkers.ts`. They were exported for file size, not as an interface.
 - On subscription auth `total_cost_usd` is API-equivalent — run-log and eval costs are a proxy, not spend.

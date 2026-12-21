@@ -156,8 +156,9 @@ open or a gate halts it.
    Unresolved `OPEN:` lines halt the run for you to answer in the file.
 4. **Research** — investigates the codebase, writes `research.md` with
    file:line references. Either of plan/research may emit
-   `NEEDS-WEB: <question>`, which invokes the bench web-research stage
-   (capped at one re-entry per stage per run).
+   `NEEDS-WEB: <question>`, which invokes the bench web-research stage.
+   NEEDS-WEB rounds are capped at 1 per emitting stage; a question still
+   open after its round halts the run with the unresolved lines.
 5. **Solution** — writes `solution.md`: a build verdict first ("should this
    be built at all"), then up to four archetype designs (quick-and-dirty /
    robust / cheap-and-efficient / status-quo). Ends with
@@ -179,8 +180,11 @@ open or a gate halts it.
    model and never enters fable on its own — beyond that implement gets one
    retry on the same model, then the run halts and the printed resume
    command's `--implement-model` flag is the approval.
-   Retries are capped at 2. A tdd marker or placeholder left in the tests
-   also fails it.
+   Retries are capped at 2. A failure unchanged since the previous attempt
+   (same commands, same output once ANSI codes, durations and timestamps
+   are masked) after a retry that left the worktree as it was halts at once
+   as a stall. A tdd marker or placeholder left
+   in the tests also fails it.
 9. **Review** — adversarial by prompt: treats a green suite as a claim to
    verify, audits tests for weakened assertions, probes uncovered edges. Its
    Write/Edit reach only the spec folder (a code guardrail) — it reports,
@@ -203,6 +207,15 @@ open or a gate halts it.
 11. **Ticket note** — deterministic code posts `ticket-note.md` + the MR
     link to the ticket, or (the unconfigured default) prints the one-shot
     `devpipe ticket-note` command for you to run after reading the note.
+
+Every loop-back (validate → implement, review → implement, NEEDS-WEB →
+web-research) is a line of `edges.md` in the spec folder, written by code,
+so its cap counts across resumes; the banner of the node it enters shows
+the round (`review→implement 2/2 · run 3/5`), and review's banner its round
+number. Besides each edge's cap, a run takes at most 5 loop-backs per run
+(`maximumLoopBacksPerRun` in `.devpipe.json`). At a cap the run halts; the
+first resume after it grants one more batch. Editing or deleting `edges.md`
+changes the counts.
 
 Every halt prints the exact resume command
 (`devpipe [flags] --spec NNNN-slug --from <node>` — the task is recorded in
@@ -304,6 +317,7 @@ export EMBEDDING_PROVIDER=Ollama MILVUS_ADDRESS=http://localhost:19530
 ```json
 {
   "validationCommands": ["npm test", "npm run lint"],
+  "maximumLoopBacksPerRun": 5,
   "setupCommands": ["npm install"],
   "forge": "github",
   "tracker": {
@@ -321,7 +335,9 @@ the start of every run and forge-speaking subcommand, recorded as `devpipe.forge
 config, which every later forge call reads (`git config devpipe.forge` shows
 or corrects it) — `tracker`
 falls back to the forge's native issues (a bare string like `"jira"` also
-works), unset `publishOnMergeRequest` means manual publish. Jira needs
+works), unset `publishOnMergeRequest` means manual publish. `maximumLoopBacksPerRun`
+is read from the run's base commit like `validationCommands`; a value that
+is not a positive integer halts the run. Jira needs
 `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` in the environment;
 Bitbucket uses `BITBUCKET_USERNAME`/`BITBUCKET_APP_PASSWORD`.
 
