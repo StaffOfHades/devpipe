@@ -100,32 +100,27 @@ export async function runPipeline(
     classifyTask = classifyTaskComplexity,
     classifyRequirements = classifyRequirementsComplexity,
     approvedRouteTier,
+    transitionTable = pipelineTransitionTable,
   } = runOptions;
   const runStartedAt = new Date();
   const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, requestedTaskDescription);
   const runStepTracker: RunStepTracker = { currentStep: "worktree" };
-  // Threaded into every halt's printed resume command: flags that must survive
-  // a halt/resume cycle or the resumed run silently loses the issue link or
-  // reverts implement to the routed model. The escalation-approval halt uses
-  // issueResumeFlags alone so its fresh --implement-model is the only one.
-  const issueResumeFlags = issueResumeFlagsOf(issueReference);
-  const persistentResumeFlags =
-    issueResumeFlags +
-    (implementModelOverride ? ` --implement-model ${implementModelOverride}` : "");
+  const persistentResumeFlags = persistentResumeFlagsOf(issueReference, implementModelOverride);
   const stageResults: StageRunResult[] = [];
   const escalationEvents: string[] = [];
   let runStart: RunStartContext | undefined;
-  // complexityTier is the tier in force: the first rating's until the second applies.
-  let complexityTier: ComplexityTier | undefined;
+  // The first rating's tier until the interpreter takes over; from then on runContext holds
+  // the tier in force, which the second rating may replace.
+  let firstPassComplexityTier: ComplexityTier | undefined;
   let firstComplexityTier: ComplexityTier | undefined;
   let routingDecision: RoutingDecision | undefined;
-  let requirementsRoutingDecision: RoutingDecision | undefined;
+  let runContext: RunContext | undefined;
+  const complexityTierInForce = (): ComplexityTier | undefined => runContext?.complexityTier ?? firstPassComplexityTier;
   let ticketContextLog: RunLogTicketContext | null = null;
   let pipelineOutcome = "error: unknown";
-  // Where a usage-limit halt resumes: the node whose session hit the limit,
-  // with the flags that reproduce its exact attempt (model, retry context).
-  let usageLimitResumeNode: PipelineNodeName = startNode ?? "plan";
-  let usageLimitResumeFlags = persistentResumeFlags;
+  // A usage limit in the first routing pass resumes where this invocation started; the
+  // interpreter moves it to each node it runs.
+  const usageLimitResume = { resumeNode: startNode ?? ("plan" satisfies PipelineNodeName), resumeFlags: persistentResumeFlags };
 
   // One line per run invocation (specs/0005): the `finally` and the signal listener both
   // end here, and whichever comes first writes it.
@@ -140,9 +135,9 @@ export async function runPipeline(
           repositoryPath: workingDirectory,
           specDirectoryName,
           taskDescription: runStart?.taskDescription ?? requestedTaskDescription,
-          complexityTier,
+          complexityTier: complexityTierInForce(),
           routingDecision,
-          requirementsRoutingDecision,
+          requirementsRoutingDecision: runContext?.requirementsRoutingDecision,
           ticketContextLog,
           resumedFromNode: startNode,
           manualStages: onlyStages,
