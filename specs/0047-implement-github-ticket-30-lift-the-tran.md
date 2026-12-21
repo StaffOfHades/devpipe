@@ -3,6 +3,11 @@ type: feature-summary
 title: Pipeline transitions as one data table
 description: Every pipeline transition becomes a row of one table run by one interpreter for full and --stages runs, retiring the duplicated if-chains that named workflows would otherwise have to lift.
 tags: [pipeline, transitions, orchestration, refactor, stages]
+generated:
+  by: devpipe/merge-request
+  at: "2026-12-21T02:59:18.534Z"
+sources:
+  - "#30"
 ---
 
 # Pipeline transitions as one data table
