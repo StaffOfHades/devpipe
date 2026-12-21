@@ -142,52 +142,63 @@ test("AC4: a tdd run that leaves no plan.md, or ends early with it unchanged, ha
   assert.equal(stageOutputHaltReason(tddStage, "error_max_turns", [], specDirectory), "tdd ended early (error_max_turns) and left plan.md unchanged");
 });
 
-test("the gate table answers for every node: plan halts on an open question, a node with no gate never halts", async () => {
-  const { nodeEntryHaltDecision, nodeExitHaltDecision } = await import("../../dist/pipeline/gates.js");
+// specs/0047: the gates are rows of the transition table (src/pipeline/transitionTable.ts); the
+// nodeGates literal and its two readers are retired, so placement is read from the rows.
+test("each gate decides as before and the table places it: plan halts on an open question, a node with no gate row never halts (AC1, AC4)", { todo: true }, async () => {
+  const { planExitHaltDecision, solutionGateHaltDecision, implementExitHaltDecision } = await import("../../dist/pipeline/gates.js");
   const { implementationNotesFileName, requirementsFileName, solutionFileName } = await import("../../dist/specification/specFileNames.js");
+  const transitionTableModulePath = "../../dist/pipeline/transitionTable.js";
+  const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const specDirectory = temporaryDirectory();
-  const workingDirectory = temporaryDirectory();
 
   writeFileSync(join(specDirectory, requirementsFileName), "OPEN: which cap applies?\n");
-  const planHalt = nodeExitHaltDecision("plan", workingDirectory, specDirectory);
+  const planHalt = planExitHaltDecision(specDirectory);
   assert.equal(planHalt.haltReason, `open questions in ${requirementsFileName}`);
   assert.equal(planHalt.resumeNode, "research");
   writeFileSync(join(specDirectory, requirementsFileName), "OPEN: which cap applies?\nDECIDED: the lower one.\n");
-  assert.equal(nodeExitHaltDecision("plan", workingDirectory, specDirectory), undefined);
+  assert.equal(planExitHaltDecision(specDirectory), undefined);
 
   writeFileSync(join(specDirectory, solutionFileName), "# Solution\n");
-  assert.equal(nodeExitHaltDecision("solution", workingDirectory, specDirectory).resumeNode, "solution");
+  assert.equal(solutionGateHaltDecision(specDirectory).resumeNode, "solution");
   writeFileSync(join(specDirectory, implementationNotesFileName), "OPEN: the write was refused\n");
-  assert.equal(nodeExitHaltDecision("implement", workingDirectory, specDirectory).resumeNode, "implement");
+  assert.equal(implementExitHaltDecision(specDirectory).resumeNode, "implement");
 
-  const nodesWithoutGates = ["research", "web-research", "validate", "review", "merge-request"];
-  for (const nodeName of nodesWithoutGates) {
-    assert.equal(nodeEntryHaltDecision(nodeName, workingDirectory, specDirectory), undefined, nodeName);
-    assert.equal(nodeExitHaltDecision(nodeName, workingDirectory, specDirectory), undefined, nodeName);
-  }
-  for (const nodeName of ["plan", "solution"]) assert.equal(nodeEntryHaltDecision(nodeName, workingDirectory, specDirectory), undefined, nodeName);
+  const gatedNodes = (phase) => [...new Set(pipelineTransitionTable.filter((row) => row.phase === phase).map((row) => row.fromNode))].sort();
+  assert.deepEqual(gatedNodes("entry"), ["implement", "tdd"]);
+  // Review's gate before its verdict edge may sit in its exit phase; no other node gains one.
+  assert.deepEqual(gatedNodes("exit").filter((nodeName) => nodeName !== "review"), ["implement", "plan", "solution", "tdd"]);
 });
 
-test("the gate table is the only caller of a node's halt decision, and both table readers are called", async () => {
-  const { readdirSync, readFileSync } = await import("node:fs");
+test("the transition table is the only caller of a gate, marker guard or tier-skip check (AC7)", { todo: true }, async () => {
+  const { existsSync, readdirSync, readFileSync } = await import("node:fs");
   const sourceDirectory = new URL("../../src/", import.meta.url);
-  const sourceText = readdirSync(sourceDirectory, { recursive: true })
-    .filter((relativePath) => relativePath.endsWith(".ts"))
-    .map((relativePath) => readFileSync(new URL(relativePath, sourceDirectory), "utf8"))
+  const tableFiles = ["pipeline/transitionTable.ts", "pipeline/transitionInterpreter.ts"];
+  const guardedNames = [
+    "planExitHaltDecision",
+    "solutionGateHaltDecision",
+    "tddEntryHaltDecision",
+    "tddExitHaltDecision",
+    "implementEntryHaltDecision",
+    "implementExitHaltDecision",
+    "unansweredWebQuestions",
+    "reviewGateBeforeVerdictEdge",
+    "stageSkippedAtTier",
+  ];
+  // A guarded name may stand where it is defined, imported or re-exported, and in comments;
+  // any mention left over in another file is a caller going around the table.
+  const withoutDeclarations = (fileText) =>
+    fileText
+      .replace(/^\s*\/\/.*$/gm, "")
+      .replace(/^(?:import|export) [^;]*? from "[^"]+";/gm, "")
+      .replace(/\bfunction \w+\(/g, "");
+  for (const relativePath of readdirSync(sourceDirectory, { recursive: true }).filter((candidate) => candidate.endsWith(".ts"))) {
+    if (tableFiles.includes(relativePath)) continue;
+    const fileText = withoutDeclarations(readFileSync(new URL(relativePath, sourceDirectory), "utf8"));
+    for (const guardedName of guardedNames) assert.doesNotMatch(fileText, new RegExp(`\\b${guardedName}\\b`), `${guardedName} in ${relativePath}`);
+  }
+  const tableText = tableFiles
+    .filter((relativePath) => existsSync(new URL(relativePath, sourceDirectory)))
+    .map((relativePath) => withoutDeclarations(readFileSync(new URL(relativePath, sourceDirectory), "utf8")))
     .join("\n");
-
-  // Whichever file holds them, a gate may be named where it is defined, where it is imported
-  // and inside the table; any mention left over is a caller going around the table.
-  const gateTableLiteral = /const nodeGates\b[\s\S]*?\n};/g;
-  assert.equal(sourceText.match(gateTableLiteral)?.length, 1);
-  const sourceOutsideTable = sourceText
-    .replace(gateTableLiteral, "")
-    .replace(/^(?:import|export) [^;]*? from "[^"]+";/gm, "")
-    .replace(/\bfunction \w+\(/g, "");
-  for (const gateName of ["planExitHaltDecision", "solutionGateHaltDecision", "tddEntryHaltDecision", "tddExitHaltDecision", "implementEntryHaltDecision", "implementExitHaltDecision"]) {
-    assert.equal(sourceOutsideTable.includes(gateName), false, gateName);
-  }
-  for (const tableReaderName of ["nodeEntryHaltDecision", "nodeExitHaltDecision"]) {
-    assert.equal(sourceOutsideTable.includes(`${tableReaderName}(`), true, tableReaderName);
-  }
+  for (const guardedName of guardedNames) assert.match(tableText, new RegExp(`\\b${guardedName}\\b`), `the table names ${guardedName}`);
 });
