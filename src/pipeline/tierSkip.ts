@@ -7,7 +7,8 @@ import { writeSpecFile } from "../specification/specRepository.js";
 import { solutionFileName } from "../specification/specFileNames.js";
 
 // Trivial runs skip the stages that pay off only on intermediate and complex work. tdd needs
-// no stub: a spec folder without plan.md is exactly today's implement (AC5).
+// no stub: a spec folder without plan.md is exactly today's implement (AC5). The transition
+// table's skip rows are built from this check, one row per node and tier it skips.
 const stagesSkippedOnTrivialTier = new Set<string>(["solution", "tdd"] satisfies StageName[]);
 
 export function stageSkippedAtTier(stageName: string, complexityTier: ComplexityTier): boolean {
