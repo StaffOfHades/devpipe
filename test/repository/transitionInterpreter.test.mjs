@@ -10,7 +10,7 @@ const interpreterModulePath = "../../dist/pipeline/transitionInterpreter.js";
 const transitionTableModulePath = "../../dist/pipeline/transitionTable.js";
 const nodeNamePattern = "(?:plan|research|web-research|solution|tdd|implement|validate|review|merge-request)";
 
-test("one interpreter: manualStages.ts is gone, and neither the interpreter nor runPipeline.ts branches on a node name (AC2)", { todo: true }, async () => {
+test("one interpreter: manualStages.ts is gone, and neither the interpreter nor runPipeline.ts branches on a node name (AC2)", async () => {
   const { runTransitionTable } = await import(interpreterModulePath);
   assert.equal(typeof runTransitionTable, "function");
   assert.equal(existsSync(new URL("pipeline/manualStages.ts", sourceDirectory)), false);
@@ -30,7 +30,7 @@ test("one interpreter: manualStages.ts is gone, and neither the interpreter nor 
   }
 });
 
-test("the loop-back halt sites go through named halt kinds: per-site reason prefixes are row data, the interpreter prints no halt itself (AC12)", { todo: true }, async () => {
+test("the loop-back halt sites go through named halt kinds: per-site reason prefixes are row data, the interpreter prints no halt itself (AC12)", async () => {
   const { pipelineTransitionTable, transitionHaltKinds } = await import(transitionTableModulePath);
   const haltKindNames = Object.keys(transitionHaltKinds);
   assert.ok(haltKindNames.length >= 2 && haltKindNames.length <= 10, `a small named set: ${haltKindNames.join(", ")}`);

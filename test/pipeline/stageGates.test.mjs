@@ -144,7 +144,7 @@ test("AC4: a tdd run that leaves no plan.md, or ends early with it unchanged, ha
 
 // specs/0047: the gates are rows of the transition table (src/pipeline/transitionTable.ts); the
 // nodeGates literal and its two readers are retired, so placement is read from the rows.
-test("each gate decides as before and the table places it: plan halts on an open question, a node with no gate row never halts (AC1, AC4)", { todo: true }, async () => {
+test("each gate decides as before and the table places it: plan halts on an open question, a node with no gate row never halts (AC1, AC4)", async () => {
   const { planExitHaltDecision, solutionGateHaltDecision, implementExitHaltDecision } = await import("../../dist/pipeline/gates.js");
   const { implementationNotesFileName, requirementsFileName, solutionFileName } = await import("../../dist/specification/specFileNames.js");
   const transitionTableModulePath = "../../dist/pipeline/transitionTable.js";
@@ -169,7 +169,7 @@ test("each gate decides as before and the table places it: plan halts on an open
   assert.deepEqual(gatedNodes("exit").filter((nodeName) => nodeName !== "review"), ["implement", "plan", "solution", "tdd"]);
 });
 
-test("the transition table is the only caller of a gate, marker guard or tier-skip check (AC7)", { todo: true }, async () => {
+test("the transition table is the only caller of a gate, marker guard or tier-skip check (AC7)", async () => {
   const { existsSync, readdirSync, readFileSync } = await import("node:fs");
   const sourceDirectory = new URL("../../src/", import.meta.url);
   const tableFiles = ["pipeline/transitionTable.ts", "pipeline/transitionInterpreter.ts"];

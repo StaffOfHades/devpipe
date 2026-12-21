@@ -131,7 +131,7 @@ function functionPathsIn(value, path = "row") {
   return Object.entries(value).flatMap(([key, fieldValue]) => functionPathsIn(fieldValue, `${path}.${key}`));
 }
 
-test("the table is plain data: an array of plain row records, no function anywhere, every guard and halt kind named by its registry (AC10, AC8)", { todo: true }, async () => {
+test("the table is plain data: an array of plain row records, no function anywhere, every guard and halt kind named by its registry (AC10, AC8)", async () => {
   const { pipelineTransitionTable, transitionGuards, transitionHaltKinds } = await import(transitionTableModulePath);
   assert.ok(Array.isArray(pipelineTransitionTable) && pipelineTransitionTable.length > 0);
   assert.deepEqual(JSON.parse(JSON.stringify(pipelineTransitionTable)), pipelineTransitionTable, "rows survive a JSON round trip");
@@ -148,7 +148,7 @@ test("the table is plain data: an array of plain row records, no function anywhe
   }
 });
 
-test("every transition a full run takes is a row: forward edges, tier skips, loop-backs, NEEDS-WEB, the validate stall and the end after merge-request (AC1)", { todo: true }, async () => {
+test("every transition a full run takes is a row: forward edges, tier skips, loop-backs, NEEDS-WEB, the validate stall and the end after merge-request (AC1)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const { loopBackEdges } = await import(nodesModulePath);
   const fullRows = rowsFor(pipelineTransitionTable, "full");
@@ -173,7 +173,7 @@ test("every transition a full run takes is a row: forward edges, tier skips, loo
   assert.ok(fullRows.some((row) => row.phase === "routing"), "the second routing pass");
 });
 
-test("nodeAfter is a view of the table: the full run's advance rows from plan to implement (AC1, AC5)", { todo: true }, async () => {
+test("nodeAfter is a view of the table: the full run's advance rows from plan to implement (AC1, AC5)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const { nodeAfter } = await import(nodesModulePath);
   const fullRows = rowsFor(pipelineTransitionTable, "full");
@@ -187,7 +187,7 @@ test("nodeAfter is a view of the table: the full run's advance rows from plan to
   assert.deepEqual({ ...nodeAfter }, advanceView);
 });
 
-test("--stages rows: validate failure and REQUEST_CHANGES halt where a full run loops back, gates and skips serve both modes, routing follows plan (AC3, AC11)", { todo: true }, async () => {
+test("--stages rows: validate failure and REQUEST_CHANGES halt where a full run loops back, gates and skips serve both modes, routing follows plan (AC3, AC11)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const stagesRows = rowsFor(pipelineTransitionTable, "stages");
   for (const [fromNode, edgeName] of [["validate", "validate→implement"], ["review", "review→implement"]]) {
@@ -205,7 +205,7 @@ test("--stages rows: validate failure and REQUEST_CHANGES halt where a full run 
   assert.ok(rowsFrom(stagesRows, "merge-request", "edge").some((row) => row.outcome.kind === "end"));
 });
 
-test("a --stages REQUEST_CHANGES review halts 'review requested changes', resumes implement with --retry-context review.md and records nothing (AC3, AC4)", { todo: true }, async () => {
+test("a --stages REQUEST_CHANGES review halts 'review requested changes', resumes implement with --retry-context review.md and records nothing (AC3, AC4)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   assert.ok(rowsFrom(rowsFor(pipelineTransitionTable, "stages"), "review", "edge").some((row) => row.outcome.kind === "halt"));
   const run = await runDevpipe({
@@ -222,7 +222,7 @@ test("a --stages REQUEST_CHANGES review halts 'review requested changes', resume
   assert.equal(edgesRecord(run), "", "a --stages REQUEST_CHANGES records no traversal");
 });
 
-test("a --stages trivial run skips solution with the status-quo stub and tdd, with today's banners (AC3, AC4)", { todo: true }, async () => {
+test("a --stages trivial run skips solution with the status-quo stub and tdd, with today's banners (AC3, AC4)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   for (const skippedNode of ["solution", "tdd"]) assert.ok(rowsFrom(rowsFor(pipelineTransitionTable, "stages"), skippedNode, "skip").length > 0, skippedNode);
   const run = await runDevpipe({ stages: {}, options: { onlyStages: ["solution", "tdd"] } });
@@ -233,7 +233,7 @@ test("a --stages trivial run skips solution with the status-quo stub and tdd, wi
   assert.ok(run.consoleLines.includes("━━ tdd skipped: trivial tier"), describeRun(run));
 });
 
-test("a --stages merge-request publishes and neither posts nor offers a ticket note, even with --issue (AC3, AC4)", { todo: true }, async () => {
+test("a --stages merge-request publishes and neither posts nor offers a ticket note, even with --issue (AC3, AC4)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   assert.ok(rowsFrom(rowsFor(pipelineTransitionTable, "stages"), "merge-request", "edge").some((row) => row.outcome.kind === "end"));
   const run = await runDevpipe({
@@ -245,7 +245,7 @@ test("a --stages merge-request publishes and neither posts nor offers a ticket n
   assert.equal(run.consoleLines.some((line) => line.startsWith("ticket:")), false, describeRun(run));
 });
 
-test("a --stages NEEDS-WEB round records the implement model routed at the run's tier, not the emitter's model (AC3, AC5)", { todo: true }, async () => {
+test("a --stages NEEDS-WEB round records the implement model routed at the run's tier, not the emitter's model (AC3, AC5)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const { sonnetModelIdentifier, opusModelIdentifier } = await import(routerModulePath);
   assert.ok(rowsFor(pipelineTransitionTable, "stages").some((row) => row.outcome.kind === "loop-back" && row.outcome.edgeName === "plan→web-research"));
@@ -262,7 +262,7 @@ test("a --stages NEEDS-WEB round records the implement model routed at the run's
   assert.match(traverseLines[0], new RegExp(` · model ${opusModelIdentifier} · `));
 });
 
-test("--stages banners count within the list, the validate banner after a listed implement has no position, a full run counts all eight nodes (AC3, AC4)", { todo: true }, async () => {
+test("--stages banners count within the list, the validate banner after a listed implement has no position, a full run counts all eight nodes (AC3, AC4)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   assert.ok(hasAdvance(rowsFor(pipelineTransitionTable, "stages"), "implement", "validate"));
 
@@ -283,7 +283,7 @@ test("--stages banners count within the list, the validate banner after a listed
   }
 });
 
-test("runPipeline runs a test-only table: a forward edge redirected in the data changes the path with no interpreter edit (AC6, AC10)", { todo: true }, async () => {
+test("runPipeline runs a test-only table: a forward edge redirected in the data changes the path with no interpreter edit (AC6, AC10)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const planStraightToReview = pipelineTransitionTable.map((row) =>
     row.fromNode === "plan" && row.phase === "edge" && row.outcome.kind === "advance" ? { ...row, outcome: { ...row.outcome, toNode: "review" } } : row,
@@ -295,7 +295,7 @@ test("runPipeline runs a test-only table: a forward edge redirected in the data 
 
 // The one test below the runPipeline seam: it builds a run context by hand, pinning only the
 // fields plan.md lists as required, over a table whose nodes need no model session.
-test("runTransitionTable runs a test-only table over a hand-built run context: solution skipped, validate passes, the run ends (AC10)", { todo: true }, async () => {
+test("runTransitionTable runs a test-only table over a hand-built run context: solution skipped, validate passes, the run ends (AC10)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const interpreterModulePath = "../../dist/pipeline/transitionInterpreter.js";
   const { runTransitionTable } = await import(interpreterModulePath);
@@ -340,7 +340,7 @@ test("runTransitionTable runs a test-only table over a hand-built run context: s
   assert.deepEqual(fakeClaude.stageCalls(), [], "no model session ran");
 });
 
-test("a gate added as a row takes effect with no interpreter edit: solution's gate on research's entry halts before research (AC6)", { todo: true }, async () => {
+test("a gate added as a row takes effect with no interpreter edit: solution's gate on research's entry halts before research (AC6)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const solutionExitRows = rowsFrom(pipelineTransitionTable, "solution", "exit");
   assert.ok(solutionExitRows.length > 0);
@@ -351,7 +351,7 @@ test("a gate added as a row takes effect with no interpreter edit: solution's ga
   assert.ok(resumeLines(run).some((line) => /--from solution$/.test(line)), describeRun(run));
 });
 
-test("a tier skip added as a row takes effect with no interpreter edit: research skipped on the trivial tier (AC6)", { todo: true }, async () => {
+test("a tier skip added as a row takes effect with no interpreter edit: research skipped on the trivial tier (AC6)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const tddSkipRows = rowsFrom(pipelineTransitionTable, "tdd", "skip");
   assert.ok(tddSkipRows.length > 0);
@@ -361,7 +361,7 @@ test("a tier skip added as a row takes effect with no interpreter edit: research
   assert.deepEqual(stageNames(run), ["plan", "implement", "review"], describeRun(run));
 });
 
-test("a guard or outcome the interpreter cannot resolve halts or throws, never advancing; so does a node left without an edge row (AC8)", { todo: true }, async () => {
+test("a guard or outcome the interpreter cannot resolve halts or throws, never advancing; so does a node left without an edge row (AC8)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const isPlanAdvance = (row) => row.fromNode === "plan" && row.phase === "edge";
   const brokenTables = {
@@ -379,7 +379,7 @@ test("a guard or outcome the interpreter cannot resolve halts or throws, never a
   }
 });
 
-test("the second routing pass is a row: without the routing rows no second rating is asked, with them once, in full and --stages runs (AC11)", { todo: true }, async () => {
+test("the second routing pass is a row: without the routing rows no second rating is asked, with them once, in full and --stages runs (AC11)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const withoutRouting = pipelineTransitionTable.filter((row) => row.phase !== "routing");
   const researchWritesNothing = { plan: planWrites };
