@@ -313,6 +313,32 @@ test("a NEEDS-WEB cap halt at plan shows plan's open questions and never offers 
   assert.ok(run.resumeLines.some((line) => line.endsWith("--from plan")), run.resumeLines.join("\n"));
 });
 
+// specs/0047 requested changes 2: the skip line takes its node from the emitter's forward edge row.
+test("a NEEDS-WEB cap halt whose emitter's exit gate passes offers the round skip --from the node after the emitter", async () => {
+  const planCapped = await runDevpipe({
+    checkoutDirectory: committedCheckout(),
+    stages: { plan: { write: { "requirements.md": needsWebRequirements } }, "web-research": webResearchAnswer },
+  });
+  assert.match(planCapped.outcome, /^halt: NEEDS-WEB lines remain in requirements\.md/, describeRun(planCapped));
+  const researchCapped = await runDevpipe({
+    checkoutDirectory: committedCheckout(),
+    stages: {
+      plan: throughResearch.plan,
+      research: { write: { "research.md": `${researchDocument}\n${webQuestionLine}\n` } },
+      "web-research": webResearchAnswer,
+    },
+  });
+  assert.match(researchCapped.outcome, /^halt: NEEDS-WEB lines remain in research\.md/, describeRun(researchCapped));
+  for (const [run, emitterNode, nodeAfterEmitter] of [[planCapped, "plan", "research"], [researchCapped, "research", "solution"]]) {
+    assert.ok(
+      run.haltText.includes(`To skip the round instead, resolve these lines by hand and resume --from ${nodeAfterEmitter}.`),
+      `${emitterNode} offers the skip --from ${nodeAfterEmitter}:\n${run.haltText}`,
+    );
+    assert.doesNotMatch(run.haltText, /exit gate holds them/);
+    assert.ok(run.resumeLines.some((line) => line.endsWith(`--from ${emitterNode}`)), run.resumeLines.join("\n"));
+  }
+});
+
 test("stall and cap halts that resume implement name the implement model in force, escalated or not (review 3)", async () => {
   const stalled = await runDevpipe({ checkoutDirectory: committedCheckout(validationConfig(failsIdentically)) });
   assert.deepEqual(stalled.implementModels, [sonnetModelIdentifier, opusModelIdentifier], describeRun(stalled));
