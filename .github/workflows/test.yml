@@ -24,3 +24,4 @@ jobs:
       - run: git config --global user.name "devpipe ci" && git config --global user.email "ci@localhost" && git config --global init.defaultBranch master
       - run: npm ci
       - run: npm test
+      - run: npm run test:coverage
