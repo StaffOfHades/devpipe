@@ -271,6 +271,10 @@ npm test    # builds, then node --test over test/**/*.test.mjs — the free
             # behavior is tested by the paid eval harness, never here
 node --test test/tdd/tdd.test.mjs   # one file, after a build; arguments
             # after `npm test --` add to the glob, they do not narrow it
+npm run test:coverage   # the same suite under Node's built-in coverage, with
+            # source maps: per-file line/branch/function % for src/**/*.ts;
+            # fails below the floor, warns (exit 0) below the warning value —
+            # both set in scripts/coverage.mjs; CI runs it after npm test
 ```
 
 The global `devpipe` that `npm link` installs runs `release/`, not `dist/`:
