@@ -3,6 +3,11 @@ type: feature-summary
 title: Coverage report and floor for the unit suite
 description: npm run test:coverage prints src/ coverage for the unit suite, fails below a floor, hints below a warning value; CI runs it beside npm test.
 tags: [testing, coverage, ci, node-test, validation]
+generated:
+  by: devpipe/merge-request
+  at: "2026-12-22T04:45:50.919Z"
+sources:
+  - "#83"
 ---
 
 # Coverage report and floor for the unit suite
