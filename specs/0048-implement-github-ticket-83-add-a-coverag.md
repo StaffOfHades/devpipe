@@ -44,4 +44,4 @@ Live, macOS, Node 24.19.0, 2026-12-21: the command exits 0 with `src/**/*.ts` ro
 
 Unit, free: argument assembly, the threshold-line relay, the totals-row parser, the warning function and the `NODE_OPTIONS` append, in `test/repository/coverageScript.test.mjs`; the release walk in `test/repository/releaseSnapshot.test.mjs`.
 
-Unverified live, recorded in `docs/open-items.md`: CI ubuntu totals, the `::warning::` annotation on a PR, the flag-only source-map variant, the validate failure tail in a real devpipe run, and the build-failure, signal and spawn-error exit paths (unit-untested).
+Unverified live, recorded in `docs/open-items.md`: CI ubuntu totals, the `::warning::` annotation on a PR, the flag-only source-map variant, the validate failure tail in a real devpipe run, and the build-failure, signal and spawn-error exit paths (no test exercises them).
