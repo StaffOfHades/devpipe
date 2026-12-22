@@ -1,4 +1,4 @@
-import { execSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ import { interruptSignalOfChildError, RunInterruptedError } from "../platform/ru
 import { devpipeConfigFileName } from "../platform/worktree.js";
 import { defaultMaximumLoopBacksPerRun } from "./nodes.js";
 
-// execSync's default 1 MB output buffer throws ENOBUFS on a passing but chatty suite, which
+// The default 1 MB output buffer ends a passing but chatty suite with ENOBUFS, which
 // read as a validation failure no implement retry could ever fix.
 const validationOutputBufferBytes = 256 * 1024 * 1024;
 const defaultValidationTimeoutSeconds = 30 * 60;
@@ -94,9 +94,21 @@ export function readLoopBackRunCap(workingDirectory: string, baseCommitSha?: str
   return { invalidRunCapReason: `maximumLoopBacksPerRun in .devpipe.json is ${JSON.stringify(configuredRunCap)}, not a positive integer` };
 }
 
+// A passing command's own word that something is below par, e.g. `coverage warning: …`
+// from scripts/coverage.mjs: a lowercase tool name, then `warning: `, at the start of a
+// line. Narrow on purpose — runtime notices (`(node:123) Warning:`), `npm warn` and linter
+// rows do not match — and print-only: a warning never fails the gate. Column 0 only:
+// validate prints the lines it found indented, so a suite that runs validate inside its
+// tests (devpipe's own) does not hand them back to the validate that runs the suite.
+const ansiEscapePattern = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
+const validationWarningLinePattern = /^[a-z][a-z0-9-]* warning: \S/;
+
 export interface ValidationOutcome {
   passed: boolean;
   failureReport: string;
+  // Lines a passing command printed as warnings; with `passed` they make validate's three
+  // outcomes: pass, warning, fail.
+  warningLines: string[];
   // What a validate → implement line in edges.md names as its trigger.
   failingCheckNames: string[];
 }
@@ -117,40 +129,50 @@ export function runValidationCommands(
   delete commandEnvironment.NODE_TEST_CONTEXT;
   const failureReports: string[] = [];
   const failingCheckNames: string[] = [];
+  const warningLines: string[] = [];
   for (const validationCommand of validationCommands) {
-    try {
-      execSync(validationCommand, {
-        cwd: workingDirectory,
-        stdio: "pipe",
-        maxBuffer: validationOutputBufferBytes,
-        timeout: timeoutSeconds * 1000,
-        env: commandEnvironment,
-      });
-      console.log(
-        expectedResult === "pass"
-          ? `${paint("✓", "green", "bold")} ${paint(`${runLabel} pass — ${validationCommand}`, "green")}`
-          : paint(`· ${runLabel} pass — ${validationCommand}`, "dim"),
-      );
-    } catch (validationError) {
-      const interruptSignal = interruptSignalOfChildError(validationError);
-      if (interruptSignal !== undefined) throw new RunInterruptedError(interruptSignal, runLabel);
-      const executionError = validationError as { stdout?: Buffer; stderr?: Buffer; code?: string };
-      const combinedOutput = `${executionError.stdout ?? ""}\n${executionError.stderr ?? ""}`;
-      const outputTail = combinedOutput.split("\n").slice(-50).join("\n");
-      const timeoutNote =
-        executionError.code === "ETIMEDOUT"
-          ? `\ntimed out after ${timeoutSeconds}s (validationTimeoutSeconds in .devpipe.json)`
-          : "";
-      failureReports.push(`FAILED: ${validationCommand}${timeoutNote}\n${outputTail}`);
-      failingCheckNames.push(validationCommand);
-      console.log(
-        expectedResult === "pass"
-          ? `${paint("✗", "red", "bold")} ${paint(`${runLabel} FAIL — ${validationCommand}`, "red")}`
-          : `${paint("✓", "green", "bold")} ${paint(`${runLabel} fails as expected — ${validationCommand}`, "green")}`,
-      );
+    // spawnSync, not execSync: a passing command's stderr is read too, where a tool's
+    // closing warning lines land.
+    const commandRun = spawnSync(validationCommand, {
+      cwd: workingDirectory,
+      shell: true,
+      stdio: "pipe",
+      maxBuffer: validationOutputBufferBytes,
+      timeout: timeoutSeconds * 1000,
+      env: commandEnvironment,
+    });
+    const spawnErrorCode = (commandRun.error as NodeJS.ErrnoException | undefined)?.code;
+    const combinedOutput = `${commandRun.stdout ?? ""}\n${commandRun.stderr ?? ""}`;
+    if (commandRun.status === 0 && commandRun.error === undefined) {
+      const commandWarningLines = combinedOutput
+        .split("\n")
+        .map((outputLine) => outputLine.replace(ansiEscapePattern, "").trimEnd())
+        .filter((outputLine) => validationWarningLinePattern.test(outputLine));
+      warningLines.push(...commandWarningLines);
+      if (expectedResult !== "pass") {
+        console.log(paint(`· ${runLabel} pass — ${validationCommand}`, "dim"));
+      } else if (commandWarningLines.length === 0) {
+        console.log(`${paint("✓", "green", "bold")} ${paint(`${runLabel} pass — ${validationCommand}`, "green")}`);
+      } else {
+        console.log(`${paint("!", "yellow", "bold")} ${paint(`${runLabel} warning — ${validationCommand}`, "yellow")}`);
+        for (const warningLine of commandWarningLines) console.log(paint(`  ${warningLine}`, "yellow"));
+      }
+      continue;
     }
+    const interruptSignal = interruptSignalOfChildError({ signal: commandRun.signal, code: spawnErrorCode });
+    if (interruptSignal !== undefined) throw new RunInterruptedError(interruptSignal, runLabel);
+    const outputTail = combinedOutput.split("\n").slice(-50).join("\n");
+    const timeoutNote =
+      spawnErrorCode === "ETIMEDOUT" ? `\ntimed out after ${timeoutSeconds}s (validationTimeoutSeconds in .devpipe.json)` : "";
+    failureReports.push(`FAILED: ${validationCommand}${timeoutNote}\n${outputTail}`);
+    failingCheckNames.push(validationCommand);
+    console.log(
+      expectedResult === "pass"
+        ? `${paint("✗", "red", "bold")} ${paint(`${runLabel} FAIL — ${validationCommand}`, "red")}`
+        : `${paint("✓", "green", "bold")} ${paint(`${runLabel} fails as expected — ${validationCommand}`, "green")}`,
+    );
   }
-  return { passed: failureReports.length === 0, failureReport: failureReports.join("\n\n"), failingCheckNames };
+  return { passed: failureReports.length === 0, failureReport: failureReports.join("\n\n"), failingCheckNames, warningLines };
 }
 
 // AC2b rides validate: a tdd marker or placeholder left behind fails it like a failing test,
@@ -162,17 +184,17 @@ export function runValidationNode(workingDirectory: string, baseCommitSha?: stri
   const tddCheckNames = tddFailures.length > 0 ? ["tdd leftovers"] : [];
   if (validationConfig.validationCommands.length === 0) {
     console.log("validate: no validationCommands in .devpipe.json — skipping");
-    return { passed: tddFailures.length === 0, failureReport: tddFailures.join("\n"), failingCheckNames: tddCheckNames };
+    return { passed: tddFailures.length === 0, failureReport: tddFailures.join("\n"), failingCheckNames: tddCheckNames, warningLines: [] };
   }
   const commandOutcome = runValidationCommands(workingDirectory, validationConfig);
   return {
     passed: commandOutcome.passed && tddFailures.length === 0,
     failureReport: [tddFailures.join("\n"), commandOutcome.failureReport].filter((report) => report !== "").join("\n\n"),
     failingCheckNames: [...tddCheckNames, ...commandOutcome.failingCheckNames],
+    warningLines: commandOutcome.warningLines,
   };
 }
 
-const ansiEscapePattern = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 const isoTimestampPattern = /\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g;
 const clockTimePattern = /\b\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?\b/g;
 // node:test puts the unit first (`duration_ms 12.3`, `duration_ms: 12.3`); runners put it after.

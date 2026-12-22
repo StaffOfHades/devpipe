@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runValidationNode } from "../../dist/pipeline/validation.js";
+import { runValidationCommands, runValidationNode } from "../../dist/pipeline/validation.js";
 import { stageOutputHaltReason } from "../../dist/pipeline/gates.js";
 
 const temporaryDirectory = () => mkdtempSync(join(tmpdir(), "devpipe-stage-gates-test-"));
@@ -201,4 +201,51 @@ test("the transition table is the only caller of a gate, marker guard or tier-sk
     .map((relativePath) => withoutDeclarations(readFileSync(new URL(relativePath, sourceDirectory), "utf8")))
     .join("\n");
   for (const guardedName of guardedNames) assert.match(tableText, new RegExp(`\\b${guardedName}\\b`), `the table names ${guardedName}`);
+});
+
+test("a passing command's warning lines, on either stream, make validate's warning outcome without failing it", () => {
+  const outcome = runValidationCommands(temporaryDirectory(), {
+    validationCommands: [
+      "echo 'all files | 83.00'; echo 'coverage warning: branch coverage 83.90% is below the warning value 85%' >&2",
+      "echo 'lint-tool warning: 2 files skipped'",
+    ],
+    timeoutSeconds: 30,
+  });
+
+  assert.equal(outcome.passed, true, "a warning never fails the gate");
+  assert.equal(outcome.failureReport, "");
+  assert.deepEqual(outcome.warningLines, [
+    "coverage warning: branch coverage 83.90% is below the warning value 85%",
+    "lint-tool warning: 2 files skipped",
+  ]);
+});
+
+test("runtime notices, npm warn lines, linter rows and workflow commands are not validate warnings", () => {
+  const outcome = runValidationCommands(temporaryDirectory(), {
+    validationCommands: [
+      "echo '(node:123) ExperimentalWarning: coverage is experimental'; echo 'npm warn deprecated left-pad'; echo '  3:1  warning  no-console'; echo '::warning::coverage warning: lines'; echo 'ok 4 prints a coverage warning: line'; echo '  coverage warning: indented, as validate prints one it found'",
+    ],
+    timeoutSeconds: 30,
+  });
+
+  assert.equal(outcome.passed, true);
+  assert.deepEqual(outcome.warningLines, []);
+});
+
+test("a failing command's warning lines stay in its failure report and are not a warning outcome", () => {
+  const outcome = runValidationCommands(temporaryDirectory(), {
+    validationCommands: ["echo 'coverage warning: line coverage 81.00% is below the warning value 85%' >&2; exit 1"],
+    timeoutSeconds: 30,
+  });
+
+  assert.equal(outcome.passed, false);
+  assert.deepEqual(outcome.warningLines, []);
+  assert.match(outcome.failureReport, /FAILED: .*\n[\s\S]*coverage warning: line coverage 81\.00%/);
+});
+
+test("a command past its timeout fails and names the timeout", () => {
+  const outcome = runValidationCommands(temporaryDirectory(), { validationCommands: ["sleep 5"], timeoutSeconds: 0.2 });
+
+  assert.equal(outcome.passed, false);
+  assert.match(outcome.failureReport, /timed out after 0\.2s/);
 });

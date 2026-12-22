@@ -27,7 +27,7 @@ test("a release holds the compiled code, prompts, bundled skills and the commit 
   assert.equal(existsSync(`${releaseFolder}.previous`), false);
   // Source maps are built only by `npm run test:coverage` (scripts/coverage.mjs), into dist/.
   const coverageLeftovers = readdirSync(releaseFolder, { recursive: true }).filter(
-    (relativePath) => relativePath.endsWith(".map") || /(^|[\\/])coverage/i.test(relativePath),
+    (relativePath) => relativePath.endsWith(".map") || /(^|[\\/])coverage([\\/]|$)/i.test(relativePath),
   );
   assert.deepEqual(coverageLeftovers, []);
 

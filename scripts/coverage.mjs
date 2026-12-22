@@ -9,9 +9,9 @@ import { fileURLToPath } from "node:url";
 // verdict to the end of the output and adds the warning tier Node does not have.
 const devpipeRoot = fileURLToPath(new URL("..", import.meta.url));
 
-// A baseline of acceptable coverage, not a target: below the floor the command fails,
-// below the warning value it only says so. No ratchet — raise these by hand, never to
-// today's totals (90.72 / 88.40 / 92.08 on 2026-12-21), which leave no headroom.
+// Working numbers for now, picked by the owner and derived from nothing: below the floor
+// the command fails, below the warning value it only says so. No ratchet — raise these by
+// hand, never to today's totals (90.72 / 88.40 / 92.08 on 2026-12-21), which leave no headroom.
 export const coverageLevels = {
   floor: { lines: 80, branches: 80, functions: 80 },
   warning: { lines: 85, branches: 85, functions: 85 },
@@ -62,7 +62,8 @@ function readCoverageTotals(childOutput) {
 
 // Node prints its threshold messages before the coverage table, so devpipe's validate
 // report (the last 50 lines of output) would hold table rows only. The closing lines are
-// printed last, on stderr, so that tail carries the verdict.
+// printed last, on stderr, so that tail carries the verdict. A warning line keeps the
+// `coverage warning: ` opening: validate reads it from a passing command as its warning outcome.
 export function coverageVerdict({ childExitCode, childOutput, coverageLevels: levels, underGithubActions }) {
   if (childExitCode !== 0) {
     const thresholdMessages = childOutput
@@ -90,6 +91,8 @@ export function coverageVerdict({ childExitCode, childOutput, coverageLevels: le
   return { exitCode: 0, closingLines };
 }
 
+// Every path sets process.exitCode and lets the process end: process.exit right after a
+// write drops whatever a slow pipe reader has not taken yet, the closing lines first.
 function runCoverage() {
   const buildRun = spawnSync(process.execPath, [join(devpipeRoot, "node_modules", "typescript", "bin", "tsc"), ...coverageBuildArguments], {
     cwd: devpipeRoot,
@@ -97,7 +100,8 @@ function runCoverage() {
   });
   if (buildRun.status !== 0) {
     console.error("coverage: the build failed; the suite was not run");
-    process.exit(buildRun.status ?? 1);
+    process.exitCode = buildRun.status ?? 1;
+    return;
   }
 
   const suiteRun = spawn(process.execPath, coverageTestArguments(coverageLevels), {
@@ -117,7 +121,7 @@ function runCoverage() {
   });
   suiteRun.on("error", (spawnError) => {
     console.error(`coverage: the suite could not be run: ${spawnError.message}`);
-    process.exit(1);
+    process.exitCode = 1;
   });
   suiteRun.on("close", (exitCode, signal) => {
     const childOutput = `${Buffer.concat(stdoutChunks).toString("utf8")}\n${Buffer.concat(stderrChunks).toString("utf8")}`;
@@ -130,7 +134,7 @@ function runCoverage() {
       underGithubActions: process.env.GITHUB_ACTIONS === "true",
     });
     for (const closingLine of closingLines) console.error(closingLine);
-    process.exit(verdictExitCode);
+    process.exitCode = verdictExitCode;
   });
 }
 

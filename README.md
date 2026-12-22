@@ -174,7 +174,10 @@ open or a gate halts it.
 7. **Implement** — makes the change, logs decisions and departures to
    `implementation-notes.md`.
 8. **Validate** — a code gate, not a stage: runs `validationCommands` from
-   the target repo's `.devpipe.json`. Failure feeds the report back to
+   the target repo's `.devpipe.json`. Each command ends pass, warning or
+   fail: a passing command's lines that open `<tool> warning: ` (devpipe's
+   own `coverage warning: …`) are printed as a warning and fail nothing.
+   Failure feeds the report back to
    implement and escalates its model one rung (haiku → sonnet → opus →
    fable). Auto-escalation is capped at one rung above the run's starting
    model and never enters fable on its own — beyond that implement gets one
@@ -274,7 +277,8 @@ node --test test/tdd/tdd.test.mjs   # one file, after a build; arguments
 npm run test:coverage   # the same suite under Node's built-in coverage, with
             # source maps: per-file line/branch/function % for src/**/*.ts;
             # fails below the floor, warns (exit 0) below the warning value —
-            # both set in scripts/coverage.mjs; CI runs it after npm test
+            # both set in scripts/coverage.mjs; CI runs it after npm test, and
+            # it is devpipe's own validate command
 ```
 
 The global `devpipe` that `npm link` installs runs `release/`, not `dist/`:

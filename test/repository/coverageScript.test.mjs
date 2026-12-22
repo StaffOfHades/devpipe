@@ -115,6 +115,8 @@ test("a passing run under a warning value exits zero and closes with each such m
   assert.ok(closingLines.some((line) => /function/.test(line) && line.includes("75.25") && /\b88\b/.test(line)), closingLines.join("\n"));
   assert.ok(!closingLines.some((line) => line.includes("90.72")), "lines at or above their warning value are not named");
   assert.ok(!closingLines.some((line) => line.startsWith("::")), "no workflow command outside GitHub Actions");
+  // The opening validate reads from a passing command as its warning outcome (src/pipeline/validation.ts).
+  assert.ok(closingLines.every((line) => line.startsWith("coverage warning: ")), closingLines.join("\n"));
 });
 
 test("a passing run at or above every warning value exits zero and closes with no warning", async () => {
@@ -166,4 +168,13 @@ test("README, the AGENTS.md file map and the open items name the coverage comman
     assert.match(repositoryText(...documentPath), /test:coverage/, documentPath.join("/"));
   }
   assert.match(repositoryText("AGENTS.md"), /`scripts\/coverage\.mjs`/, "the file map names the script");
+});
+
+test("devpipe's own validate runs the suite once, through the coverage command", () => {
+  // The coverage command fails on a test failure too, so `npm test` beside it would only run the suite twice.
+  assert.deepEqual(JSON.parse(repositoryText(".devpipe.json")).validationCommands, ["npm run test:coverage"]);
+});
+
+test("the coverage script never calls process.exit, which drops closing lines a slow pipe reader has not taken", () => {
+  assert.doesNotMatch(repositoryText("scripts", "coverage.mjs"), /process\.exit\(/);
 });
