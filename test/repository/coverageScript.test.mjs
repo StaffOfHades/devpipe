@@ -82,15 +82,15 @@ test("a run below a floor keeps the failing exit code and closes with each thres
   const { coverageVerdict } = await import(coverageScriptPath);
   const childOutput = [
     suiteSummary(0),
-    "ℹ Error: 78.10% branch coverage does not meet threshold of 80%.",
-    "ℹ Error: 79.55% function coverage does not meet threshold of 80%.",
-    coverageTable("90.72", "78.10", "79.55"),
+    "ℹ Error: 70.10% branch coverage does not meet threshold of 72%.",
+    "ℹ Error: 71.55% function coverage does not meet threshold of 73%.",
+    coverageTable("90.72", "70.10", "71.55"),
   ].join("\n");
   const { exitCode, closingLines } = coverageVerdict({ childExitCode: 1, childOutput, coverageLevels: testLevels, underGithubActions: false });
 
   assert.equal(exitCode, 1);
-  assert.ok(closingLines.some((line) => /branch/.test(line) && line.includes("78.10%") && /\b80%/.test(line)), closingLines.join("\n"));
-  assert.ok(closingLines.some((line) => /function/.test(line) && line.includes("79.55%") && /\b80%/.test(line)), closingLines.join("\n"));
+  assert.ok(closingLines.some((line) => /branch/.test(line) && line.includes("70.10%") && /\b72%/.test(line)), closingLines.join("\n"));
+  assert.ok(closingLines.some((line) => /function/.test(line) && line.includes("71.55%") && /\b73%/.test(line)), closingLines.join("\n"));
   assert.ok(!closingLines.some((line) => line.includes("90.72")), "lines met their floor and are not named");
   assert.ok(!closingLines.some((line) => line.includes("|")), "no table row is reprinted");
 });
