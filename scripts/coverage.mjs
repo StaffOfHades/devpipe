@@ -68,7 +68,7 @@ export function coverageVerdict({ childExitCode, childOutput, coverageLevels: le
     const thresholdMessages = childOutput
       .split("\n")
       .filter((line) => line.includes("does not meet threshold"))
-      .map((line) => `coverage floor: ${line.replace(/^[^\p{L}\p{N}]*(Error:\s*)?/u, "").trim()}`);
+      .map((line) => `coverage floor: ${line.replace(/^\s*ℹ?\s*(Error:\s*)?/u, "").trim()}`);
     if (thresholdMessages.length > 0) return { exitCode: childExitCode, closingLines: [...new Set(thresholdMessages)] };
     return { exitCode: childExitCode, closingLines: [`coverage: the suite failed (exit ${childExitCode}) with no coverage floor named — see the test output above`] };
   }
