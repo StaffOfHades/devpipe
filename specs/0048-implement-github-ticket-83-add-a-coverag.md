@@ -38,8 +38,8 @@ Rejected: quick-and-dirty (one package script) cannot put the verdict inside val
 
 ## Deferred and follow-ups
 
-- Owner TODO before merge: add `npm run test:coverage` after `npm test` in `.devpipe.json` `validationCommands`.
-- Follow-up issue: hand a passing validate's coverage warning lines to review's prompt (needs a pipeline change, a prompt change and an eval).
+- Done by hand on the run branch (75ab2e4, 2026-12-21): `npm run test:coverage` follows `npm test` in `.devpipe.json` `validationCommands`.
+- Follow-up, no issue filed, recorded in `docs/open-items.md`: hand a passing validate's coverage warning lines to review's prompt (needs a pipeline change, a prompt change and an eval).
 - Out of scope: raising coverage (forge and CLI paths, test pruning); coverage of `evals/` runs and of target repositories.
 - Review (APPROVE, four minor notes, open at merge): the script exits right after relaying output, which can truncate a large table for a slow pipe reader; when tests and a floor both fail, the closing lines name only the floor; the release walk's `coverage` segment match is broader than it needs to be; `AGENTS.md`'s `test/` line does not list the coverage script checks.
 
@@ -49,4 +49,6 @@ Live, macOS, Node 24.19.0, 2026-12-21: the command exits 0 with `src/**/*.ts` ro
 
 Unit, free: argument assembly, the threshold-line relay, the totals-row parser, the warning function and the `NODE_OPTIONS` append, in `test/repository/coverageScript.test.mjs`; the release walk in `test/repository/releaseSnapshot.test.mjs`.
 
-Unverified live, recorded in `docs/open-items.md`: CI ubuntu totals, the `::warning::` annotation on a PR, the flag-only source-map variant, the validate failure tail in a real devpipe run, and the build-failure, signal and spawn-error exit paths (no test exercises them).
+CI, ubuntu, 2026-12-21: `npm test` and the coverage command pass; totals 90.71 lines, 88.43 branches, 92.08 functions over 540 tests.
+
+Unverified live, recorded in `docs/open-items.md`: the `::warning::` annotation on a PR, the flag-only source-map variant, the validate failure tail in a real devpipe run, and the build-failure, signal and spawn-error exit paths (no test exercises them).
