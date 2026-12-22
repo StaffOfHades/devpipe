@@ -31,7 +31,7 @@ const coverageTable = (lineTotal, branchTotal, functionTotal) =>
 const suiteSummary = (failCount) =>
   ["✔ a passing test (1.2ms)", "ℹ tests 527", "ℹ suites 0", `ℹ pass ${527 - failCount}`, `ℹ fail ${failCount}`, "ℹ duration_ms 75000"].join("\n");
 
-test("the coverage levels hold a floor and a higher warning value for lines, branches and functions", { todo: true }, async () => {
+test("the coverage levels hold a floor and a higher warning value for lines, branches and functions", async () => {
   const { coverageLevels } = await import(coverageScriptPath);
   for (const metric of ["lines", "branches", "functions"]) {
     const floor = coverageLevels.floor[metric];
@@ -42,7 +42,7 @@ test("the coverage levels hold a floor and a higher warning value for lines, bra
   }
 });
 
-test("the suite runs under coverage with both include globs, the whole test glob, and thresholds from the floors only", { todo: true }, async () => {
+test("the suite runs under coverage with both include globs, the whole test glob, and thresholds from the floors only", async () => {
   const { coverageTestArguments } = await import(coverageScriptPath);
   const argumentText = coverageTestArguments(testLevels).join(" ");
   assert.match(argumentText, /(^| )--test( |$)/);
@@ -58,7 +58,7 @@ test("the suite runs under coverage with both include globs, the whole test glob
   assert.doesNotMatch(argumentText, /--test-coverage-\w+[= ]8[678]\b/, "a warning value is never a failing threshold");
 });
 
-test("the coverage environment appends source maps to an inherited NODE_OPTIONS and keeps every other variable", { todo: true }, async () => {
+test("the coverage environment appends source maps to an inherited NODE_OPTIONS and keeps every other variable", async () => {
   const { coverageEnvironment } = await import(coverageScriptPath);
   const parentEnvironment = { NODE_OPTIONS: "--max-old-space-size=4096", PATH: "/usr/bin", GITHUB_ACTIONS: "true" };
   const childEnvironment = coverageEnvironment(parentEnvironment);
@@ -70,7 +70,7 @@ test("the coverage environment appends source maps to an inherited NODE_OPTIONS 
   assert.equal(coverageEnvironment({ PATH: "/usr/bin" }).NODE_OPTIONS.trim(), "--enable-source-maps");
 });
 
-test("the coverage build asks tsc for source maps on its own command line, never through tsconfig.json", { todo: true }, async () => {
+test("the coverage build asks tsc for source maps on its own command line, never through tsconfig.json", async () => {
   const { coverageBuildArguments } = await import(coverageScriptPath);
   assert.ok(coverageBuildArguments.includes("--sourceMap"), `build arguments: ${coverageBuildArguments.join(" ")}`);
   assert.ok(!coverageBuildArguments.some((buildArgument) => buildArgument.startsWith("--outDir")), "the coverage build writes dist/ like npm run build");
@@ -78,7 +78,7 @@ test("the coverage build asks tsc for source maps on its own command line, never
   assert.doesNotMatch(repositoryText("tsconfig.json"), /"sourceMap"\s*:\s*true/);
 });
 
-test("a run below a floor keeps the failing exit code and closes with each threshold message, not table rows", { todo: true }, async () => {
+test("a run below a floor keeps the failing exit code and closes with each threshold message, not table rows", async () => {
   const { coverageVerdict } = await import(coverageScriptPath);
   const childOutput = [
     suiteSummary(0),
@@ -95,7 +95,7 @@ test("a run below a floor keeps the failing exit code and closes with each thres
   assert.ok(!closingLines.some((line) => line.includes("|")), "no table row is reprinted");
 });
 
-test("a run whose tests fail keeps the failing exit code and closes with one line that names no floor", { todo: true }, async () => {
+test("a run whose tests fail keeps the failing exit code and closes with one line that names no floor", async () => {
   const { coverageVerdict } = await import(coverageScriptPath);
   const childOutput = [suiteSummary(2), coverageTable("90.72", "88.40", "92.08")].join("\n");
   const { exitCode, closingLines } = coverageVerdict({ childExitCode: 1, childOutput, coverageLevels: testLevels, underGithubActions: false });
@@ -105,7 +105,7 @@ test("a run whose tests fail keeps the failing exit code and closes with one lin
   assert.doesNotMatch(closingLines[0], /does not meet threshold/);
 });
 
-test("a passing run under a warning value exits zero and closes with each such metric, its value and its warning value", { todo: true }, async () => {
+test("a passing run under a warning value exits zero and closes with each such metric, its value and its warning value", async () => {
   const { coverageVerdict } = await import(coverageScriptPath);
   const childOutput = [suiteSummary(0), coverageTable("90.72", "83.90", "75.25")].join("\n");
   const { exitCode, closingLines } = coverageVerdict({ childExitCode: 0, childOutput, coverageLevels: testLevels, underGithubActions: false });
@@ -117,7 +117,7 @@ test("a passing run under a warning value exits zero and closes with each such m
   assert.ok(!closingLines.some((line) => line.startsWith("::")), "no workflow command outside GitHub Actions");
 });
 
-test("a passing run at or above every warning value exits zero and closes with no warning", { todo: true }, async () => {
+test("a passing run at or above every warning value exits zero and closes with no warning", async () => {
   const { coverageVerdict } = await import(coverageScriptPath);
   const childOutput = [suiteSummary(0), coverageTable("86.00", "87.00", "92.08")].join("\n");
   const { exitCode, closingLines } = coverageVerdict({ childExitCode: 0, childOutput, coverageLevels: testLevels, underGithubActions: false });
@@ -126,7 +126,7 @@ test("a passing run at or above every warning value exits zero and closes with n
   assert.deepEqual(closingLines, []);
 });
 
-test("under GitHub Actions each warning is also a ::warning:: annotation", { todo: true }, async () => {
+test("under GitHub Actions each warning is also a ::warning:: annotation", async () => {
   const { coverageVerdict } = await import(coverageScriptPath);
   const childOutput = [suiteSummary(0), coverageTable("90.72", "83.90", "92.08")].join("\n");
   const { exitCode, closingLines } = coverageVerdict({ childExitCode: 0, childOutput, coverageLevels: testLevels, underGithubActions: true });
@@ -137,7 +137,7 @@ test("under GitHub Actions each warning is also a ::warning:: annotation", { tod
   assert.ok(/branch/.test(annotations[0]) && annotations[0].includes("83.90"), annotations[0]);
 });
 
-test("a passing run whose totals row cannot be read exits zero and closes with one line saying the warning check was skipped", { todo: true }, async () => {
+test("a passing run whose totals row cannot be read exits zero and closes with one line saying the warning check was skipped", async () => {
   const { coverageVerdict } = await import(coverageScriptPath);
   const { exitCode, closingLines } = coverageVerdict({ childExitCode: 0, childOutput: suiteSummary(0), coverageLevels: testLevels, underGithubActions: false });
 
@@ -146,14 +146,14 @@ test("a passing run whose totals row cannot be read exits zero and closes with o
   assert.match(closingLines[0], /warning/i);
 });
 
-test("npm runs the coverage command through the script alone and leaves the test script as it was", { todo: true }, () => {
+test("npm runs the coverage command through the script alone and leaves the test script as it was", () => {
   const { scripts } = JSON.parse(repositoryText("package.json"));
   // The script holds the levels and the flags (one place); npm test gains no coverage overhead.
   assert.equal(scripts["test:coverage"], "node scripts/coverage.mjs");
   assert.equal(scripts.test, 'npm run build && node --test "test/**/*.test.mjs"');
 });
 
-test("CI runs the coverage command as its own step after npm test", { todo: true }, () => {
+test("CI runs the coverage command as its own step after npm test", () => {
   const workflowLines = repositoryText(".github", "workflows", "test.yml").split("\n");
   const unitSuiteStep = workflowLines.findIndex((line) => /^\s*- run: npm test\s*$/.test(line));
   const coverageStep = workflowLines.findIndex((line) => /^\s*- run: npm run test:coverage\s*$/.test(line));
@@ -161,7 +161,7 @@ test("CI runs the coverage command as its own step after npm test", { todo: true
   assert.ok(coverageStep > unitSuiteStep, "the coverage step follows npm test");
 });
 
-test("README, the AGENTS.md file map and the open items name the coverage command", { todo: true }, () => {
+test("README, the AGENTS.md file map and the open items name the coverage command", () => {
   for (const documentPath of [["README.md"], ["AGENTS.md"], ["docs", "open-items.md"]]) {
     assert.match(repositoryText(...documentPath), /test:coverage/, documentPath.join("/"));
   }
