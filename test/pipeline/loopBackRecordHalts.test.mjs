@@ -142,6 +142,19 @@ test("a number at a line end stays significant when the next line opens with a u
   assert.equal(normalizedFailureReport("Time: 1.234 s"), normalizedFailureReport("Time: 9.8 s"), "one space before the unit is still a duration");
 });
 
+test("coverage figures that differ between runs of an unchanged tree are masked; whole numbers beside them stay significant", () => {
+  const coverageTail = (branchTotal, uncoveredLine, floorReading) =>
+    [
+      `ℹ src/forge/github.ts | 61.20 | ${branchTotal} | 55.00 | 12-${uncoveredLine}`,
+      `ℹ all files | 90.74 | ${branchTotal} | 92.10 |`,
+      `coverage floor: ${floorReading}% branch coverage does not meet threshold of 80%.`,
+    ].join("\n");
+  assert.equal(normalizedFailureReport(coverageTail("88.44", 40, "79.98")), normalizedFailureReport(coverageTail("88.41", 40, "79.95")));
+  assert.notEqual(normalizedFailureReport(coverageTail("88.44", 40, "79.98")), normalizedFailureReport(coverageTail("88.44", 41, "79.98")), "an uncovered line number");
+  assert.notEqual(normalizedFailureReport("threshold of 80%."), normalizedFailureReport("threshold of 85%."), "a whole-number threshold");
+  assert.notEqual(normalizedFailureReport("| 3 | failed"), normalizedFailureReport("| 4 | failed"), "a whole-number cell");
+});
+
 test("validation failures differing only in a line-final number traverse instead of stalling (AC8)", async () => {
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(validationConfig(`console.log("failing tests: " + attempt + "\\nm odule load order"); process.exit(1);`)),

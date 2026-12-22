@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { requireProjectForge, type Forge, type MergeRequestDocument } from "../forge/forge.js";
+import { plainOutputEnvironment } from "../forge/forgeCommand.js";
 import { rethrowRunInterruption } from "../platform/runInterruption.js";
 
 export type PublishOutcome =
@@ -14,6 +15,7 @@ function run(command: string, commandArguments: string[], workingDirectory: stri
     cwd: workingDirectory,
     stdio: "pipe",
     input: standardInput,
+    env: plainOutputEnvironment(),
   })
     .toString()
     .trim();

@@ -202,11 +202,18 @@ const unitFirstDurationPattern = /\bduration_ms:?[ \t]*\d+(?:\.\d+)?/g;
 // One optional space or tab, never `\s`: a newline there would mask a line-final number whenever
 // the next line opens with a standalone `s`, `m` or `ms` word.
 const unitLastDurationPattern = /\b\d+(?:\.\d+)?[ \t]?(?:ms|s|m)\b/g;
+// A coverage table's cells (`| 88.44 |`) and a decimal percentage (`88.44% branch coverage`):
+// branch coverage of an unchanged tree differs between runs by a few hundredths. Decimals
+// only — a whole number beside a column rule or a percent sign stays significant.
+const coverageTableCellPattern = /\b\d+\.\d+(?=[ \t]*\|)/g;
+const decimalPercentagePattern = /\b\d+\.\d+%/g;
 
 // specs/0046 AC8: two failure reports are the same attempt when they match after masking only
 // what changes on every run of an unchanged failure. Every other number stays significant (a
 // failing count, a line number): a false stall halts correct work, a missed one only spends a
 // retry the cap already bounds. No runner output is parsed; this is text over the whole report.
+// Coverage figures are masked because a command that measures coverage (devpipe's own gate)
+// puts table rows in the tail, and the unchanged-worktree condition still guards a false stall.
 export function normalizedFailureReport(failureReport: string): string {
   return failureReport
     .replace(ansiEscapePattern, "")
@@ -214,6 +221,8 @@ export function normalizedFailureReport(failureReport: string): string {
     .replace(clockTimePattern, "<time>")
     .replace(unitFirstDurationPattern, "duration_ms <duration>")
     .replace(unitLastDurationPattern, "<duration>")
+    .replace(coverageTableCellPattern, "<coverage>")
+    .replace(decimalPercentagePattern, "<coverage>%")
     .split("\n")
     .map((reportLine) => reportLine.trimEnd())
     .join("\n");

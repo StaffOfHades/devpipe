@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { plainOutputEnvironment } from "../forge/forgeCommand.js";
 import { rethrowRunInterruption } from "../platform/runInterruption.js";
 import type { ContextTicket, ReferencedTicket, RemoteLink, TicketContext, TrackerTicket } from "./tracker.js";
 
@@ -50,6 +51,7 @@ export function runTrackerRead(command: string, commandArguments: string[], work
   return execFileSync(command, commandArguments, {
     cwd: workingDirectory,
     stdio: "pipe",
+    env: plainOutputEnvironment(),
     timeout: trackerReadTimeoutMilliseconds,
     maxBuffer: trackerReadOutputLimitBytes,
   }).toString();

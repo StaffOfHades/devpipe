@@ -178,3 +178,58 @@ test("devpipe's own validate runs the suite once, through the coverage command",
 test("the coverage script never calls process.exit, which drops closing lines a slow pipe reader has not taken", () => {
   assert.doesNotMatch(repositoryText("scripts", "coverage.mjs"), /process\.exit\(/);
 });
+
+test("a table coloured by FORCE_COLOR is still read: the warning and the floor are named as without colour", async () => {
+  const { coverageVerdict } = await import(coverageScriptPath);
+  const coloured = (text) => text.replace(/(\d+\.\d+)/g, "\u001b[32m$1\u001b[34m");
+  const passingRun = coverageVerdict({
+    childExitCode: 0,
+    childOutput: coloured([suiteSummary(0), coverageTable("90.72", "83.90", "92.08")].join("\n")),
+    coverageLevels: testLevels,
+    underGithubActions: false,
+  });
+  assert.equal(passingRun.closingLines.length, 1, passingRun.closingLines.join("\n"));
+  assert.match(passingRun.closingLines[0], /^coverage warning: branch coverage 83\.90% /);
+
+  const failingRun = coverageVerdict({
+    childExitCode: 1,
+    childOutput: coloured(["ℹ Error: 70.10% branch coverage does not meet threshold of 72%.", suiteSummary(0), coverageTable("90.72", "70.10", "92.08")].join("\n")),
+    coverageLevels: testLevels,
+    underGithubActions: false,
+  });
+  assert.deepEqual(failingRun.closingLines, ["coverage floor: 70.10% branch coverage does not meet threshold of 72%."]);
+});
+
+test("a skipped warning check is itself a line validate reports as a warning", async () => {
+  const { coverageVerdict } = await import(coverageScriptPath);
+  const { closingLines } = coverageVerdict({ childExitCode: 0, childOutput: suiteSummary(0), coverageLevels: testLevels, underGithubActions: false });
+  assert.match(closingLines[0], /^coverage warning: \S/);
+});
+
+test("threshold words printed by a failing test are not a missed floor", async () => {
+  const { coverageVerdict } = await import(coverageScriptPath);
+  const childOutput = [
+    "✖ a run below a floor closes with the floor (1.2ms)",
+    "  AssertionError: coverage floor: 70.10% branch coverage does not meet threshold of 72%.",
+    "+   'ℹ Error: 70.10% branch coverage does not meet threshold of 72%.'",
+    suiteSummary(1),
+    coverageTable("90.72", "88.40", "92.08"),
+  ].join("\n");
+  const { exitCode, closingLines } = coverageVerdict({ childExitCode: 1, childOutput, coverageLevels: testLevels, underGithubActions: false });
+
+  assert.equal(exitCode, 1);
+  assert.equal(closingLines.length, 1, closingLines.join("\n"));
+  assert.match(closingLines[0], /the suite failed/);
+  assert.doesNotMatch(closingLines[0], /^coverage floor:/);
+});
+
+test("a run with failing tests and a missed floor closes with both", async () => {
+  const { coverageVerdict } = await import(coverageScriptPath);
+  const childOutput = ["ℹ Error: 70.10% branch coverage does not meet threshold of 72%.", suiteSummary(2), coverageTable("90.72", "70.10", "92.08")].join("\n");
+  const { closingLines } = coverageVerdict({ childExitCode: 1, childOutput, coverageLevels: testLevels, underGithubActions: false });
+
+  assert.deepEqual(closingLines, [
+    "coverage floor: 70.10% branch coverage does not meet threshold of 72%.",
+    "coverage: 2 failing test(s) besides the floor — see the test output above",
+  ]);
+});

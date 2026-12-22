@@ -54,6 +54,12 @@ const metricColumns = [
   { metric: "functions", columnName: "function" },
 ];
 
+const ansiEscapePattern = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
+// Node's own diagnostic line and nothing else: a failing test can print the same words in
+// a name, an assertion message or a diff, which would name a floor that was never missed.
+const thresholdDiagnosticPattern = /^\s*(?:ℹ\s*)?(?:Error:\s*)?(\d+(?:\.\d+)?% (?:line|branch|function) coverage does not meet threshold of \d+(?:\.\d+)?%\.)\s*$/u;
+const failingTestCountPattern = /^\s*(?:ℹ\s*)?fail (\d+)\s*$/mu;
+
 function readCoverageTotals(childOutput) {
   const totalsRow = childOutput.match(/all files\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)/);
   if (totalsRow === null) return undefined;
@@ -64,20 +70,28 @@ function readCoverageTotals(childOutput) {
 // report (the last 50 lines of output) would hold table rows only. The closing lines are
 // printed last, on stderr, so that tail carries the verdict. A warning line keeps the
 // `coverage warning: ` opening: validate reads it from a passing command as its warning outcome.
-export function coverageVerdict({ childExitCode, childOutput, coverageLevels: levels, underGithubActions }) {
+export function coverageVerdict({ childExitCode, childOutput: colouredChildOutput, coverageLevels: levels, underGithubActions }) {
+  // FORCE_COLOR colours the table cells and the diagnostics even through a pipe.
+  const childOutput = colouredChildOutput.replace(ansiEscapePattern, "");
   if (childExitCode !== 0) {
     const thresholdMessages = childOutput
       .split("\n")
-      .filter((line) => line.includes("does not meet threshold"))
-      .map((line) => `coverage floor: ${line.replace(/^\s*ℹ?\s*(Error:\s*)?/u, "").trim()}`);
-    if (thresholdMessages.length > 0) return { exitCode: childExitCode, closingLines: [...new Set(thresholdMessages)] };
-    return { exitCode: childExitCode, closingLines: [`coverage: the suite failed (exit ${childExitCode}) with no coverage floor named — see the test output above`] };
+      .map((line) => line.match(thresholdDiagnosticPattern)?.[1])
+      .filter((thresholdMessage) => thresholdMessage !== undefined)
+      .map((thresholdMessage) => `coverage floor: ${thresholdMessage}`);
+    const failingTestCount = Number(childOutput.match(failingTestCountPattern)?.[1] ?? 0);
+    if (thresholdMessages.length === 0) {
+      return { exitCode: childExitCode, closingLines: [`coverage: the suite failed (exit ${childExitCode}) with no coverage floor named — see the test output above`] };
+    }
+    const failingTestsLine = failingTestCount > 0 ? [`coverage: ${failingTestCount} failing test(s) besides the floor — see the test output above`] : [];
+    return { exitCode: childExitCode, closingLines: [...new Set(thresholdMessages), ...failingTestsLine] };
   }
 
   // The warning tier is a hint: an unreadable table skips it and never touches the exit code.
   const totals = readCoverageTotals(childOutput);
   if (totals === undefined) {
-    return { exitCode: 0, closingLines: ["coverage warning check skipped: no 'all files' totals row found in the coverage report"] };
+    // Worded as a warning line so validate reports a check that did not run.
+    return { exitCode: 0, closingLines: ["coverage warning: check skipped — no 'all files' totals row found in the coverage report"] };
   }
   const closingLines = [];
   for (const { metric, columnName } of metricColumns) {
