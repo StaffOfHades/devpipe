@@ -22,8 +22,9 @@ import {
   resolveObserveSpecTarget,
   unfiledObservationsNewestFirst,
 } from "./run/observations.js";
-import { pipelineNodeNames, type PipelineNodeName } from "./pipeline/nodes.js";
+import type { PipelineNodeName } from "./pipeline/nodes.js";
 import { runPipeline } from "./pipeline/runPipeline.js";
+import { listedStagesRefusal, startNodeRefusal } from "./pipeline/transitionTable.js";
 import { complexityTiers } from "./routing/router.js";
 import { postStandaloneReview, runStandaloneReview } from "./commands/review.js";
 import { interruptExitCode, RunInterruptedError } from "./platform/runInterruption.js";
@@ -157,8 +158,9 @@ async function main(): Promise<void> {
   rejectUnrecognizedFlags(commandLineArguments);
 
   const onlyStages = stagesFlagValue?.split(",");
-  if (fromFlagValue && !pipelineNodeNames.includes(fromFlagValue as PipelineNodeName)) {
-    console.error(`--from must be one of: ${pipelineNodeNames.join(", ")}`);
+  const runShapeRefusal = (onlyStages && listedStagesRefusal(onlyStages)) || (fromFlagValue && startNodeRefusal(fromFlagValue));
+  if (runShapeRefusal) {
+    console.error(runShapeRefusal);
     process.exit(1);
   }
   if (fromFlagValue && !specFlagValue) {

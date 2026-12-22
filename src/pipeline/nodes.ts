@@ -24,8 +24,8 @@ export interface LoopBackEdge {
 }
 
 // specs/0046: every loop-back is a row here, counted from edges.md in the spec folder, so a
-// cap holds across resumes. A new loop-back is a new row plus its site calling
-// loopBackDecision (edgeRecord.ts); no site keeps a counter of its own.
+// cap holds across resumes. A new loop-back is a new row plus a transition row naming it
+// (transitionTable.ts); no site keeps a counter of its own.
 export const loopBackEdges: readonly LoopBackEdge[] = [
   { edgeName: "validate→implement", fromNode: "validate", toNode: "implement", trigger: "gate: validate", softCap: 2 },
   { edgeName: "review→implement", fromNode: "review", toNode: "implement", trigger: "verdict: REQUEST_CHANGES", softCap: 2 },
@@ -40,14 +40,10 @@ export function loopBackEdgeNamed(edgeName: string): LoopBackEdge | undefined {
   return loopBackEdges.find((loopBackEdge) => loopBackEdge.edgeName === edgeName);
 }
 
-// NEEDS-WEB rows are keyed by the emitting node: the edge a node's unresolved questions take.
-export function webResearchEdgeFrom(emittingNode: PipelineNodeName): LoopBackEdge | undefined {
-  return loopBackEdges.find((loopBackEdge) => loopBackEdge.fromNode === emittingNode && loopBackEdge.toNode === "web-research");
-}
-
 // The edge a node leaves by once its gates pass; a tier that skips a node leaves by the same
-// one. Validate, review and merge-request are absent: validate leaves by its result, review by
-// its verdict, and merge-request ends the run.
+// one. The transition table's unconditional forward rows are built from this record.
+// Validate, review and merge-request are absent: validate leaves by its result, review by its
+// verdict, and merge-request ends the run — rows of their own in the table.
 export const nodeAfter: Partial<Record<PipelineNodeName, PipelineNodeName>> = {
   plan: "research",
   research: "solution",

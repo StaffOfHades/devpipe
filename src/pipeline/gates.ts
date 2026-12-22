@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { PipelineStageDefinition, StageName } from "../stage/stages.js";
+import type { PipelineStageDefinition } from "../stage/stages.js";
 import { confirmTddTestsRed } from "../tdd/tddRedCheck.js";
 import { detectTestFrameworks } from "../tdd/testFrameworks.js";
 import { readTddRecord } from "../tdd/tddRecord.js";
@@ -161,37 +161,10 @@ export function planExitHaltDecision(specDirectory: string): NodeHaltDecision | 
   return { haltReason: "open questions in requirements.md", detailLines: openQuestionLines, resumeNode: "research" };
 }
 
-type NodeGate = (workingDirectory: string, specDirectory: string) => NodeHaltDecision | undefined;
-
-// The gates a node carries on every path through it. The transition loop and a --stages list
-// both read this table, so a hand-picked list picks stages, never gates. Review's gate is
-// reviewGateBeforeVerdictEdge and implement's second one is the validate node: each loop
-// follows those with its own edge (retry and escalate, or halt).
-const nodeGates: Partial<Record<StageName, { entry?: NodeGate; exit?: NodeGate }>> = {
-  plan: { exit: (_workingDirectory, specDirectory) => planExitHaltDecision(specDirectory) },
-  solution: { exit: (_workingDirectory, specDirectory) => solutionGateHaltDecision(specDirectory) },
-  tdd: { entry: tddEntryHaltDecision, exit: tddExitHaltDecision },
-  implement: {
-    entry: implementEntryHaltDecision,
-    exit: (_workingDirectory, specDirectory) => implementExitHaltDecision(specDirectory),
-  },
-};
-
-type GatedNodeName = StageName | PipelineNodeName;
-
-export function nodeEntryHaltDecision(nodeName: GatedNodeName, workingDirectory: string, specDirectory: string): NodeHaltDecision | undefined {
-  return nodeName === "validate" ? undefined : nodeGates[nodeName]?.entry?.(workingDirectory, specDirectory);
-}
-
-// Read after the node's NEEDS-WEB round, so a question web-research answered never halts.
-export function nodeExitHaltDecision(nodeName: GatedNodeName, workingDirectory: string, specDirectory: string): NodeHaltDecision | undefined {
-  return nodeName === "validate" ? undefined : nodeGates[nodeName]?.exit?.(workingDirectory, specDirectory);
-}
-
 // Only plan and research may ask for web research, each in its own output document.
-export const webQuestionDocuments: Partial<Record<GatedNodeName, string>> = { plan: requirementsFileName, research: researchFileName };
+export const webQuestionDocuments: Partial<Record<PipelineNodeName, string>> = { plan: requirementsFileName, research: researchFileName };
 
-export function unansweredWebQuestions(nodeName: GatedNodeName, specDirectory: string): string[] {
+export function unansweredWebQuestions(nodeName: PipelineNodeName, specDirectory: string): string[] {
   const documentFileName = webQuestionDocuments[nodeName];
   if (documentFileName === undefined) return [];
   return extractUnresolvedMarkerLines(readSpecArtifact(specDirectory, documentFileName), "NEEDS-WEB:");
