@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+import { spawn, spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// `npm run test:coverage`: the unit suite under Node's built-in coverage, mapped back to
+// src/**/*.ts. Node's own threshold flags are the floor; this wrapper only moves Node's
+// verdict to the end of the output and adds the warning tier Node does not have.
+const devpipeRoot = fileURLToPath(new URL("..", import.meta.url));
+
+// A baseline of acceptable coverage, not a target: below the floor the command fails,
+// below the warning value it only says so. No ratchet — raise these by hand, never to
+// today's totals (90.72 / 88.40 / 92.08 on 2026-12-21), which leave no headroom.
+export const coverageLevels = {
+  floor: { lines: 80, branches: 80, functions: 80 },
+  warning: { lines: 85, branches: 85, functions: 85 },
+};
+
+// Command line only: scripts/release.mjs compiles with tsconfig.json, so a sourceMap
+// there would ship .map files in release/.
+export const coverageBuildArguments = ["--sourceMap"];
+
+export function coverageTestArguments(levels) {
+  return [
+    "--test",
+    "--experimental-test-coverage",
+    // The totals row the warning check reads is the spec reporter's table.
+    "--test-reporter=spec",
+    "--test-reporter-destination=stdout",
+    // With source maps on, an include glob is matched against both the dist/ url and the
+    // mapped src/ path, and either glob alone leaves the table empty. The pair also drops
+    // test helpers, fake CLIs copied to the temp folder, eval fixtures and the release test's compile.
+    "--test-coverage-include=dist/**",
+    "--test-coverage-include=src/**",
+    `--test-coverage-lines=${levels.floor.lines}`,
+    `--test-coverage-branches=${levels.floor.branches}`,
+    `--test-coverage-functions=${levels.floor.functions}`,
+    "test/**/*.test.mjs",
+  ];
+}
+
+// Through NODE_OPTIONS, not a runner flag: the suite spawns dist/index.js, and only an
+// inherited variable maps those children's coverage to src/. Appended, since the tdd red
+// check (src/tdd/tddRedCheck.ts) restores whatever value it inherited.
+export function coverageEnvironment(parentEnvironment) {
+  const inheritedNodeOptions = parentEnvironment.NODE_OPTIONS ?? "";
+  return { ...parentEnvironment, NODE_OPTIONS: [inheritedNodeOptions, "--enable-source-maps"].filter((option) => option !== "").join(" ") };
+}
+
+const metricColumns = [
+  { metric: "lines", columnName: "line" },
+  { metric: "branches", columnName: "branch" },
+  { metric: "functions", columnName: "function" },
+];
+
+function readCoverageTotals(childOutput) {
+  const totalsRow = childOutput.match(/all files\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)/);
+  if (totalsRow === null) return undefined;
+  return { lines: Number(totalsRow[1]), branches: Number(totalsRow[2]), functions: Number(totalsRow[3]) };
+}
+
+// Node prints its threshold messages before the coverage table, so devpipe's validate
+// report (the last 50 lines of output) would hold table rows only. The closing lines are
+// printed last, on stderr, so that tail carries the verdict.
+export function coverageVerdict({ childExitCode, childOutput, coverageLevels: levels, underGithubActions }) {
+  if (childExitCode !== 0) {
+    const thresholdMessages = childOutput
+      .split("\n")
+      .filter((line) => line.includes("does not meet threshold"))
+      .map((line) => `coverage floor: ${line.replace(/^[^\p{L}\p{N}]*(Error:\s*)?/u, "").trim()}`);
+    if (thresholdMessages.length > 0) return { exitCode: childExitCode, closingLines: [...new Set(thresholdMessages)] };
+    return { exitCode: childExitCode, closingLines: [`coverage: the suite failed (exit ${childExitCode}) with no coverage floor named — see the test output above`] };
+  }
+
+  // The warning tier is a hint: an unreadable table skips it and never touches the exit code.
+  const totals = readCoverageTotals(childOutput);
+  if (totals === undefined) {
+    return { exitCode: 0, closingLines: ["coverage warning check skipped: no 'all files' totals row found in the coverage report"] };
+  }
+  const closingLines = [];
+  for (const { metric, columnName } of metricColumns) {
+    const measured = totals[metric];
+    const warningValue = levels.warning[metric];
+    if (Number.isNaN(measured) || measured >= warningValue) continue;
+    const warningText = `coverage warning: ${columnName} coverage ${measured.toFixed(2)}% is below the warning value ${warningValue}% (floor ${levels.floor[metric]}%) — add tests for new code`;
+    closingLines.push(warningText);
+    if (underGithubActions) closingLines.push(`::warning::${warningText}`);
+  }
+  return { exitCode: 0, closingLines };
+}
+
+function runCoverage() {
+  const buildRun = spawnSync(process.execPath, [join(devpipeRoot, "node_modules", "typescript", "bin", "tsc"), ...coverageBuildArguments], {
+    cwd: devpipeRoot,
+    stdio: "inherit",
+  });
+  if (buildRun.status !== 0) {
+    console.error("coverage: the build failed; the suite was not run");
+    process.exit(buildRun.status ?? 1);
+  }
+
+  const suiteRun = spawn(process.execPath, coverageTestArguments(coverageLevels), {
+    cwd: devpipeRoot,
+    env: coverageEnvironment(process.env),
+    stdio: ["inherit", "pipe", "pipe"],
+  });
+  const stdoutChunks = [];
+  const stderrChunks = [];
+  suiteRun.stdout.on("data", (chunk) => {
+    stdoutChunks.push(chunk);
+    process.stdout.write(chunk);
+  });
+  suiteRun.stderr.on("data", (chunk) => {
+    stderrChunks.push(chunk);
+    process.stderr.write(chunk);
+  });
+  suiteRun.on("error", (spawnError) => {
+    console.error(`coverage: the suite could not be run: ${spawnError.message}`);
+    process.exit(1);
+  });
+  suiteRun.on("close", (exitCode, signal) => {
+    const childOutput = `${Buffer.concat(stdoutChunks).toString("utf8")}\n${Buffer.concat(stderrChunks).toString("utf8")}`;
+    const childExitCode = exitCode ?? 1;
+    if (signal !== null) console.error(`coverage: the suite was stopped by ${signal}`);
+    const { exitCode: verdictExitCode, closingLines } = coverageVerdict({
+      childExitCode,
+      childOutput,
+      coverageLevels,
+      underGithubActions: process.env.GITHUB_ACTIONS === "true",
+    });
+    for (const closingLine of closingLines) console.error(closingLine);
+    process.exit(verdictExitCode);
+  });
+}
+
+if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  runCoverage();
+}
