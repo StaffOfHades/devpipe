@@ -233,3 +233,14 @@ test("a run with failing tests and a missed floor closes with both", async () =>
     "coverage: 2 failing test(s) besides the floor — see the test output above",
   ]);
 });
+
+test("reporters already named in an inherited NODE_OPTIONS are not named again, so the tdd red check's spec output prints once", async () => {
+  const { coverageTestArguments } = await import(coverageScriptPath);
+  const redCheckNodeOptions = "--test-reporter='/x/tddReporter.js' --test-reporter-destination='/tmp/results.jsonl' --test-reporter=spec --test-reporter-destination=stdout";
+
+  assert.ok(!coverageTestArguments(testLevels, redCheckNodeOptions).some((argument) => argument.startsWith("--test-reporter")));
+  for (const plainNodeOptions of [undefined, "", "--max-old-space-size=4096"]) {
+    const reporterFlags = coverageTestArguments(testLevels, plainNodeOptions).filter((argument) => argument.startsWith("--test-reporter"));
+    assert.deepEqual(reporterFlags, ["--test-reporter=spec", "--test-reporter-destination=stdout"]);
+  }
+});

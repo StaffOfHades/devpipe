@@ -21,13 +21,19 @@ export const coverageLevels = {
 // there would ship .map files in release/.
 export const coverageBuildArguments = ["--sourceMap"];
 
-export function coverageTestArguments(levels) {
+// The totals row the warning check reads is the spec reporter's table. Reporters named in
+// an inherited NODE_OPTIONS add to the command line's, never replace them: the tdd red check
+// (src/tdd/tddRedCheck.ts) already names spec on stdout there, and a second one prints every
+// line twice, halving what validate's 50-line tail holds.
+function reporterArguments(inheritedNodeOptions) {
+  return inheritedNodeOptions.includes("--test-reporter") ? [] : ["--test-reporter=spec", "--test-reporter-destination=stdout"];
+}
+
+export function coverageTestArguments(levels, inheritedNodeOptions = "") {
   return [
     "--test",
     "--experimental-test-coverage",
-    // The totals row the warning check reads is the spec reporter's table.
-    "--test-reporter=spec",
-    "--test-reporter-destination=stdout",
+    ...reporterArguments(inheritedNodeOptions),
     // With source maps on, an include glob is matched against both the dist/ url and the
     // mapped src/ path, and either glob alone leaves the table empty. The pair also drops
     // test helpers, fake CLIs copied to the temp folder, eval fixtures and the release test's compile.
@@ -118,7 +124,7 @@ function runCoverage() {
     return;
   }
 
-  const suiteRun = spawn(process.execPath, coverageTestArguments(coverageLevels), {
+  const suiteRun = spawn(process.execPath, coverageTestArguments(coverageLevels, process.env.NODE_OPTIONS ?? ""), {
     cwd: devpipeRoot,
     env: coverageEnvironment(process.env),
     stdio: ["inherit", "pipe", "pipe"],
