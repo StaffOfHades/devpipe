@@ -25,6 +25,7 @@ DECIDED: the coverage baseline is `npm run test:coverage` on the base commit aga
 DECIDED: a prompt test that ties prose to a code constant stays — a drift check, not a behavior claim (ticket).
 DECIDED: the ticket's list is the whole scope; `wrappedMarkers.test.mjs` still sits under `specification` while reading `src/stage/interactive.ts`.
 DECIDED: `allowed` moves with `denied` — the same three files copied both.
+DECIDED: the slow whole-run tests stay as they are (owner, 2026-12-26) — one test at 6.4 s and about a dozen at 2.5–4 s are accepted outliers; no file split, no shared runs.
 DECIDED: the surviving `takeChoiceFlag` test is the one beside the parser (`test/commandLine.test.mjs`), now also asserting the error class; the `--route-tier` CLI tests stay.
 
 ## What changed
@@ -40,6 +41,8 @@ DECIDED: the surviving `takeChoiceFlag` test is the one beside the parser (`test
 Live, macOS, Node 26.12.0, 2026-12-26: `npm run test:coverage` on the base commit (5c5d28f) — 553 tests, 90.76 lines / 88.44 branches / 92.11 functions. After the change — 546 tests pass, 90.76 / 88.44 / 92.11. A first run after the change read 88.38 branches; per-file rows showed the difference in files no removed test touches (`observations.ts`, `routerInput.ts`), the known wobble between runs of one tree.
 
 Same machine, same day: `node --test` over the built suite takes 33 s, down from 62 s, on the timer change alone; the four files run alone in 1.3–2.4 s each, from 10–61 s.
+
+Repeat runs, same machine, same day: eight full `node --test` runs, 546 of 546 each; the four timer-changed files twelve more rounds at `--test-concurrency=4`, 15 of 15 each, no process left behind. Six runs back to back climbed from 32 s to 54 s with every test slower in proportion (load average 8) and returned to 33 s after a 90-second pause — machine load, not a leak.
 
 ## Untested
 
