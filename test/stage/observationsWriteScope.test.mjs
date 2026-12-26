@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { allowed, denied } from "../helpers/guardrailAssertions.mjs";
 
 const guardrailsModulePath = "../../dist/stage/guardrails.js";
 const stagesModulePath = "../../dist/stage/stages.js";
@@ -16,9 +17,6 @@ function runLayout(writeScope) {
   writeFileSync(join(workingDirectory, ".claude", "settings.json"), "{}\n");
   return { stageName: "stage", workingDirectory, specDirectory, writeScope };
 }
-
-const denied = (reason, label) => assert.ok(reason !== undefined, `expected a denial: ${label}`);
-const allowed = (reason, label) => assert.equal(reason, undefined, label);
 
 test("every agent stage's write scope permits observations.md in its spec folder", async () => {
   const { fileWriteDenialReason } = await import(guardrailsModulePath);

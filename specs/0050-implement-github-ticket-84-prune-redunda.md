@@ -1,0 +1,43 @@
+---
+type: feature-summary
+title: Prune redundant, constant-restating and misplaced unit tests
+description: "The unit suite loses its constant restatements, one duplicate, the phrasing-only prompt assertions and two of four same-claim summary tests; copied helpers move to test/helpers and misplaced tests to their layer's folder. No source, prompt or skill changes."
+tags: [testing, unit-suite, cleanup]
+generated:
+  by: claude-code
+  at: "2026-12-26T00:00:00.000Z"
+sources:
+  - "https://github.com/StaffOfHades/devpipe/issues/84"
+---
+
+# Prune redundant, constant-restating and misplaced unit tests
+
+## Goal
+
+The unit suite holds no test that restates a constant, duplicates another test or pins prompt phrasing, and each test and shared helper sits where the repository's rules put it. Tracked as GitHub #84; test-only.
+
+## Decisions
+
+DECIDED: finished by hand, not by the run — the run stopped after plan (owner, 2026-12-26). A change that only deletes and moves tests has no path through tdd on a standard or deep tier: writing no test halts at tdd's exit, deleting without a marked test halts at the red check. Recorded by plan in the observations log.
+DECIDED: phrasing-only prompt assertions are deleted, no evals added (ticket open question 1, plan's recommendation, taken without the owner's answer — revert here if evals are wanted). Checks on file names, marker lines, input labels and conditional prompt content stay.
+DECIDED: of the four "untriggered ticket makes no summary call" tests, the two middle seams go (`ticketSummaryStep`, `ticketContextRunStart`); the record unit and the CLI test stay (open question 2, the audit's own preference).
+DECIDED: the coverage baseline is `npm run test:coverage` on the base commit against the same command after, same machine and Node (open question 3) — the ticket's 89.55 / 87.92 / 93.50 came from another command and its function figure is unreachable with this one.
+DECIDED: a prompt test that ties prose to a code constant stays — a drift check, not a behavior claim (ticket).
+DECIDED: the ticket's list is the whole scope; `wrappedMarkers.test.mjs` still sits under `specification` while reading `src/stage/interactive.ts`.
+DECIDED: `allowed` moves with `denied` — the same three files copied both.
+DECIDED: the surviving `takeChoiceFlag` test is the one beside the parser (`test/commandLine.test.mjs`), now also asserting the error class; the `--route-tier` CLI tests stay.
+
+## What changed
+
+- Removed whole: the review map file-name list test, the loop-back table restatement, the old 100-line cap test, the `takeChoiceFlag` copy over tiers, "implement prompts describe a decision log", both middle-seam summary tests.
+- Trimmed: the tdd stage test (tool list, write scope, interactivity, artifact name gone; marker and prompt-content checks stay), `reviewMapFileNames.length === 5`, the forge and tracker `typeof` loops with their method-name lists, and sentence-level matches in the merge-request, implement, review, second-pass router, plan, router and tdd prompt tests.
+- New helpers: `test/helpers/guardrailAssertions.mjs` (`denied`, `allowed`, optional case label), `test/helpers/stagePrompts.mjs` (the 13 spec-writing prompts; `everyAgentStagePrompt()` adds merge-request, tickets and the standalone review, 17).
+- Moved: `test/pipeline/pipeline.test.mjs` → `test/specification/specMarkers.test.mjs`, its `parseBaseCommitSha` test to `test/pipeline/baseCommit.test.mjs`; the `runValidationCommands` test to `test/pipeline/validation.test.mjs`.
+
+## Verification
+
+Live, macOS, Node 26.12.0, 2026-12-26: `npm run test:coverage` on the base commit (5c5d28f) — 553 tests, 90.76 lines / 88.44 branches / 92.11 functions. After the change — 546 tests pass, 90.76 / 88.44 / 92.11. A first run after the change read 88.38 branches; per-file rows showed the difference in files no removed test touches (`observations.ts`, `routerInput.ts`), the known wobble between runs of one tree.
+
+## Untested
+
+- Nothing replaces the deleted wording guards: a reword of the implement decision-log instruction, the merge-request "never copy the entries" line, the second pass's upward-bias wording or tdd's change-an-existing-test rule no longer fails a unit test; implement's decision log and plan skipping issue-summary.md have no eval (`docs/open-items.md`).

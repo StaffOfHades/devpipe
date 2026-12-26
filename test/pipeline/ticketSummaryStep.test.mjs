@@ -43,7 +43,6 @@ const triggeredRecord = {
   omittedRemoteLinkCount: 4,
   truncatedTextCount: 1,
 };
-const untriggeredRecord = { ...triggeredRecord, summaryTriggered: false };
 
 // An issue.md of exactly `characterCount` characters, so ratios are exact.
 function issueMarkdownOfLength(characterCount) {
@@ -167,16 +166,6 @@ test("the summary call reads issue.md and issue-extras.md as written, and nothin
   } finally {
     fakeClis.restore();
   }
-});
-
-test("an untriggered ticket makes no summary call and writes no issue-summary.md (AC1b)", async () => {
-  const run = await runIssuePipeline({ ticketContextRecord: untriggeredRecord });
-  assert.deepEqual(run.summaryCalls, []);
-  assert.ok(!existsSync(join(run.specDirectory, "issue-summary.md")));
-  assert.deepEqual(summaryStatusLines(run.consoleLines), []);
-  assert.equal(run.claudeCalls, 1, "only the router was called");
-  assert.equal(run.runLogLine.ticketContext.summaryOutcome, "not-triggered");
-  assert.equal(run.runLogLine.ticketContext.summaryRatio, null);
 });
 
 test("a run without --issue has no summary step and logs ticketContext as null (AC1c)", async () => {

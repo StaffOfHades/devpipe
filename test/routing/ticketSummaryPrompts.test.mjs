@@ -27,15 +27,13 @@ test("the summary prompt names every section the shape check expects, in order, 
   assert.ok(summaryPrompt.includes(`"${ticketSummaryEmptySectionText}"`), "the prompt names the empty-section text");
 });
 
-test("plan's prompt skips issue-summary.md and reads issue.md and issue-extras.md (summary is the router's input only)", () => {
+test("plan's prompt names issue.md and issue-extras.md (summary is the router's input only)", () => {
   const planPrompt = promptText("plan.md");
-  assert.ok(planPrompt.includes("Skip issue-summary.md"), "prompts/plan.md tells plan to skip the summary");
   for (const fileName of ["issue.md", "issue-extras.md"]) {
     assert.ok(planPrompt.includes(fileName), `prompts/plan.md names ${fileName}`);
   }
 });
 
-test("the router's prompt tells it a `Ticket summary:` input is a condensed ticket to rate, and that child and linked tickets are context (solution hybrid; owner, 2026-12-07)", () => {
+test("the router's prompt names the `Ticket summary` input label (solution hybrid; owner, 2026-12-07)", () => {
   assert.ok(promptText("router.md").includes("Ticket summary"), "prompts/router.md names the Ticket summary input");
-  assert.ok(promptText("router.md").includes("Child tickets may follow"), "prompts/router.md names the child tickets that may follow the ticket");
 });
