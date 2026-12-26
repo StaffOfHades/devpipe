@@ -123,7 +123,7 @@ async function interruptDevpipe(fixture, commandArguments, { readyPath, signalNa
     const signalSentAt = Date.now();
     if (target === "group") process.kill(-devpipeProcess.pid, signalName);
     else devpipeProcess.kill(signalName);
-    const exitTimeout = new Promise((resolve) => setTimeout(() => resolve(undefined), 10000));
+    const exitTimeout = new Promise((resolve) => setTimeout(() => resolve(undefined), 10000).unref());
     const exitResult = await Promise.race([exited, exitTimeout]);
     assert.ok(exitResult, `devpipe did not exit within 10 s of ${signalName}:\n${combinedOutput}`);
     return { ...exitResult, elapsedMs: Date.now() - signalSentAt, combinedOutput };

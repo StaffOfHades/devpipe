@@ -33,10 +33,13 @@ DECIDED: the surviving `takeChoiceFlag` test is the one beside the parser (`test
 - Trimmed: the tdd stage test (tool list, write scope, interactivity, artifact name gone; marker and prompt-content checks stay), `reviewMapFileNames.length === 5`, the forge and tracker `typeof` loops with their method-name lists, and sentence-level matches in the merge-request, implement, review, second-pass router, plan, router and tdd prompt tests.
 - New helpers: `test/helpers/guardrailAssertions.mjs` (`denied`, `allowed`, optional case label), `test/helpers/stagePrompts.mjs` (the 13 spec-writing prompts; `everyAgentStagePrompt()` adds merge-request, tickets and the standalone review, 17).
 - Moved: `test/pipeline/pipeline.test.mjs` → `test/specification/specMarkers.test.mjs`, its `parseBaseCommitSha` test to `test/pipeline/baseCommit.test.mjs`; the `runValidationCommands` test to `test/pipeline/validation.test.mjs`.
+- Wall clock: the give-up timer that four spawned-CLI tests race against the child's exit is now unreferenced (`observationsHarvestWiring`, `runInterruption`, `interruptReturnPaths`, `ticketSummaryCli`). Left pending, it held each file's process open for its full 10 or 60 seconds after the tests had passed, and the 60-second one set the suite's duration.
 
 ## Verification
 
 Live, macOS, Node 26.12.0, 2026-12-26: `npm run test:coverage` on the base commit (5c5d28f) — 553 tests, 90.76 lines / 88.44 branches / 92.11 functions. After the change — 546 tests pass, 90.76 / 88.44 / 92.11. A first run after the change read 88.38 branches; per-file rows showed the difference in files no removed test touches (`observations.ts`, `routerInput.ts`), the known wobble between runs of one tree.
+
+Same machine, same day: `node --test` over the built suite takes 33 s, down from 62 s, on the timer change alone; the four files run alone in 1.3–2.4 s each, from 10–61 s.
 
 ## Untested
 

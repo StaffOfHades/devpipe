@@ -70,7 +70,7 @@ test("SIGTERM during a surviving setup command, on a run that then halts with no
   try {
     assert.ok(await waitForFile(setupStartedPath, 30000), `setup never started:\n${combinedOutput}`);
     devpipeProcess.kill("SIGTERM");
-    const exitResult = await Promise.race([exited, new Promise((resolve) => setTimeout(() => resolve(undefined), 10000))]);
+    const exitResult = await Promise.race([exited, new Promise((resolve) => setTimeout(() => resolve(undefined), 10000).unref())]);
     assert.ok(exitResult, `devpipe did not exit within 10 s:\n${combinedOutput}`);
     assert.equal(exitResult.code, 143, `exit ${JSON.stringify(exitResult)}:\n${combinedOutput}`);
     assert.match(combinedOutput, /tdd needs validationCommands/, "the run reached the halt before the signal was delivered");
