@@ -68,6 +68,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 ### Repository and docs
 
+- Coverage (0048, 2026-12-21): `npm run test:coverage` never ran below a warning value or a floor outside a local check — the `::warning::` annotation on a PR and its closing lines inside a real devpipe validate failure report are unseen, as are the build-failure, signal and spawn-error exit paths (no test exercises them) and the tdd red check run through the coverage command (its reporter flags in `NODE_OPTIONS` beside the script's own); `--enable-source-maps` as a runner flag alone (not `NODE_OPTIONS`) never measured. `src/tdd/tddReporter.ts` reads low (0% functions) by design: it runs in a `node --test` runner process V8 coverage never records, a permanent undercount inside the totals. Validate prints a passing command's warning lines as its warning outcome (checked with a local validate call, never in a full run). Waiting on later work, no issue filed: those lines never reach review's prompt, so devpipe's own agents do not see the warning tier (needs a prompt change and an eval).
 - Public release (0045, 2026-12-19): the README's mermaid diagram and quick start (`npm link`, a first run in a foreign repository) were never run on a clean machine; no run has gone through a `release/` snapshot. The `post-merge` hook's refusal on a working tree with uncommitted changes has not been seen live.
 
 ## Accepted limits and costs

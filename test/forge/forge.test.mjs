@@ -116,3 +116,24 @@ test("rejects references with no number", () => {
   assert.throws(() => parseMergeRequestNumber("main"), /cannot parse/);
   assert.throws(() => parseMergeRequestNumber(""), /cannot parse/);
 });
+
+test("forge and tracker commands run with colour off, whatever the shell forces: gh and glab colour piped JSON under CLICOLOR_FORCE or GH_FORCE_TTY", async () => {
+  const { plainOutputEnvironment, runForgeCommand } = await import("../../dist/forge/forgeCommand.js");
+  const { runTrackerRead } = await import("../../dist/tracker/ticketContext.js");
+  const forcedColour = { CLICOLOR_FORCE: "1", GH_FORCE_TTY: "100", FORCE_COLOR: "1" };
+
+  assert.deepEqual(plainOutputEnvironment({ PATH: "/usr/bin", GH_TOKEN: "kept", ...forcedColour }), { PATH: "/usr/bin", GH_TOKEN: "kept", NO_COLOR: "1" });
+
+  const inheritedValues = Object.fromEntries(Object.keys(forcedColour).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, forcedColour);
+  try {
+    const printColourVariables = ["-c", 'echo "[$CLICOLOR_FORCE][$GH_FORCE_TTY][$FORCE_COLOR][$NO_COLOR]"'];
+    assert.equal(runForgeCommand("sh", printColourVariables), "[][][][1]");
+    assert.equal(runTrackerRead("sh", printColourVariables).trim(), "[][][][1]");
+  } finally {
+    for (const [name, inheritedValue] of Object.entries(inheritedValues)) {
+      if (inheritedValue === undefined) delete process.env[name];
+      else process.env[name] = inheritedValue;
+    }
+  }
+});

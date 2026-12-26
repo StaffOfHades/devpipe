@@ -1,4 +1,4 @@
 {
   "setupCommands": ["npm ci"],
-  "validationCommands": ["npm test"]
+  "validationCommands": ["npm run test:coverage"]
 }
