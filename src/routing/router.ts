@@ -8,8 +8,8 @@ export const complexityTiers = ["trivial", "standard", "deep"] as const;
 export type ComplexityTier = (typeof complexityTiers)[number];
 
 export const haikuModelIdentifier = "claude-haiku-5-5";
-export const sonnetModelIdentifier = "claude-sonnet-5-5";
-export const opusModelIdentifier = "claude-opus-5-5";
+export const sonnetModelIdentifier = "claude-sonnet-5-6";
+export const opusModelIdentifier = "claude-opus-5-6";
 // Fable is the top rung reachable only by human-approved escalation — it must
 // never appear in stageModelTable, so no tier routes to it by default.
 export const fableModelIdentifier = "claude-fable-5-2";

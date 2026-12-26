@@ -392,7 +392,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
   },
 ];
 
-// Opus 5.5 and Haiku 5.5 default to medium effort where the 4.x models the stage
+// Opus 5.6, Sonnet 5.6 and Haiku 5.5 default to medium effort where the 4.x models the stage
 // prompts were tuned on ran at high; pinning it keeps a model swap from silently
 // reasoning less. The router keeps the model default — a one-line rating.
 export const stageEffortLevel: EffortLevel = "high";

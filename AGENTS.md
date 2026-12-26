@@ -70,16 +70,16 @@ Models are routed per run, twice: a tool-less Haiku call rates the task (`COMPLE
 
 | Stage | trivial | standard | deep | Tools | MCP |
 |---|---|---|---|---|---|
-| plan | sonnet-5-5 | sonnet-5-5 | opus-5-5 | Read, Glob, Grep, Write, Edit (spec folder) | — |
-| research | sonnet-5-5 | sonnet-5-5 | sonnet-5-5 | Read, Glob, Grep, Bash, Write, Edit (spec folder) | claude-context (opt-in) |
-| solution | skipped (status-quo stub) | sonnet-5-5 | opus-5-5 | Read, Glob, Grep, Write, Edit (spec folder) | — |
-| tdd | skipped | opus-5-5 | opus-5-5 | Read, Glob, Grep, Bash, Write, Edit (plan.md, observations.md + test-shaped worktree paths) | — |
-| implement | sonnet-5-5 | opus-5-5 | opus-5-5 | Read, Glob, Grep, Edit, Write, Bash (worktree) | — |
-| review | sonnet-5-5 | opus-5-5 | opus-5-5 | Read, Glob, Grep, Bash, Write, Edit (spec folder) | — |
+| plan | sonnet-5-6 | sonnet-5-6 | opus-5-6 | Read, Glob, Grep, Write, Edit (spec folder) | — |
+| research | sonnet-5-6 | sonnet-5-6 | sonnet-5-6 | Read, Glob, Grep, Bash, Write, Edit (spec folder) | claude-context (opt-in) |
+| solution | skipped (status-quo stub) | sonnet-5-6 | opus-5-6 | Read, Glob, Grep, Write, Edit (spec folder) | — |
+| tdd | skipped | opus-5-6 | opus-5-6 | Read, Glob, Grep, Bash, Write, Edit (plan.md, observations.md + test-shaped worktree paths) | — |
+| implement | sonnet-5-6 | opus-5-6 | opus-5-6 | Read, Glob, Grep, Edit, Write, Bash (worktree) | — |
+| review | sonnet-5-6 | opus-5-6 | opus-5-6 | Read, Glob, Grep, Bash, Write, Edit (spec folder) | — |
 | merge-request | haiku-5-5 | haiku-5-5 | haiku-5-5 | Read, Write, Edit (spec folder + summary) | — |
-| web-research (bench) | sonnet-5-5 | sonnet-5-5 | sonnet-5-5 | WebSearch, WebFetch, Read, Write, Edit (spec folder) | — |
-| tickets (entry) | sonnet-5-5 | sonnet-5-5 | opus-5-5 | Read, Glob, Grep, Write, Edit (document folder) | — |
-| issue-summary (code step, `--issue`) | sonnet-5-5 | sonnet-5-5 | sonnet-5-5 | none — code writes its text | — |
+| web-research (bench) | sonnet-5-6 | sonnet-5-6 | sonnet-5-6 | WebSearch, WebFetch, Read, Write, Edit (spec folder) | — |
+| tickets (entry) | sonnet-5-6 | sonnet-5-6 | opus-5-6 | Read, Glob, Grep, Write, Edit (document folder) | — |
+| issue-summary (code step, `--issue`) | sonnet-5-6 | sonnet-5-6 | sonnet-5-6 | none — code writes its text | — |
 
 - **Escalation.** Failed gates escalate the implement model one rung (haiku → sonnet → opus → fable), monotonic within a run. Auto-escalation is capped at one rung above the run's starting model and never enters fable on its own (fable-5-2 is escalation-only, never in the table). Crossing either limit first spends the run's one same-model retry; the next failure halts, and the printed resume command's `--implement-model <model>` is the approval (also a manual override). `--retry-context <spec-file>` feeds the failure report to a resumed implement. Validation retries and review iterations are each capped at 2. Loop-backs are rows of one table (`nodes.ts`) with soft caps counted from `edges.md`, and a run takes at most 5 loop-backs per run (`maximumLoopBacksPerRun` overrides); a validation failure unchanged since the previous attempt, over a worktree the retry left unchanged, halts as a stall. Implement escalation keeps its own ladder and never reads `edges.md`.
 - **web-research** runs only when plan or research emits `NEEDS-WEB: <question>` or via `--stages web-research`. NEEDS-WEB rounds are capped at 1 per emitting stage; at the cap the run halts with the unresolved lines.
