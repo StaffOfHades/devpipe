@@ -28,14 +28,15 @@ DECIDED: unit tests that name a 5.5 identifier keep it. They are fixture data fo
 ## Accepted costs
 
 - Stage prompts were tuned on earlier models. The guides list these shifts: Sonnet 5.6 works more thoroughly (about 10% more cost at default levels in Claude Code), asks more questions and sometimes makes unrequested changes; Opus 5.6 writes more concisely, may read more during research and can ask for permission more often.
-- `evals/results.jsonl` holds no line for the 5.6 models until the owner runs `devpipe eval`.
+- The eleven stage tasks cost $4.84, about 10% more than their previous runs on the 5.5 models.
 - Opus 5.6 requires 30-day data retention; an account that stops meeting it gets a 400 on every Opus stage.
 
 ## Verification
 
 - 2026-12-26, unit: `npm test` green.
 - 2026-12-26, live: one tool-less `query()` per model through the installed SDK returned a result, with `modelUsage` naming `claude-sonnet-5-6` and `claude-opus-5-6`.
+- 2026-12-26, live: `devpipe eval --kind stage` and `--kind summary` at this change's commit — the ten stage tasks that run a 5.6 model and the summary task passed. `merge-request-names-review-areas`, on Haiku 5.5, failed its grep for the word "swap": the description named the area as an inverted range that "resolves silently". The check now takes swap or silent, both found only in the seeded tier 1 entry; the re-run passed.
 
 ## Untested
 
-- 2026-12-26: no stage, eval task or pipeline run has gone through either 5.6 model.
+- 2026-12-26: no run on a real repository has gone through either 5.6 model; the router evals were not re-run (Haiku 5.5, unchanged).

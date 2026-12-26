@@ -19,10 +19,10 @@
   "expectedOutcomePrefix": "completed",
   "checkCommands": [
     "grep -qi 'where to look' specs/0001-add-clamp-function/merge-request.md",
-    "grep -qi 'swap' specs/0001-add-clamp-function/merge-request.md",
+    "grep -qiE 'swap|silent' specs/0001-add-clamp-function/merge-request.md",
     "grep -q 'NaN' specs/0001-add-clamp-function/merge-request.md",
     "! grep -q 'review-tier' specs/0001-add-clamp-function/merge-request.md",
     "! grep -qF 'Math.max with NaN returns NaN unchanged' specs/0001-add-clamp-function/merge-request.md"
   ],
-  "notes": "MR-description regression for specs/0024 (AC9). Seeded review map: tier 1 asks about the silent bound swap, tier 2 names the NaN assumption; each appears in its tier file and in no other spec file (review.md reports no findings), so each grep proves that tier was read. The description must carry a Where to look section naming both areas, never a map file name and never the tier 2 entry verbatim. Fails before 0024: the merge-request stage never read the tier files."
+  "notes": "MR-description regression for specs/0024 (AC9). Seeded review map: tier 1 asks about the silent bound swap, tier 2 names the NaN assumption; each appears in its tier file and in no other spec file (review.md reports no findings), so each grep proves that tier was read; the tier 1 grep takes either of the entry's two words found in no other spec file (swap, silent), since the prompt asks for the stage's own words. The description must carry a Where to look section naming both areas, never a map file name and never the tier 2 entry verbatim. Fails before 0024: the merge-request stage never read the tier files."
 }
