@@ -46,6 +46,9 @@ Repeat runs, same machine, same day: eight full `node --test` runs, 546 of 546 e
 
 Review feedback, 2026-12-26: the two review-prompt tests first rewritten to match only a file name could not fail on an empty list. They match the opening of each conditional sentence again; dropping either length guard, emptying the no-file branch or swapping the two lists in the compiled `reviewTddInstruction` each fails one test (tried by hand on `dist/`, then restored).
 
+Review feedback, 2026-12-26, second round: trimming the tdd stage test left nothing tying the stage definition to its write scope — the guardrail tests built their context from a literal. The tdd write-scope test and the tdd and implement cases of `observationsWriteScope.test.mjs` now read `writeScope` from `pipelineStages`; tdd given `repository` or `spec-folder` fails two tests, implement given `spec-folder` fails one (tried on `dist/`, then restored).
+
 ## Untested
 
 - Nothing replaces the deleted wording guards: a reword of the implement decision-log instruction, the merge-request "never copy the entries" line, the second pass's upward-bias wording or tdd's change-an-existing-test rule no longer fails a unit test; implement's decision log and plan skipping issue-summary.md have no eval (`docs/open-items.md`).
+- The tdd stage's tool list, interactivity and artifact name have no unit check, as the ticket asked and like every other stage's: a tool added to a stage definition fails nothing free.

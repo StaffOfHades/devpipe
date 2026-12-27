@@ -58,7 +58,9 @@ test("AC2: tdd writes only test-shaped worktree paths and only plan.md in the sp
   mkdirSync(specDirectory, { recursive: true });
   mkdirSync(join(workingDirectory, ".git"));
   writeFileSync(join(workingDirectory, ".devpipe.json"), "{}\n");
-  const context = { stageName: "tdd", workingDirectory, specDirectory, writeScope: "spec-folder-and-tests" };
+  // The scope comes from the stage definition: a tdd stage given a wider one fails here on src/average.js.
+  const { writeScope } = pipelineStages.find((stageDefinition) => stageDefinition.stageName === "tdd");
+  const context = { stageName: "tdd", workingDirectory, specDirectory, writeScope };
   allowed(fileWriteDenialReason("specs/0001-x/plan.md", context));
   denied(fileWriteDenialReason("specs/0001-x/solution.md", context));
   denied(fileWriteDenialReason("specs/0001-x/implementation-notes.md", context));

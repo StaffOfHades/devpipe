@@ -18,6 +18,13 @@ function runLayout(writeScope) {
   return { stageName: "stage", workingDirectory, specDirectory, writeScope };
 }
 
+// The layout a stage really runs under: its write scope read from its definition, so a
+// definition given a wider scope fails the denials below.
+async function runLayoutOfStage(stageName) {
+  const { pipelineStages } = await import(stagesModulePath);
+  return { ...runLayout(pipelineStages.find((stageDefinition) => stageDefinition.stageName === stageName).writeScope), stageName };
+}
+
 test("every agent stage's write scope permits observations.md in its spec folder", async () => {
   const { fileWriteDenialReason } = await import(guardrailsModulePath);
   const { pipelineStages } = await import(stagesModulePath);
@@ -30,7 +37,7 @@ test("every agent stage's write scope permits observations.md in its spec folder
 
 test("tdd may write observations.md only at the spec folder's top, and its denial names both permitted files", async () => {
   const { fileWriteDenialReason } = await import(guardrailsModulePath);
-  const context = runLayout("spec-folder-and-tests");
+  const context = await runLayoutOfStage("tdd");
   allowed(fileWriteDenialReason("specs/0001-x/observations.md", context), "top of the spec folder");
   allowed(fileWriteDenialReason("specs/0001-x/plan.md", context), "plan.md still");
   denied(fileWriteDenialReason("specs/0001-x/notes/observations.md", context), "nested in the spec folder");
@@ -43,7 +50,7 @@ test("tdd may write observations.md only at the spec folder's top, and its denia
 
 test("implement may write observations.md only at the spec folder's top, and its denial names both permitted files", async () => {
   const { fileWriteDenialReason } = await import(guardrailsModulePath);
-  const context = runLayout("repository");
+  const context = await runLayoutOfStage("implement");
   allowed(fileWriteDenialReason("specs/0001-x/observations.md", context), "top of the spec folder");
   allowed(fileWriteDenialReason("specs/0001-x/implementation-notes.md", context), "implementation-notes.md still");
   denied(fileWriteDenialReason("specs/0001-x/notes/observations.md", context), "nested in the spec folder");
