@@ -44,6 +44,8 @@ Same machine, same day: `node --test` over the built suite takes 33 s, down from
 
 Repeat runs, same machine, same day: eight full `node --test` runs, 546 of 546 each; the four timer-changed files twelve more rounds at `--test-concurrency=4`, 15 of 15 each, no process left behind. Six runs back to back climbed from 32 s to 54 s with every test slower in proportion (load average 8) and returned to 33 s after a 90-second pause — machine load, not a leak.
 
+Review feedback, 2026-12-26: the two review-prompt tests first rewritten to match only a file name could not fail on an empty list. They match the opening of each conditional sentence again; dropping either length guard, emptying the no-file branch or swapping the two lists in the compiled `reviewTddInstruction` each fails one test (tried by hand on `dist/`, then restored).
+
 ## Untested
 
 - Nothing replaces the deleted wording guards: a reword of the implement decision-log instruction, the merge-request "never copy the entries" line, the second pass's upward-bias wording or tdd's change-an-existing-test rule no longer fails a unit test; implement's decision log and plan skipping issue-summary.md have no eval (`docs/open-items.md`).

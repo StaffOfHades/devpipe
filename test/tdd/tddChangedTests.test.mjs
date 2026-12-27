@@ -107,6 +107,7 @@ test("review hears which existing test files tdd changed, and nothing when it ch
   writeFileSync(join(specDirectory, "plan.md"), "# Plan\n");
   const reviewStage = pipelineStages.find((stage) => stage.stageName === "review");
   const promptNaming = reviewStage.buildPrompt(specDirectory, "task", "abc", { existingTestFilesChangedByTdd: ["test/calculator.test.js"] });
-  assert.ok(promptNaming.includes("test/calculator.test.js"));
-  assert.ok(!reviewStage.buildPrompt(specDirectory, "task", "abc", { existingTestFilesChangedByTdd: [] }).includes("test/calculator.test.js"));
+  // The fragment opens the existing-tests sentence: the list has to land there, and an empty list adds no such sentence.
+  assert.match(promptNaming, /existing lines in these test files: test\/calculator\.test\.js\./);
+  assert.doesNotMatch(reviewStage.buildPrompt(specDirectory, "task", "abc", { existingTestFilesChangedByTdd: [] }), /existing lines in these test files/);
 });

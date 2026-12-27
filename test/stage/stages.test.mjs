@@ -66,6 +66,10 @@ test("AC7: review is pointed at plan.md only when it exists, and names the tdd f
   writeFileSync(join(runSpecDirectory, "plan.md"), "# Plan\n");
   const reviewPrompt = reviewStage.buildPrompt(runSpecDirectory, "task", "0123abcd", { tddFilesChangedSinceUnmark: ["test/a.test.js"] });
   assert.ok(reviewPrompt.includes(`${runSpecDirectory}/plan.md`));
-  assert.ok(reviewPrompt.includes("test/a.test.js"));
-  assert.ok(!reviewStage.buildPrompt(runSpecDirectory, "task", "0123abcd", { tddFilesChangedSinceUnmark: [] }).includes("test/a.test.js"));
+  // Each fragment is the opening of one branch's sentence: the list has to land in its own sentence, and an empty list in the other branch.
+  assert.match(reviewPrompt, /changed these tdd-written test files: test\/a\.test\.js\./);
+  assert.doesNotMatch(reviewPrompt, /changed no tdd-written test file/);
+  const promptWithNoChangedFile = reviewStage.buildPrompt(runSpecDirectory, "task", "0123abcd", { tddFilesChangedSinceUnmark: [] });
+  assert.match(promptWithNoChangedFile, /changed no tdd-written test file/);
+  assert.doesNotMatch(promptWithNoChangedFile, /these tdd-written test files/);
 });
