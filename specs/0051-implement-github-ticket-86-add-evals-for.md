@@ -50,7 +50,9 @@ DECIDED: seeds are heredocs in `setupCommands`; the retry seed's tag `eval-seed`
 
 Unit, macOS, Node 26.12.0, 2026-12-27: `npm run test:coverage` passes; new tests cover the two keys (valid, malformed, wrong kind), every committed seed, what each new check accepts and refuses on hand-written output, a pinned tracker-less tickets session and a `--stages implement` on its retry prompt (fake CLI).
 
+Live, same day, 7e5e8b8: each new eval once, `eval --only <name>`, all four passed — tickets $0.17 (three tickets, two with PARENT:, #42 as RELATES:), research $0.19 (both seeded files by line, the registry named as a risk), implement retry $0.27 (one new DECIDED: line superseding the rounding one, both others kept), the NEEDS-WEB round $0.54 (research asked two questions, web-research answered 20.0.0 with nodejs.org sources, the retry resolved both).
+
 ## Untested
 
-- None of the four evals has run: no result line, no cost, none shown failing without its stage. The owner runs them (`docs/open-items.md`).
-- The AGENTS.md cost line keeps the 2026-11-29 figure, which predates these tasks.
+- One passing sample per eval; none was shown failing without its stage or on a weakened prompt (`docs/open-items.md`).
+- The AGENTS.md cost line adds the four new tasks' $1.16 to a 2026-11-29 figure for the older ones; no full harness run was made.
