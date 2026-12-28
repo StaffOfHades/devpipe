@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBashSpecCheckpointHook, createGitCheckpointHook } from "../../dist/stage/hooks.js";
 import {
+  archiveSpecFolder,
   collectHumanSpecEdits,
   ensureSpecRepository,
   humanEditNotice,
@@ -47,6 +48,38 @@ test("working specs never show up in the project repository, and the exclude lin
   assert.equal(git(checkoutDirectory, "status", "--short"), "");
   const excludeLines = readFileSync(join(checkoutDirectory, ".git", "info", "exclude"), "utf8").split("\n");
   assert.equal(excludeLines.filter((line) => line === `/specs/${specDirectoryName}/`).length, 1);
+});
+
+function commitStartsBackgroundMaintenance(specDirectory) {
+  writeFileSync(join(specDirectory, `probe-${Date.now()}.md`), "probe\n");
+  git(specDirectory, "add", "-A");
+  const commitTrace = execFileSync("git", ["commit", "-q", "-m", "probe"], {
+    cwd: specDirectory,
+    env: { ...process.env, GIT_TRACE: "1" },
+    stdio: "pipe",
+    encoding: "utf8",
+  });
+  return /maintenance run/.test(commitTrace);
+}
+
+test("a spec repository never starts git's background maintenance after a commit: new, adopted on resume, or met first at archive time", () => {
+  const { checkoutDirectory, specDirectory } = checkoutWithSpecRepository();
+  assert.equal(git(specDirectory, "config", "maintenance.auto"), "false");
+  assert.equal(commitStartsBackgroundMaintenance(specDirectory), false);
+
+  // A repository made before this setting existed: a resumed run sets it.
+  git(specDirectory, "config", "--unset", "maintenance.auto");
+  ensureSpecRepository(checkoutDirectory, specDirectory);
+  assert.equal(git(specDirectory, "config", "maintenance.auto"), "false");
+
+  // Cleanup archives a run that was never resumed, and commits human edits just before the copy.
+  git(specDirectory, "config", "--unset", "maintenance.auto");
+  writeFileSync(join(specDirectory, "requirements.md"), "human edit\n");
+  const archivePath = join(mkdtempSync(join(tmpdir(), "devpipe-specs-archive-")), specDirectoryName);
+  archiveSpecFolder(specDirectory, archivePath);
+  assert.equal(git(specDirectory, "config", "maintenance.auto"), "false");
+  assert.equal(git(archivePath, "log", "-1", "--format=%s"), "human: edit requirements.md");
+  assert.equal(commitStartsBackgroundMaintenance(archivePath), false);
 });
 
 test("agent writes are checkpointed in the repository that owns the file; audit.log is never committed", async () => {

@@ -71,6 +71,13 @@ function hasStagedChanges(specDirectory: string): boolean {
   }
 }
 
+// Since git 2.56 a commit can return while its detached `git maintenance run --auto` still
+// holds a lock file in .git/objects; a folder copy that lists the lock and finds it gone
+// fails with ENOENT. A spec repository holds a few small files and never needs maintenance.
+function disableBackgroundMaintenance(specDirectory: string): void {
+  gitOutput(specDirectory, ["config", "maintenance.auto", "false"]);
+}
+
 export const specsDirectoryName = "specs";
 
 export function specDirectoryPath(repositoryDirectory: string, specDirectoryName: string): string {
@@ -99,8 +106,12 @@ export function excludeFromProject(repositoryDirectory: string, excludeLine: str
 export function ensureSpecRepository(repositoryDirectory: string, specDirectory: string): void {
   mkdirSync(specDirectory, { recursive: true });
   excludeFromProject(repositoryDirectory, `/specs/${basename(specDirectory)}/`);
-  if (existsSync(join(specDirectory, ".git"))) return;
+  if (existsSync(join(specDirectory, ".git"))) {
+    disableBackgroundMaintenance(specDirectory);
+    return;
+  }
   gitOutput(specDirectory, ["init", "--quiet"]);
+  disableBackgroundMaintenance(specDirectory);
   writeFileSync(join(specDirectory, ".gitignore"), "audit.log\n");
   gitOutput(specDirectory, ["add", "-A"]);
   gitOutput(specDirectory, [
@@ -344,6 +355,7 @@ export function collectHumanSpecEdits(specDirectory: string): HumanSpecEdits | u
 // failing midway leaves the previous archive intact. Sibling names start with a dot so
 // they never match the NNNN- pattern that spec numbering counts in the archive root.
 export function archiveSpecFolder(specDirectory: string, archivePath: string): void {
+  if (existsSync(join(specDirectory, ".git"))) disableBackgroundMaintenance(specDirectory);
   collectHumanSpecEdits(specDirectory);
   const archiveRoot = dirname(archivePath);
   const stagingPath = join(archiveRoot, `.${basename(archivePath)}.staging`);

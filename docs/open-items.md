@@ -30,6 +30,7 @@ What is still unverified live, accepted as a limit, or waiting on later work. Re
 
 ### Archive and cleanup
 
+- Archive copy and git maintenance (0052): spec repositories set `maintenance.auto=false` after a copy racing git 2.56's detached maintenance failed once in CI. The race was reproduced outside devpipe only (1 in 1500 copies, 0 with the setting); the fixed archive path never ran at volume on git 2.56. A spec folder whose repository a stage or human changes while the copy runs can still fail the same way; the previous archive survives and a rerun works.
 - Publish-time archive (0026): never taken live, nor a `--delete-branch` worktree loss recovered from it; the `--stages` merge-request wiring and the end-of-run message in a full run are unit-untested.
 
 ### Signals and run start
