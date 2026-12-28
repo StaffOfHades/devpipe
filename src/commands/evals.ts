@@ -1,5 +1,5 @@
 import { execSync } from "node:child_process";
-import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +37,7 @@ import {
 } from "../specification/specFileNames.js";
 import { reviewVerdict } from "../specification/specMarkers.js";
 import { specsDirectoryName } from "../specification/specRepository.js";
+import { proposeTicketBreakdown } from "./tickets.js";
 import type { RunLogEntry } from "../run/runLog.js";
 import {
   askTicketSummary,
@@ -50,7 +51,7 @@ const devpipeRoot = fileURLToPath(new URL("../..", import.meta.url));
 const evalsRoot = join(devpipeRoot, "evals");
 const resultsFilePath = join(evalsRoot, "results.jsonl");
 
-export const evalKinds = ["stage", "router", "summary"] as const;
+export const evalKinds = ["stage", "router", "summary", "tickets"] as const;
 
 export type EvalKind = (typeof evalKinds)[number];
 
@@ -89,9 +90,18 @@ export interface EvalDefinition {
   setupCommands?: string[];
   manualStages?: string[];
   specDirectoryName?: string;
+  // Stage evals only, and only when manualStages is implement alone on a seeded spec folder:
+  // the file there implement's retry prompt names, as a resume --retry-context would.
+  retryContextFile?: string;
+  // Tickets evals only; required there. The document the tickets entry breaks down, relative
+  // to the evals directory; each run copies it into the fixture copy's docs folder.
+  documentFile?: string;
   expectedLintClean?: boolean;
   notes?: string;
 }
+
+// Where a tickets eval's document lands in the fixture copy; tickets.md is written beside it.
+export const ticketsEvalDocumentFolder = "docs";
 
 export interface EvalTicket {
   title: string;
@@ -164,18 +174,20 @@ const stageTaskKeys = [
   "setupCommands",
   "manualStages",
   "specDirectoryName",
+  "retryContextFile",
   "expectedLintClean",
 ];
+const ticketsTaskKeys = ["kind", "fixture", "notes", "documentFile", "complexityTier", "expectedOutcomePrefix", "checkCommands", "setupCommands"];
 const routerTaskKeys = ["expectedTier", "ticket", "ticketSummary", "ticketExtras", "requirementsFile", "firstTier"];
 const summaryTaskKeys = ["kind", "fixture", "notes", "requiredPhrases", "forbiddenPhrases"];
 const ticketKeys = ["title", "body"];
 
 function declaredEvalKind(parsedTask: unknown): EvalKind {
   const declaredKind = (parsedTask as { kind?: unknown } | null)?.kind;
-  return declaredKind === "router" || declaredKind === "summary" ? declaredKind : "stage";
+  return declaredKind === "router" || declaredKind === "summary" || declaredKind === "tickets" ? declaredKind : "stage";
 }
 
-// Hand-written on purpose (no schema dependency for three task shapes). Unknown keys are
+// Hand-written on purpose (no schema dependency for four task shapes). Unknown keys are
 // rejected because a misspelled pin key would otherwise route silently — the exact
 // nondeterminism the pin exists to remove.
 function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefinition {
@@ -188,11 +200,15 @@ function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefini
   const task = parsedTask as Record<string, unknown>;
   const describe = (value: unknown) => JSON.stringify(value);
   if (task.kind !== undefined && !evalKinds.includes(task.kind as EvalKind)) {
-    fail(`kind must be "stage", "router" or "summary", got ${describe(task.kind)}`);
+    fail(`kind must be one of ${evalKinds.join("/")}, got ${describe(task.kind)}`);
   }
   const kind = declaredEvalKind(task);
   const allowedKeys =
-    kind === "summary" ? summaryTaskKeys : [...sharedTaskKeys, ...(kind === "router" ? routerTaskKeys : stageTaskKeys)];
+    kind === "summary"
+      ? summaryTaskKeys
+      : kind === "tickets"
+        ? ticketsTaskKeys
+        : [...sharedTaskKeys, ...(kind === "router" ? routerTaskKeys : stageTaskKeys)];
   for (const key of Object.keys(task)) {
     if (!allowedKeys.includes(key)) fail(`unknown key ${describe(key)} for a ${kind} task`);
   }
@@ -213,6 +229,15 @@ function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefini
       fail(`requiredPhrases must be a non-empty array of strings, got ${describe(task.requiredPhrases)}`);
     }
     optionalOfType("forbiddenPhrases", isStringArray, "an array of strings");
+    return { evalName: basename(taskFileName, ".json"), ...(task as object), taskDescription: "", kind } as EvalDefinition;
+  }
+  if (kind === "tickets") {
+    requireNonEmptyString("documentFile");
+    requireNonEmptyString("expectedOutcomePrefix");
+    // Required, where a stage eval may route: the tickets entry rates the document's text,
+    // and no router eval covers that input (one eval, one cause — specs/0021).
+    if (!isComplexityTier(task.complexityTier)) fail(`complexityTier must be one of ${tierNames}, got ${describe(task.complexityTier)}`);
+    for (const key of ["checkCommands", "setupCommands"]) optionalOfType(key, isStringArray, "an array of strings");
     return { evalName: basename(taskFileName, ".json"), ...(task as object), taskDescription: "", kind } as EvalDefinition;
   }
   if (task.ticket === undefined) requireNonEmptyString("taskDescription");
@@ -259,6 +284,16 @@ function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefini
     optionalOfType("specDirectoryName", isString, "a string");
     optionalOfType("expectedLintClean", (value) => typeof value === "boolean", "a boolean");
     for (const key of ["checkCommands", "setupCommands", "manualStages"]) optionalOfType(key, isStringArray, "an array of strings");
+    if (task.retryContextFile !== undefined) {
+      requireNonEmptyString("retryContextFile");
+      // The first session of the run takes the retry prompt, and only implement's reads a
+      // failure report; any other list would hand it to the wrong stage or to none.
+      const manualStages = (task.manualStages ?? []) as string[];
+      if (manualStages.length !== 1 || manualStages[0] !== "implement") {
+        fail(`retryContextFile requires manualStages ["implement"], got ${describe(task.manualStages)}`);
+      }
+      if (task.specDirectoryName === undefined) fail("retryContextFile requires specDirectoryName: the file is read from that seeded spec folder");
+    }
   }
   return {
     evalName: basename(taskFileName, ".json"),
@@ -308,6 +343,9 @@ export function loadEvalDefinitions(
     if (definition.kind === "summary" && !existsSync(join(fixturesDirectory, definition.fixture, issueFileName))) {
       throw new Error(`eval task ${taskFileName}: summary fixture ${JSON.stringify(definition.fixture)} has no ${issueFileName}`);
     }
+    if (definition.documentFile !== undefined && !existsSync(join(dirname(tasksDirectory), definition.documentFile))) {
+      throw new Error(`eval task ${taskFileName}: documentFile ${JSON.stringify(definition.documentFile)} not found in ${dirname(tasksDirectory)}`);
+    }
     if (definition.requirementsFile !== undefined) {
       const evalsDirectory = dirname(tasksDirectory);
       const requirementsPath = join(evalsDirectory, definition.requirementsFile);
@@ -327,8 +365,8 @@ function devpipeVersion(): string {
   return workingTreeDirty ? `${commitHash}-dirty` : commitHash;
 }
 
-function prepareFixtureCopy(fixtureName: string): string {
-  const fixtureDirectory = join(evalsRoot, "fixtures", fixtureName);
+function prepareFixtureCopy(fixtureName: string, evalsDirectory: string = evalsRoot): string {
+  const fixtureDirectory = join(evalsDirectory, "fixtures", fixtureName);
   if (!existsSync(fixtureDirectory)) throw new Error(`fixture not found: ${fixtureDirectory}`);
   const copyDirectory = mkdtempSync(join(tmpdir(), `devpipe-eval-${fixtureName.replaceAll("/", "-")}-`));
   cpSync(fixtureDirectory, copyDirectory, { recursive: true });
@@ -339,6 +377,24 @@ function prepareFixtureCopy(fixtureName: string): string {
   gitInCopy(["add", "-A"]);
   gitInCopy(["commit", "-q", "-m", "fixture baseline"]);
   return copyDirectory;
+}
+
+// What a stage or tickets eval's session starts from: the fixture's baseline commit, a tickets
+// eval's document, then the task's setup commands. Free to run, so a test seeds every
+// committed task without a model call.
+export function seedEvalRepository(evalDefinition: EvalDefinition, evalsDirectory: string = evalsRoot): string {
+  const repositoryCopyPath = prepareFixtureCopy(evalDefinition.fixture, evalsDirectory);
+  if (evalDefinition.documentFile !== undefined) {
+    mkdirSync(join(repositoryCopyPath, ticketsEvalDocumentFolder), { recursive: true });
+    copyFileSync(
+      join(evalsDirectory, evalDefinition.documentFile),
+      join(repositoryCopyPath, ticketsEvalDocumentFolder, basename(evalDefinition.documentFile)),
+    );
+  }
+  for (const setupCommand of evalDefinition.setupCommands ?? []) {
+    execSync(setupCommand, { cwd: repositoryCopyPath, stdio: "pipe" });
+  }
+  return repositoryCopyPath;
 }
 
 // Null when the eval sets no expectation, so a result records the lint only where it is scored.
@@ -363,6 +419,7 @@ export function evalPipelineOptions(evalDefinition: EvalDefinition): RunPipeline
     worktreeEnabled: false,
     onlyStages: evalDefinition.manualStages,
     resumeSpecDirectoryName: evalDefinition.specDirectoryName,
+    retryContextFileName: evalDefinition.retryContextFile,
     pinnedComplexityTier: evalDefinition.complexityTier,
   };
 }
@@ -372,17 +429,23 @@ async function runSingleEval(
   harnessRunId: string,
   harnessDevpipeVersion: string,
 ): Promise<EvalResult> {
-  const repositoryCopyPath = prepareFixtureCopy(evalDefinition.fixture);
-  for (const setupCommand of evalDefinition.setupCommands ?? []) {
-    execSync(setupCommand, { cwd: repositoryCopyPath, stdio: "pipe" });
-  }
+  const repositoryCopyPath = seedEvalRepository(evalDefinition);
   const runLogCapturePath = join(repositoryCopyPath, "eval-run-log.jsonl");
   process.env.DEVPIPE_RUN_LOG = runLogCapturePath;
   process.env.DEVPIPE_OBSERVATIONS_LOG = join(repositoryCopyPath, "eval-observations.jsonl");
 
   let errorMessage: string | null = null;
   try {
-    await runPipeline(evalDefinition.taskDescription, repositoryCopyPath, evalPipelineOptions(evalDefinition));
+    if (evalDefinition.documentFile !== undefined) {
+      // The tickets entry runs outside the pipeline; the tracker check of `devpipe tickets`
+      // stays out, so the eval needs no credentials and writes nothing outside the copy.
+      await proposeTicketBreakdown(repositoryCopyPath, join(ticketsEvalDocumentFolder, basename(evalDefinition.documentFile)), {
+        pinnedComplexityTier: evalDefinition.complexityTier,
+        interactiveEnabled: false,
+      });
+    } else {
+      await runPipeline(evalDefinition.taskDescription, repositoryCopyPath, evalPipelineOptions(evalDefinition));
+    }
   } catch (pipelineError) {
     errorMessage = pipelineError instanceof Error ? pipelineError.message : String(pipelineError);
   }
@@ -417,7 +480,7 @@ async function runSingleEval(
     harnessRunId,
     devpipeVersion: harnessDevpipeVersion,
     evalName: evalDefinition.evalName,
-    kind: "stage",
+    kind: evalDefinition.kind,
     complexityTier: evalDefinition.complexityTier ?? (runLog?.complexityTier as ComplexityTier | null) ?? null,
     tierSource: tierPinned ? "pinned" : "routed",
     passed:

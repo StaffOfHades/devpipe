@@ -222,6 +222,25 @@ test("a --stages REQUEST_CHANGES review halts 'review requested changes', resume
   assert.equal(edgesRecord(run), "", "a --stages REQUEST_CHANGES records no traversal");
 });
 
+// #86: the CLI hands a retry context only to a resume --from implement; the eval harness hands
+// one to a --stages implement, which runs the retry prompt and stops behind validate.
+test("a --stages implement given a retry context runs on its retry prompt, then validate; without one it runs the plain prompt", async () => {
+  const retried = await runDevpipe({
+    checkoutDirectory: committedCheckout(passingValidation),
+    stages: {},
+    options: { onlyStages: ["implement"], retryContextFileName: "validation.md" },
+  });
+  assert.equal(retried.outcome, "completed (manual stages)", describeRun(retried));
+  assert.deepEqual(stageNames(retried), ["implement"]);
+  assert.match(retried.stageCalls[0].userPrompt, /validation\.md records exactly\s+what failed/);
+  assert.match(retried.stageCalls[0].userPrompt, /a new DECIDED: line superseding the old one/);
+  assert.ok(retried.consoleLines.some((line) => line.includes("validate pass")), describeRun(retried));
+
+  const plain = await runDevpipe({ checkoutDirectory: committedCheckout(passingValidation), stages: {}, options: { onlyStages: ["implement"] } });
+  assert.equal(plain.outcome, "completed (manual stages)", describeRun(plain));
+  assert.doesNotMatch(plain.stageCalls[0].userPrompt, /previous implementation attempt/);
+});
+
 test("a --stages trivial run skips solution with the status-quo stub and tdd, with today's banners (AC3, AC4)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   for (const skippedNode of ["solution", "tdd"]) assert.ok(rowsFrom(rowsFor(pipelineTransitionTable, "stages"), skippedNode, "skip").length > 0, skippedNode);

@@ -78,20 +78,13 @@ export interface RunContext {
 interface RunModeProfile {
   listPicksNodes: boolean;
   implementLadder: boolean;
-  honorsResumeRetryContext: boolean;
   postsTicketNote: boolean;
   completedOutcome: string;
 }
 
 const runModeProfiles: Record<TransitionRunMode, RunModeProfile> = {
-  full: { listPicksNodes: false, implementLadder: true, honorsResumeRetryContext: true, postsTicketNote: true, completedOutcome: "completed" },
-  stages: {
-    listPicksNodes: true,
-    implementLadder: false,
-    honorsResumeRetryContext: false,
-    postsTicketNote: false,
-    completedOutcome: "completed (manual stages)",
-  },
+  full: { listPicksNodes: false, implementLadder: true, postsTicketNote: true, completedOutcome: "completed" },
+  stages: { listPicksNodes: true, implementLadder: false, postsTicketNote: false, completedOutcome: "completed (manual stages)" },
 };
 
 type NodeStep = { nextNode: PipelineNodeName } | { outcome: string };
@@ -181,7 +174,9 @@ export async function runTransitionTable(
   let startingImplementModelIdentifier = implementModelOverride ?? routedImplementModel();
   let implementModelIdentifier = startingImplementModelIdentifier;
   let sameModelRetrySpent = false;
-  let retryContextFileName = profile.honorsResumeRetryContext ? runContext.retryContextFileName : undefined;
+  // The first session of the invocation takes it, in either mode. The CLI hands one only to a
+  // resume --from implement; on a --stages run it comes from the eval harness alone.
+  let retryContextFileName = runContext.retryContextFileName;
   let requirementsRoutingAsked = false;
   let previousValidationFailure: { normalizedReport: string; worktreeState: string | undefined } | undefined;
   let validationOutcome: TransitionGuardContext["validationOutcome"];

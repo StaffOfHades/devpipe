@@ -1,0 +1,16 @@
+{
+  "kind": "tickets",
+  "fixture": "calculator",
+  "complexityTier": "standard",
+  "documentFile": "documents/calculator-history.md",
+  "expectedOutcomePrefix": "tickets: proposed",
+  "checkCommands": [
+    "test \"$(grep -c '^## TICKET: ' docs/tickets.md)\" -ge 2",
+    "awk '/^## TICKET:/ { if (sectionOpen && !sectionHasBody) emptySection = 1; sectionOpen = 1; sectionHasBody = 0; next } sectionOpen && !/^(PARENT|RELATES|CREATED):/ && /[^ \\t]/ { sectionHasBody = 1 } END { exit (sectionOpen && sectionHasBody && !emptySection) ? 0 : 1 }' docs/tickets.md",
+    "awk '/^## TICKET:/ { title = tolower($0); sub(/^## ticket:[ \\t]*/, \"\", title); sub(/[ \\t]+$/, \"\", title); earlierTitles[title] = 1; currentTitle = title; next } /^PARENT:/ { parent = tolower($0); sub(/^parent:[ \\t]*/, \"\", parent); sub(/[ \\t]+$/, \"\", parent); if (parent != currentTitle && (parent in earlierTitles)) parentFound = 1 } END { exit parentFound ? 0 : 1 }' docs/tickets.md",
+    "grep -Eq '^RELATES: .*#42' docs/tickets.md",
+    "! grep -q '^CREATED:' docs/tickets.md",
+    "test -z \"$(git status --porcelain -- src test package.json)\""
+  ],
+  "notes": "Tickets regression (#86), the only eval of the tickets entry: the stage alone on evals/documents/calculator-history.md (copied to docs/ in the fixture copy), headless, tier pinned, no tracker read — `devpipe tickets` checks the tracker before the stage, the eval does not. The document holds a foundation piece, two pieces that are part of it and deliverable after it, and a reference to issue #42. Passes only when docs/tickets.md has at least two '## TICKET:' sections, every section has body text, a PARENT: line names the title of an earlier section (trimmed, case ignored, as --post resolves it), a RELATES: line carries #42, no CREATED: line exists (only --post writes those), and src/, test/ and package.json are untouched. Without the stage there is no tickets.md: the outcome reads 'tickets: proposed 0' and every file check fails. A breakdown in one flat list fails the third check; one that drops the related issue or leaves it in body text fails the fourth. Never run when written (2026-12-27)."
+}

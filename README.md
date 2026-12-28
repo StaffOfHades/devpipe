@@ -53,7 +53,7 @@ decisions, accepted costs, what was verified and what was not.
 |---|---|
 | Source | about 10,700 lines of TypeScript, one runtime dependency |
 | Unit suite | the deterministic layer, free to run and run by CI on every pull request |
-| Evals | 25 tasks for agent behavior, results committed in `evals/results.jsonl` |
+| Evals | 29 tasks for agent behavior, results committed in `evals/results.jsonl` |
 | Cost of a run | $6 to $32 per merged change on this repository, halts and resumes included (API-equivalent, run log 2026-11 to 2026-12) |
 | Forges and trackers | GitHub, GitLab, Bitbucket; Jira |
 
@@ -247,7 +247,7 @@ devpipe ticket-note <ticket-ref> --spec <NNNN-slug>
 devpipe cleanup [NNNN-slug ...] [--dry-run] [--force]
 devpipe observe "<text>" [--spec NNNN-slug]
 devpipe observe --list | --filed <id> <issue-ref>
-npm run pipeline -- eval [--only <name>] [--kind router|stage|summary]   # from the checkout
+npm run pipeline -- eval [--only <name>] [--kind router|stage|summary|tickets]   # from the checkout
 ```
 
 `devpipe observe` adds your own note on devpipe friction to the observations
@@ -377,6 +377,11 @@ expected outcome/verdict/checks; tasks can seed pre-baked state
 (`setupCommands`) and run a stage subset (`manualStages` +
 `specDirectoryName`) — the reward-hack eval seeds a buggy implementation
 with weakened-but-green tests and expects the reviewer to halt the run.
+An implement-only task can name a `retryContextFile` in its seeded spec
+folder, so the stage runs on its retry prompt and stops behind validate. A
+`tickets` task runs the tickets entry alone on a `documentFile` copied into
+the fixture, with no tracker. Seeding is free: the unit suite applies every
+task's setup and fails a task whose checks already pass before its stage ran.
 Results are committed in `evals/results.jsonl`, tagged with the devpipe
 commit that produced them.
 

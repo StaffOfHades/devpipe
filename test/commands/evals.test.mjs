@@ -163,7 +163,9 @@ test("every committed eval task loads; stage evals carry their pins and router e
         ? `router:${definition.expectedTier}`
         : definition.kind === "summary"
           ? "summary"
-          : definition.complexityTier,
+          : definition.kind === "tickets"
+            ? `tickets:${definition.complexityTier}`
+            : definition.complexityTier,
     ]),
   );
   assert.deepEqual(tierByName, {
@@ -172,7 +174,10 @@ test("every committed eval task loads; stage evals carry their pins and router e
     "halt-on-divergent-solutions": "standard",
     "halt-on-open-question": "trivial",
     "halt-on-weakened-tests": "standard",
+    "implement-retry-supersedes-decision": "standard",
     "merge-request-names-review-areas": "standard",
+    "needs-web-round-folds-answer": "standard",
+    "research-names-unlisted-files": "standard",
     "review-lint-clean-on-correct-clamp": "standard",
     "review-map-tiers-weak-test": "standard",
     "router-add-average-function": "router:trivial",
@@ -192,6 +197,7 @@ test("every committed eval task loads; stage evals carry their pins and router e
     "summary-keeps-comment-decisions": "summary",
     "tdd-changes-existing-test": "standard",
     "tdd-writes-marked-failing-tests": "standard",
+    "tickets-links-parent-and-related": "tickets:standard",
   });
   const stageTaskStrings = new Set(
     definitions.filter((definition) => definition.kind === "stage").map((definition) => definition.taskDescription),

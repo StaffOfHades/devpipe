@@ -35,7 +35,7 @@ test("takeChoiceFlag takes a listed value and removes it; anything else is a usa
   assert.equal(takeChoiceFlag(["--kind", "stage"], "--kind", evalKinds), "stage");
   assert.equal(takeChoiceFlag([], "--kind", evalKinds), undefined);
   assert.throws(() => takeChoiceFlag(["--kind", "routers"], "--kind", evalKinds), CommandLineUsageError);
-  assert.throws(() => takeChoiceFlag(["--kind", "routers"], "--kind", evalKinds), /--kind must be stage, router or summary, got routers/);
+  assert.throws(() => takeChoiceFlag(["--kind", "routers"], "--kind", evalKinds), /--kind must be stage, router, summary or tickets, got routers/);
 });
 
 test("takeBooleanFlag removes only the named flag", () => {
