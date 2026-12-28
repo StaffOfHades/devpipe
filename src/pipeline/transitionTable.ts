@@ -230,6 +230,9 @@ export interface TransitionNode {
   model?: "implement-ladder";
   // After a session that passed its output check: push and the merge request.
   afterSession?: "publish";
+  // Its retry prompt reads a failure report (validation.md, review.md): the one node a
+  // --stages list may start on a retry context with.
+  retriesOnFailureReport?: true;
 }
 
 export const transitionNodes: Record<PipelineNodeName, TransitionNode> = {
@@ -238,7 +241,7 @@ export const transitionNodes: Record<PipelineNodeName, TransitionNode> = {
   "web-research": { action: "agent-session" },
   solution: { action: "agent-session" },
   tdd: { action: "agent-session" },
-  implement: { action: "agent-session", model: "implement-ladder" },
+  implement: { action: "agent-session", model: "implement-ladder", retriesOnFailureReport: true },
   validate: { action: "validation" },
   review: { action: "agent-session" },
   "merge-request": { action: "agent-session", afterSession: "publish" },

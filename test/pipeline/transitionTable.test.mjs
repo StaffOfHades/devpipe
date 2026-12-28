@@ -241,6 +241,18 @@ test("a --stages implement given a retry context runs on its retry prompt, then 
   assert.doesNotMatch(plain.stageCalls[0].userPrompt, /previous implementation attempt/);
 });
 
+// The CLI accepts --stages <list> --from implement --retry-context <file>: --from is all it checks.
+test("a --stages list that starts with another stage ignores a retry context: no stage takes its retry prompt", async () => {
+  const run = await runDevpipe({
+    checkoutDirectory: committedCheckout(passingValidation),
+    options: { onlyStages: ["plan", "research", "implement"], retryContextFileName: "review.md" },
+  });
+  assert.equal(run.outcome, "completed (manual stages)", describeRun(run));
+  assert.deepEqual(stageNames(run), ["plan", "research", "implement"]);
+  assert.match(run.stageCalls[0].userPrompt, /^Task: /);
+  for (const stageCall of run.stageCalls) assert.doesNotMatch(stageCall.userPrompt, /review\.md/, stageCall.stageName);
+});
+
 test("a --stages trivial run skips solution with the status-quo stub and tdd, with today's banners (AC3, AC4)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   for (const skippedNode of ["solution", "tdd"]) assert.ok(rowsFrom(rowsFor(pipelineTransitionTable, "stages"), skippedNode, "skip").length > 0, skippedNode);

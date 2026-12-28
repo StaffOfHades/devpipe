@@ -174,9 +174,13 @@ export async function runTransitionTable(
   let startingImplementModelIdentifier = implementModelOverride ?? routedImplementModel();
   let implementModelIdentifier = startingImplementModelIdentifier;
   let sameModelRetrySpent = false;
-  // The first session of the invocation takes it, in either mode. The CLI hands one only to a
-  // resume --from implement; on a --stages run it comes from the eval harness alone.
-  let retryContextFileName = runContext.retryContextFileName;
+  // The first session of the invocation takes it, and the CLI checks only that --from names
+  // implement — which a --stages run never reads. So a list honors it only when it starts on
+  // the node whose retry reads a failure report; any other first stage would get its own retry
+  // prompt (plan's NEEDS-WEB fold-in over review.md) and lose its interactive session.
+  const firstListedNode = listedNodes[0];
+  const listStartsOnFailureReportRetry = firstListedNode !== undefined && transitionNodes[firstListedNode].retriesOnFailureReport === true;
+  let retryContextFileName = !profile.listPicksNodes || listStartsOnFailureReportRetry ? runContext.retryContextFileName : undefined;
   let requirementsRoutingAsked = false;
   let previousValidationFailure: { normalizedReport: string; worktreeState: string | undefined } | undefined;
   let validationOutcome: TransitionGuardContext["validationOutcome"];
