@@ -95,16 +95,19 @@ test("the maintenance setting never reaches the project repository when the spec
   assert.throws(() => git(checkoutDirectory, "config", "--local", "maintenance.auto"));
 });
 
-test("an archive copy leaves git lock files behind", () => {
+test("an archive copy leaves git's lock files behind and keeps a lockfile that is spec content", () => {
   const { specDirectory } = checkoutWithSpecRepository();
   writeFileSync(join(specDirectory, ".git", "objects", "maintenance.lock"), "");
+  mkdirSync(join(specDirectory, "stage-leftovers", "review"), { recursive: true });
+  writeFileSync(join(specDirectory, "stage-leftovers", "review", "yarn.lock"), "# yarn lockfile v1\n");
   const archivePath = join(mkdtempSync(join(tmpdir(), "devpipe-specs-archive-")), specDirectoryName);
 
   archiveSpecFolder(specDirectory, archivePath);
 
   assert.ok(existsSync(join(archivePath, ".git", "objects")));
   assert.ok(!existsSync(join(archivePath, ".git", "objects", "maintenance.lock")));
-  assert.equal(git(archivePath, "log", "-1", "--format=%s"), "devpipe: start working spec repository");
+  assert.equal(readFileSync(join(archivePath, "stage-leftovers", "review", "yarn.lock"), "utf8"), "# yarn lockfile v1\n");
+  assert.equal(git(archivePath, "status", "--porcelain"), "");
 });
 
 test("agent writes are checkpointed in the repository that owns the file; audit.log is never committed", async () => {

@@ -11,7 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { gitOutput } from "../platform/git.js";
 import { edgesFileName, reviewFileName, reviewMapFileNames } from "./specFileNames.js";
 
@@ -81,9 +81,11 @@ function disableBackgroundMaintenance(specDirectory: string): void {
 }
 
 // Any git process still at work in the spec repository (a stage's, the human's) takes and drops
-// lock files the same way; none belongs in an archive.
-function isNotGitLockFile(sourcePath: string): boolean {
-  return !sourcePath.endsWith(".lock");
+// lock files the same way; none belongs in an archive. Only inside .git: a yarn.lock or
+// Gemfile.lock set aside under stage-leftovers/ is spec content.
+function archiveCopyFilter(specDirectory: string): (sourcePath: string) => boolean {
+  const gitDirectoryPrefix = join(specDirectory, ".git") + sep;
+  return (sourcePath) => !(sourcePath.startsWith(gitDirectoryPrefix) && sourcePath.endsWith(".lock"));
 }
 
 export const specsDirectoryName = "specs";
@@ -371,7 +373,7 @@ export function archiveSpecFolder(specDirectory: string, archivePath: string): v
   mkdirSync(archiveRoot, { recursive: true });
   rmSync(stagingPath, { recursive: true, force: true });
   rmSync(previousPath, { recursive: true, force: true });
-  cpSync(specDirectory, stagingPath, { recursive: true, filter: isNotGitLockFile });
+  cpSync(specDirectory, stagingPath, { recursive: true, filter: archiveCopyFilter(specDirectory) });
   if (existsSync(archivePath)) renameSync(archivePath, previousPath);
   renameSync(stagingPath, archivePath);
   rmSync(previousPath, { recursive: true, force: true });
