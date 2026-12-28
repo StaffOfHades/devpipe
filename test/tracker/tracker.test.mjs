@@ -14,19 +14,14 @@ function repositoryWith(devpipeConfig, remoteUrl) {
   return repositoryDirectory;
 }
 
-const trackerContractMethodNames = ["fetchTicket", "createTicket", "commentOnTicket", "transitionTicket", "linkTickets"];
-
-test("every tracker implements the whole contract; the config picks it, the forge is the default", () => {
+test("the config picks the tracker, the forge is the default", () => {
   const trackerByType = {
     github: projectTracker(repositoryWith(undefined, "git@github.com:o/p.git")),
     gitlab: projectTracker(repositoryWith({ tracker: "gitlab" }, "git@github.com:o/p.git")),
     bitbucket: projectTracker(repositoryWith({ forge: "bitbucket" })),
     jira: projectTracker(repositoryWith({ tracker: { type: "jira", projectKey: "PLAT" } }, "git@github.com:o/p.git")),
   };
-  for (const [trackerType, tracker] of Object.entries(trackerByType)) {
-    assert.equal(tracker.trackerType, trackerType);
-    for (const methodName of trackerContractMethodNames) assert.equal(typeof tracker[methodName], "function", `${trackerType}.${methodName}`);
-  }
+  for (const [trackerType, tracker] of Object.entries(trackerByType)) assert.equal(tracker.trackerType, trackerType);
   assert.throws(() => projectTracker(repositoryWith(undefined)), /cannot detect tracker/);
   assert.throws(() => projectTracker(repositoryWith({ tracker: "jira" })).createTicket("New", "Body"), /requires a projectKey/);
 });

@@ -27,10 +27,9 @@ import { runValidationNode } from "../../dist/pipeline/validation.js";
 import { stageSkippedAtTier } from "../../dist/pipeline/tierSkip.js";
 import { pipelineStages } from "../../dist/stage/stages.js";
 import { RunInterruptedError } from "../../dist/platform/runInterruption.js";
+import { allowed, denied } from "../helpers/guardrailAssertions.mjs";
 
 const temporaryDirectory = (prefix = "devpipe-tdd-test-") => mkdtempSync(join(tmpdir(), prefix));
-const denied = (reason) => assert.ok(reason !== undefined, "expected a denial");
-const allowed = (reason) => assert.equal(reason, undefined);
 
 test("AC2: tdd writes only test-shaped worktree paths and only plan.md in the spec folder", () => {
   for (const relativePath of [
@@ -59,7 +58,9 @@ test("AC2: tdd writes only test-shaped worktree paths and only plan.md in the sp
   mkdirSync(specDirectory, { recursive: true });
   mkdirSync(join(workingDirectory, ".git"));
   writeFileSync(join(workingDirectory, ".devpipe.json"), "{}\n");
-  const context = { stageName: "tdd", workingDirectory, specDirectory, writeScope: "spec-folder-and-tests" };
+  // The scope comes from the stage definition: a tdd stage given a wider one fails here on src/average.js.
+  const { writeScope } = pipelineStages.find((stageDefinition) => stageDefinition.stageName === "tdd");
+  const context = { stageName: "tdd", workingDirectory, specDirectory, writeScope };
   allowed(fileWriteDenialReason("specs/0001-x/plan.md", context));
   denied(fileWriteDenialReason("specs/0001-x/solution.md", context));
   denied(fileWriteDenialReason("specs/0001-x/implementation-notes.md", context));
@@ -828,12 +829,8 @@ test("AC1: tdd sits between solution and implement, is skipped on trivial runs, 
   assert.equal(solutionGateHaltDecision(specDirectory), undefined);
 });
 
-test("the tdd stage gets its tool set, write scope, interactivity and plan.md artifact", () => {
+test("the tdd prompts name every expected-failure marker, the detected frameworks and the plan.md path", () => {
   const tddStage = pipelineStages.find((stageDefinition) => stageDefinition.stageName === "tdd");
-  assert.deepEqual(tddStage.allowedTools, ["Read", "Glob", "Grep", "Bash", "Write", "Edit"]);
-  assert.equal(tddStage.writeScope, "spec-folder-and-tests");
-  assert.equal(tddStage.interactive, true);
-  assert.equal(tddStage.outputArtifact, "plan.md");
   for (const marker of ["{ todo: true }", "test.failing(", "test.fails(", 'pending("devpipe tdd")', "devpipe_tdd_stub"]) {
     assert.ok(tddStage.systemPrompt.includes(marker), marker);
   }

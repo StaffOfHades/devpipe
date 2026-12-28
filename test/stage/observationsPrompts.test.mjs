@@ -5,46 +5,16 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  everyAgentStagePrompt,
+  promptDocumentDirectory as documentDirectory,
+  promptReviewWorkspace as reviewWorkspace,
+  promptSpecDirectory as specDirectory,
+} from "../helpers/stagePrompts.mjs";
 
 const stagesModulePath = "../../dist/stage/stages.js";
-const reviewModulePath = "../../dist/commands/review.js";
 const stageSkillsModulePath = "../../dist/stage/stageSkills.js";
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
-
-const specDirectory = "specs/0042-thing";
-const reviewWorkspace = "/home/me/.devpipe/reviews/repo-1234abcd/mr-7";
-const documentDirectory = "/home/me/docs/roadmap";
-const tddPromptContext = { detectedTestFrameworks: ["node:test"] };
-
-// Every prompt an agent stage starts from, with the working folder its observations.md lives in.
-async function everyAgentStagePrompt() {
-  const { pipelineStages } = await import(stagesModulePath);
-  const { buildStandaloneReviewPrompt } = await import(reviewModulePath);
-  const stageByName = (stageName) => pipelineStages.find((stageDefinition) => stageDefinition.stageName === stageName);
-  return [
-    ["plan buildPrompt", specDirectory, stageByName("plan").buildPrompt(specDirectory, "task")],
-    ["plan buildRetryPrompt", specDirectory, stageByName("plan").buildRetryPrompt(specDirectory, "web-research.md")],
-    ["plan buildInteractivePrompt", specDirectory, stageByName("plan").buildInteractivePrompt(specDirectory, "task")],
-    ["research buildPrompt", specDirectory, stageByName("research").buildPrompt(specDirectory, "task")],
-    ["research buildRetryPrompt", specDirectory, stageByName("research").buildRetryPrompt(specDirectory, "web-research.md")],
-    ["web-research buildPrompt", specDirectory, stageByName("web-research").buildPrompt(specDirectory, "- NEEDS-WEB: x?")],
-    ["solution buildPrompt", specDirectory, stageByName("solution").buildPrompt(specDirectory, "task")],
-    ["solution buildInteractivePrompt", specDirectory, stageByName("solution").buildInteractivePrompt(specDirectory, "task")],
-    ["tdd buildPrompt", specDirectory, stageByName("tdd").buildPrompt(specDirectory, "task", undefined, tddPromptContext)],
-    ["tdd buildInteractivePrompt", specDirectory, stageByName("tdd").buildInteractivePrompt(specDirectory, "task", tddPromptContext)],
-    ["implement buildPrompt", specDirectory, stageByName("implement").buildPrompt(specDirectory, "task")],
-    ["implement buildRetryPrompt", specDirectory, stageByName("implement").buildRetryPrompt(specDirectory, "review.md")],
-    ["review buildPrompt", specDirectory, stageByName("review").buildPrompt(specDirectory, "task", "0123abcd")],
-    ["merge-request buildPrompt", specDirectory, stageByName("merge-request").buildPrompt(specDirectory, "task")],
-    ["tickets buildPrompt", documentDirectory, stageByName("tickets").buildPrompt(documentDirectory, `${documentDirectory}/plan.md`)],
-    [
-      "tickets buildInteractivePrompt",
-      documentDirectory,
-      stageByName("tickets").buildInteractivePrompt(documentDirectory, `${documentDirectory}/plan.md`),
-    ],
-    ["standalone review", reviewWorkspace, buildStandaloneReviewPrompt(reviewWorkspace, "origin/main", false)],
-  ];
-}
 
 test("the observations instruction names the observations skill and the working folder's observations.md", async () => {
   const { observationsInstruction } = await import(stagesModulePath);

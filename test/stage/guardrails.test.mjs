@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bashDenialReason, createGuardrailHook, fileWriteDenialReason, guardrailDenialReason } from "../../dist/stage/guardrails.js";
+import { allowed, denied } from "../helpers/guardrailAssertions.mjs";
 
 function runLayout(writeScope = "spec-folder") {
   const workingDirectory = mkdtempSync(join(tmpdir(), "devpipe-guardrails-"));
@@ -16,9 +17,6 @@ function runLayout(writeScope = "spec-folder") {
   writeFileSync(join(workingDirectory, ".devpipe.json"), "{}\n");
   return { stageName: "stage", workingDirectory, specDirectory, writeScope };
 }
-
-const denied = (reason) => assert.ok(reason !== undefined, "expected a denial");
-const allowed = (reason) => assert.equal(reason, undefined);
 
 test("bash: git push in any form is denied, other git is not", () => {
   const context = runLayout();

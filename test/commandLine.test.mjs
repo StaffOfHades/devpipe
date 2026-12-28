@@ -28,12 +28,13 @@ test("takeFlagValue rejects a missing value and a swallowed following flag", () 
   assert.throws(() => takeFlagValue(["--stages", "--no-worktree"], "--stages"), /--stages requires a value/);
 });
 
-test("takeChoiceFlag over the eval kinds accepts router, stage and summary, rejects anything else", () => {
+test("takeChoiceFlag takes a listed value and removes it; anything else is a usage error naming the choices", () => {
   const evalArguments = ["--kind", "router", "--only", "x"];
   assert.equal(takeChoiceFlag(evalArguments, "--kind", evalKinds), "router");
   assert.deepEqual(evalArguments, ["--only", "x"]);
   assert.equal(takeChoiceFlag(["--kind", "stage"], "--kind", evalKinds), "stage");
   assert.equal(takeChoiceFlag([], "--kind", evalKinds), undefined);
+  assert.throws(() => takeChoiceFlag(["--kind", "routers"], "--kind", evalKinds), CommandLineUsageError);
   assert.throws(() => takeChoiceFlag(["--kind", "routers"], "--kind", evalKinds), /--kind must be stage, router or summary, got routers/);
 });
 

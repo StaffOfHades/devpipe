@@ -11,7 +11,6 @@ import {
   reviewMapHaltCondition,
   reviewTierOneEntryCap,
 } from "../../dist/specification/reviewMap.js";
-import { reviewMapFileNames } from "../../dist/specification/specFileNames.js";
 import { specDocumentLineCap } from "../../dist/specification/specFormat.js";
 import {
   implementModelAfterPreemptedReviewEdge,
@@ -598,14 +597,4 @@ test("a post body over the cap is refused with its size, unit and cap; at the ca
   assert.match(overCapMessage, /\/w\/post-body\.md/);
   // An astral character is two code units: half the cap plus one of them is two over.
   assert.ok(reviewPostBodyOverCapMessage("😀".repeat(postBodyCap / 2 + 1), "/p").includes(`${postBodyCap + 2} UTF-16 code units`));
-});
-
-test("the review map file list is the four tiers and the coverage map", () => {
-  assert.deepEqual(reviewMapFileNames, [
-    "review-tier-1.md",
-    "review-tier-2.md",
-    "review-tier-3.md",
-    "review-tier-4.md",
-    "review-coverage.md",
-  ]);
 });

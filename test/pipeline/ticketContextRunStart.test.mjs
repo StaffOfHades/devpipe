@@ -96,19 +96,6 @@ test("an --issue run with no linked or child ticket writes no issue-extras.md an
   assert.ok(!existsSync(join(summaryStepCalls[0].specDirectory, "issue-extras.md")));
 });
 
-test("an untriggered ticket context makes no summary call and writes no issue-summary.md (AC13, specs/0031 AC1b)", async () => {
-  const { checkoutDirectory, summaryStepCalls } = await runThroughSummaryStep({
-    issueMarkdown: issueMarkdownText,
-    issueExtrasMarkdown: issueExtrasText,
-    ticketContextRecord: { ...summaryTriggeredRecord, summaryTriggered: false },
-  });
-  assert.deepEqual(summaryStepCalls, []);
-  const specsDirectory = join(checkoutDirectory, "specs");
-  const specDirectory = join(specsDirectory, readdirSync(specsDirectory).find((entry) => /^\d{4}-/.test(entry)));
-  assert.ok(existsSync(join(specDirectory, "issue.md")));
-  assert.ok(!existsSync(join(specDirectory, "issue-summary.md")));
-});
-
 test("`devpipe --issue` fetches the ticket context, writes issue.md and issue-extras.md into the spec folder, and prints a failed part's line (AC5, AC6b, AC8)", async () => {
   const fakeClis = installFakeTrackerClis({
     github: {

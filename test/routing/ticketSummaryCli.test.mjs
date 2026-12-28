@@ -157,7 +157,7 @@ test("Ctrl+C during the summary call exits through the interrupt path with one r
   try {
     assert.ok(await waitForFile(callStartedPath, 60000), `the summary call never started:\n${combinedOutput}`);
     process.kill(-devpipeProcess.pid, "SIGINT");
-    const exitResult = await Promise.race([exited, new Promise((resolve) => setTimeout(() => resolve(undefined), 10000))]);
+    const exitResult = await Promise.race([exited, new Promise((resolve) => setTimeout(() => resolve(undefined), 10000).unref())]);
     assert.ok(exitResult, `devpipe did not exit within 10 s of SIGINT:\n${combinedOutput}`);
     assert.notEqual(exitResult.code, 0);
     const loggedLines = runLogLines(runLogPath);

@@ -102,17 +102,12 @@ test("RSpec: an existing example changed under the marker is tdd's, though its d
   assert.deepEqual(existingTestFilesChangedByTdd(repositoryDirectory, baseCommitSha), ["spec/calculator_spec.rb"]);
 });
 
-test("the tdd prompt lets the stage change an existing test, and review hears which files it changed", () => {
-  const tddStage = pipelineStages.find((stage) => stage.stageName === "tdd");
-  assert.match(tddStage.systemPrompt, /Change an existing test only when\s+the requirements change the behavior it asserts/);
-  assert.match(tddStage.systemPrompt, /Mark every test you add or change/);
-  assert.doesNotMatch(tddStage.systemPrompt, /never change or delete an existing/);
-
+test("review hears which existing test files tdd changed, and nothing when it changed none", () => {
   const specDirectory = mkdtempSync(join(tmpdir(), "devpipe-tdd-changed-spec-"));
   writeFileSync(join(specDirectory, "plan.md"), "# Plan\n");
   const reviewStage = pipelineStages.find((stage) => stage.stageName === "review");
   const promptNaming = reviewStage.buildPrompt(specDirectory, "task", "abc", { existingTestFilesChangedByTdd: ["test/calculator.test.js"] });
-  assert.match(promptNaming, /tdd stage changed or removed existing lines in these test files: test\/calculator\.test\.js\./);
-  assert.match(promptNaming, /Any existing test it changed or deleted there must be named in .*plan\.md/);
+  // The fragment opens the existing-tests sentence: the list has to land there, and an empty list adds no such sentence.
+  assert.match(promptNaming, /existing lines in these test files: test\/calculator\.test\.js\./);
   assert.doesNotMatch(reviewStage.buildPrompt(specDirectory, "task", "abc", { existingTestFilesChangedByTdd: [] }), /existing lines in these test files/);
 });

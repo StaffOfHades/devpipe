@@ -96,7 +96,7 @@ async function runDevpipe(checkoutDirectory, commandArguments, { fakeClaudePath,
       assert.ok(await waitForFile(interruptWhenFileExists, 30000), `the stage never started:\n${combinedOutput}`);
       process.kill(-devpipeProcess.pid, "SIGINT");
     }
-    const exitResult = await Promise.race([exited, new Promise((resolve) => setTimeout(() => resolve(undefined), 60000))]);
+    const exitResult = await Promise.race([exited, new Promise((resolve) => setTimeout(() => resolve(undefined), 60000).unref())]);
     assert.ok(exitResult, `devpipe did not exit:\n${combinedOutput}`);
     return { ...exitResult, combinedOutput };
   } finally {

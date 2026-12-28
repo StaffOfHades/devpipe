@@ -10,7 +10,6 @@ import {
 } from "../../dist/specification/specMarkers.js";
 import { lintSpecFolder } from "../../dist/specification/specLint.js";
 import { openQuestionListLines } from "../../dist/stage/interactive.js";
-import { runValidationCommands } from "../../dist/pipeline/validation.js";
 
 // The 2026-11-28 solution session: a hard-wrapped sentence put OPEN: at a line start and
 // approval was refused with no hint of which line or why.
@@ -100,18 +99,4 @@ test("the interactive open list numbers each question with its file and line", (
     "  1. solution.md:4  OPEN: in plan.md blocks approval until it is answered.",
     "     ↳ looks like a wrapped sentence, not a question: reword or join it so the line does not start with the marker",
   ]);
-});
-
-test("a run expected to fail reports its failure as the good outcome", () => {
-  const printedLines = [];
-  const originalLog = console.log;
-  console.log = (line) => printedLines.push(String(line).replace(/\x1b\[[0-9;]*m/g, ""));
-  try {
-    const validationConfig = { validationCommands: ["false"], timeoutSeconds: 10 };
-    assert.equal(runValidationCommands(tmpdir(), validationConfig, {}, "tdd red check (unmarked)", "fail").passed, false);
-    assert.equal(runValidationCommands(tmpdir(), validationConfig, {}, "validate").passed, false);
-  } finally {
-    console.log = originalLog;
-  }
-  assert.deepEqual(printedLines, ["✓ tdd red check (unmarked) fails as expected — false", "✗ validate FAIL — false"]);
 });

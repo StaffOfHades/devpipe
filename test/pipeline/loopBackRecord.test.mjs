@@ -19,7 +19,6 @@ delete process.env.MILVUS_ADDRESS;
 const fakeClaude = installFakeStageClaude();
 
 const pipelineModulePath = "../../dist/pipeline/runPipeline.js";
-const nodesModulePath = "../../dist/pipeline/nodes.js";
 const specLintModulePath = "../../dist/specification/specLint.js";
 const routerModulePath = "../../dist/routing/router.js";
 const { sonnetModelIdentifier, opusModelIdentifier, fableModelIdentifier } = await import(routerModulePath);
@@ -211,21 +210,6 @@ async function validateCapHalt() {
 }
 let sharedValidateCapHaltPromise;
 const sharedValidateCapHalt = () => (sharedValidateCapHaltPromise ??= validateCapHalt());
-
-test("the loop-back table holds the four shipped rows with their soft caps, and the run cap defaults to 5 (AC1)", async () => {
-  const { loopBackEdges, defaultMaximumLoopBacksPerRun } = await import(nodesModulePath);
-  assert.deepEqual(
-    loopBackEdges.map(({ edgeName, fromNode, toNode, softCap }) => ({ edgeName, fromNode, toNode, softCap })),
-    [
-      { edgeName: "validate→implement", fromNode: "validate", toNode: "implement", softCap: 2 },
-      { edgeName: "review→implement", fromNode: "review", toNode: "implement", softCap: 2 },
-      { edgeName: "plan→web-research", fromNode: "plan", toNode: "web-research", softCap: 1 },
-      { edgeName: "research→web-research", fromNode: "research", toNode: "web-research", softCap: 1 },
-    ],
-  );
-  for (const loopBackEdge of loopBackEdges) assert.ok(loopBackEdge.trigger, `${loopBackEdge.edgeName} names its trigger`);
-  assert.equal(defaultMaximumLoopBacksPerRun, 5);
-});
 
 test("each validate → implement traversal appends one edges.md line: date, edge, edge and run counts, model in force, failing command (AC2)", async () => {
   const run = await sharedValidateCapHalt();

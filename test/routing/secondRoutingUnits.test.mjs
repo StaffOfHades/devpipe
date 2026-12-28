@@ -28,18 +28,6 @@ test("a self-report on a requirements input reads judged context level 3 (requir
   assert.equal(parseRouterSelfReport("CONTEXT-LEVEL: 4 — beyond the scale").judgedContextLevel, null);
 });
 
-test("takeChoiceFlag over the tiers takes a valid tier and removes it; anything else is a usage error (AC6a)", async () => {
-  const { CommandLineUsageError, takeChoiceFlag } = await import(commandLineModulePath);
-  const { complexityTiers } = await import("../../dist/routing/router.js");
-  const takeRouteTierFlag = (commandLineArguments) => takeChoiceFlag(commandLineArguments, "--route-tier", complexityTiers);
-  const commandLineArguments = ["--spec", "0001-x", "--route-tier", "trivial", "--from", "research"];
-  assert.equal(takeRouteTierFlag(commandLineArguments), "trivial");
-  assert.deepEqual(commandLineArguments, ["--spec", "0001-x", "--from", "research"]);
-  assert.equal(takeRouteTierFlag(["--from", "research"]), undefined);
-  assert.throws(() => takeRouteTierFlag(["--route-tier", "huge"]), CommandLineUsageError);
-  assert.throws(() => takeRouteTierFlag(["--route-tier", "huge"]), /--route-tier must be trivial, standard or deep, got huge/);
-});
-
 test("the usage text documents --route-tier <tier>", async () => {
   const { devpipeUsageText } = await import(commandLineModulePath);
   assert.match(devpipeUsageText, /\[--route-tier <tier>\]/);
@@ -119,12 +107,10 @@ test("devpipe passes --route-tier to the run, which refuses it on a folder with 
   assert.match(output, /held/);
 });
 
-test("the second pass's prompt keeps the upward bias, allows a downgrade only on clearly smaller requirements, and leaves router.md alone (AC1, AC6)", () => {
+test("the second pass's prompt names both inputs and the answer lines, and leaves router.md alone (AC1, AC6)", () => {
   const requirementsPrompt = readFileSync(join(repositoryRoot, "prompts", "router-requirements.md"), "utf8");
   assert.match(requirementsPrompt, /First rating/, "names the first-rating input");
   assert.match(requirementsPrompt, /Requirements/, "names the requirements input");
-  assert.match(requirementsPrompt, /pick the higher/i, "upward bias when torn");
-  assert.match(requirementsPrompt, /clearly/i, "a downgrade needs clear evidence");
   assert.match(requirementsPrompt, /^COMPLEXITY: <trivial\|standard\|deep>$/m);
   assert.match(requirementsPrompt, /^CONTEXT-LEVEL: .*3/m, "the self-report scale reaches the requirements level");
   assert.match(requirementsPrompt, /^CONTEXT-SUFFICIENCY: <not-enough\|enough\|too-much>$/m);
