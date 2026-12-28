@@ -24,7 +24,7 @@ import {
 } from "./run/observations.js";
 import type { PipelineNodeName } from "./pipeline/nodes.js";
 import { runPipeline } from "./pipeline/runPipeline.js";
-import { listedStagesRefusal, startNodeRefusal } from "./pipeline/transitionTable.js";
+import { listedStagesRefusal, retryContextRefusal, startNodeRefusal } from "./pipeline/transitionTable.js";
 import { complexityTiers } from "./routing/router.js";
 import { postStandaloneReview, runStandaloneReview } from "./commands/review.js";
 import { interruptExitCode, RunInterruptedError } from "./platform/runInterruption.js";
@@ -171,8 +171,9 @@ async function main(): Promise<void> {
     console.error("--route-tier answers a held second rating, so it requires --spec to identify the halted run");
     process.exit(1);
   }
-  if (retryContextFlagValue && fromFlagValue !== "implement") {
-    console.error("--retry-context only applies when resuming with --from implement");
+  const retryContextProblem = retryContextFlagValue && retryContextRefusal(onlyStages, fromFlagValue, specFlagValue !== undefined);
+  if (retryContextProblem) {
+    console.error(retryContextProblem);
     process.exit(1);
   }
 

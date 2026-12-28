@@ -21,6 +21,8 @@ export interface StandaloneStageRun {
   runLogTaskDescription: string;
   bannerModelNote?: string;
   conversationalOnTerminal: boolean;
+  // Set only by the eval harness, like a pipeline run's pin (specs/0021): no router call.
+  pinnedComplexityTier?: ComplexityTier;
   buildPrompt: (stageDefinition: PipelineStageDefinition, runInteractively: boolean) => string;
   // Reads what the stage wrote, prints the human's next step, and returns the run log outcome.
   reportOutcome: () => string;
@@ -43,6 +45,7 @@ export async function runStandaloneStage(standaloneStageRun: StandaloneStageRun)
       executionDirectory,
       workingFolder,
       stageResults,
+      standaloneStageRun.pinnedComplexityTier,
     );
     complexityTier = routingDecision.complexityTier;
     const modelIdentifier = modelForStageAtTier(stageName, complexityTier);

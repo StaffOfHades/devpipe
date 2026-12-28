@@ -222,6 +222,89 @@ test("a --stages REQUEST_CHANGES review halts 'review requested changes', resume
   assert.equal(edgesRecord(run), "", "a --stages REQUEST_CHANGES records no traversal");
 });
 
+// #86: the CLI hands a retry context only to a resume --from implement; the eval harness hands
+// one to a --stages implement, which runs the retry prompt and stops behind validate.
+test("a --stages implement given a retry context runs on its retry prompt, then validate; without one it runs the plain prompt", async () => {
+  const retried = await runDevpipe({
+    checkoutDirectory: committedCheckout(passingValidation),
+    stages: {},
+    options: { onlyStages: ["implement"], retryContextFileName: "validation.md" },
+  });
+  assert.equal(retried.outcome, "completed (manual stages)", describeRun(retried));
+  assert.deepEqual(stageNames(retried), ["implement"]);
+  assert.match(retried.stageCalls[0].userPrompt, /validation\.md records exactly\s+what failed/);
+  assert.match(retried.stageCalls[0].userPrompt, /a new DECIDED: line superseding the old one/);
+  assert.ok(retried.consoleLines.some((line) => line.includes("validate pass")), describeRun(retried));
+
+  const plain = await runDevpipe({ checkoutDirectory: committedCheckout(passingValidation), stages: {}, options: { onlyStages: ["implement"] } });
+  assert.equal(plain.outcome, "completed (manual stages)", describeRun(plain));
+  assert.doesNotMatch(plain.stageCalls[0].userPrompt, /previous implementation attempt/);
+});
+
+// The CLI accepts --stages <list> --from implement --retry-context <file>: --from is all it checks.
+test("a --stages list that starts with another stage ignores a retry context: no stage takes its retry prompt", async () => {
+  const run = await runDevpipe({
+    checkoutDirectory: committedCheckout(passingValidation),
+    options: { onlyStages: ["plan", "research", "implement"], retryContextFileName: "review.md" },
+  });
+  assert.equal(run.outcome, "completed (manual stages)", describeRun(run));
+  assert.deepEqual(stageNames(run), ["plan", "research", "implement"]);
+  assert.match(run.stageCalls[0].userPrompt, /^Task: /);
+  for (const stageCall of run.stageCalls) assert.doesNotMatch(stageCall.userPrompt, /review\.md/, stageCall.stageName);
+});
+
+// Review on PR #91: a run that honors a retry context must print resume commands that carry it
+// and that the CLI accepts; one rule decides all three.
+test("the CLI takes --retry-context with --from implement or a list that starts on implement, and only with --spec", async () => {
+  const { retryContextRefusal, listedRunHonorsRetryContext } = await import(transitionTableModulePath);
+  assert.equal(retryContextRefusal(undefined, "implement", true), undefined);
+  assert.equal(retryContextRefusal(["implement"], undefined, true), undefined);
+  assert.equal(retryContextRefusal(["review", "implement"], undefined, true), undefined, "a list runs in pipeline order: implement first");
+  assert.equal(retryContextRefusal(["implement"], "implement", true), undefined);
+  const notHonored = /--retry-context only applies when resuming with --from implement, or with a --stages list that starts on implement/;
+  assert.match(retryContextRefusal(undefined, undefined, true), notHonored);
+  assert.match(retryContextRefusal(undefined, "review", true), notHonored);
+  assert.match(retryContextRefusal(["plan", "implement"], "implement", true), notHonored, "--from does not rescue a list that starts elsewhere");
+  assert.match(retryContextRefusal(["review"], undefined, true), notHonored);
+  assert.match(retryContextRefusal(["implement"], undefined, false), /requires --spec/);
+  assert.equal(listedRunHonorsRetryContext(["implement", "review"]), true);
+  assert.equal(listedRunHonorsRetryContext(["research", "implement"]), false);
+  assert.equal(listedRunHonorsRetryContext([]), false);
+});
+
+test("a --stages implement on a retry context prints resume commands that carry it: a start-of-run halt and a usage limit", async () => {
+  const { retryContextRefusal } = await import(transitionTableModulePath);
+  const { UsageLimitReachedError } = await import("../../dist/agent/claudeCli.js");
+  const invalidRunCap = { ".devpipe.json": JSON.stringify({ maximumLoopBacksPerRun: 0 }) };
+  const retryOptions = { onlyStages: ["implement"], retryContextFileName: "validation.md" };
+
+  const capHalt = await runDevpipe({ checkoutDirectory: committedCheckout(invalidRunCap), stages: {}, options: retryOptions });
+  assert.match(capHalt.outcome, /^halt: maximumLoopBacksPerRun/, describeRun(capHalt));
+  assert.deepEqual(resumeLines(capHalt), [`  devpipe --retry-context validation.md --spec ${capHalt.specDirectoryName} --stages implement`]);
+  assert.equal(retryContextRefusal(["implement"], undefined, true), undefined, "the printed command is one the CLI takes");
+
+  const limitHalt = await runDevpipe({
+    checkoutDirectory: committedCheckout(passingValidation),
+    stages: {},
+    options: {
+      ...retryOptions,
+      classifyTask: async () => {
+        throw new UsageLimitReachedError("route", "router-model", undefined, 0);
+      },
+    },
+  });
+  assert.equal(limitHalt.outcome, "halt: usage limit reached during route", describeRun(limitHalt));
+  assert.deepEqual(resumeLines(limitHalt), [`  devpipe --retry-context validation.md --spec ${limitHalt.specDirectoryName} --stages implement`]);
+
+  // A list that ignores the retry context never prints it: the CLI would refuse that command.
+  const ignoredHalt = await runDevpipe({
+    checkoutDirectory: committedCheckout(invalidRunCap),
+    stages: {},
+    options: { onlyStages: ["research", "implement"], retryContextFileName: "validation.md" },
+  });
+  assert.deepEqual(resumeLines(ignoredHalt), [`  devpipe --spec ${ignoredHalt.specDirectoryName} --stages research,implement`]);
+});
+
 test("a --stages trivial run skips solution with the status-quo stub and tdd, with today's banners (AC3, AC4)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   for (const skippedNode of ["solution", "tdd"]) assert.ok(rowsFrom(rowsFor(pipelineTransitionTable, "stages"), skippedNode, "skip").length > 0, skippedNode);

@@ -4,6 +4,7 @@ import { installStageSkillsAnnounced } from "../stage/stageSkills.js";
 import { runStandaloneStage } from "./standaloneStage.js";
 import { ticketsFileName } from "../specification/specFileNames.js";
 import { projectTracker, type Tracker } from "../tracker/tracker.js";
+import type { ComplexityTier } from "../routing/router.js";
 
 interface TicketProposalSection {
   title: string;
@@ -132,12 +133,35 @@ export async function runTicketBreakdown(
   repositoryDirectory: string,
   documentPathArgument: string,
 ): Promise<void> {
+  existingDocumentPath(repositoryDirectory, documentPathArgument);
+  // Fails here, before any model is paid, when no tracker can be told.
+  projectTracker(repositoryDirectory);
+  await proposeTicketBreakdown(repositoryDirectory, documentPathArgument);
+}
+
+function existingDocumentPath(repositoryDirectory: string, documentPathArgument: string): string {
   const documentPath = isAbsolute(documentPathArgument)
     ? documentPathArgument
     : resolve(repositoryDirectory, documentPathArgument);
   if (!existsSync(documentPath)) throw new Error(`document not found: ${documentPath}`);
-  // Fails here, before any model is paid, when no tracker can be told.
-  projectTracker(repositoryDirectory);
+  return documentPath;
+}
+
+export interface TicketProposalOptions {
+  // Both set only by the eval harness: a fixed tier with no router call, and a headless
+  // session whatever the terminal.
+  pinnedComplexityTier?: ComplexityTier;
+  interactiveEnabled?: boolean;
+}
+
+// The tickets stage alone: it writes the proposal file and never reads the tracker, so it
+// runs in a repository that has none.
+export async function proposeTicketBreakdown(
+  repositoryDirectory: string,
+  documentPathArgument: string,
+  { pinnedComplexityTier, interactiveEnabled = true }: TicketProposalOptions = {},
+): Promise<void> {
+  const documentPath = existingDocumentPath(repositoryDirectory, documentPathArgument);
   const documentDirectory = dirname(documentPath);
   const documentText = readFileSync(documentPath, "utf8");
 
@@ -149,7 +173,8 @@ export async function runTicketBreakdown(
     executionDirectory: repositoryDirectory,
     routerTaskText: `Break a document down into tracker tickets: ${basename(documentPath)}\n${documentText.slice(0, 2000)}`,
     runLogTaskDescription: `ticket breakdown: ${documentPath}`,
-    conversationalOnTerminal: true,
+    conversationalOnTerminal: interactiveEnabled,
+    pinnedComplexityTier,
     buildPrompt: (ticketsStageDefinition, runInteractively) =>
       runInteractively
         ? ticketsStageDefinition.buildInteractivePrompt!(documentDirectory, documentPath)

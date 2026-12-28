@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import { pipelineStages, stageDefinitionByName } from "../stage/stages.js";
+import { stageDefinitionByName } from "../stage/stages.js";
 import type { StageRunResult } from "../stage/stageSession.js";
 import { formatStageBanner, type StagePosition } from "../platform/terminal.js";
 import {
@@ -28,6 +28,8 @@ import { issueResumeFlagsOf, persistentResumeFlagsOf, type TransitionHaltData, t
 import type { RunStepTracker } from "./runStart.js";
 import {
   stageOutputHaltData,
+  listedNodesInPipelineOrder,
+  listedRunHonorsRetryContext,
   transitionGuards,
   transitionHaltKinds,
   transitionNodes,
@@ -78,20 +80,13 @@ export interface RunContext {
 interface RunModeProfile {
   listPicksNodes: boolean;
   implementLadder: boolean;
-  honorsResumeRetryContext: boolean;
   postsTicketNote: boolean;
   completedOutcome: string;
 }
 
 const runModeProfiles: Record<TransitionRunMode, RunModeProfile> = {
-  full: { listPicksNodes: false, implementLadder: true, honorsResumeRetryContext: true, postsTicketNote: true, completedOutcome: "completed" },
-  stages: {
-    listPicksNodes: true,
-    implementLadder: false,
-    honorsResumeRetryContext: false,
-    postsTicketNote: false,
-    completedOutcome: "completed (manual stages)",
-  },
+  full: { listPicksNodes: false, implementLadder: true, postsTicketNote: true, completedOutcome: "completed" },
+  stages: { listPicksNodes: true, implementLadder: false, postsTicketNote: false, completedOutcome: "completed (manual stages)" },
 };
 
 type NodeStep = { nextNode: PipelineNodeName } | { outcome: string };
@@ -171,9 +166,7 @@ export async function runTransitionTable(
   const usageLimitResume = (runContext.usageLimitResume ??= { resumeNode: runContext.startNode, resumeFlags: persistentResumeFlags });
   const stageLocation: StageLocation = { specDirectory, workingDirectory: executionDirectory, repositoryPath };
   const listedStages = runContext.listedStages ?? [];
-  const listedNodes: PipelineNodeName[] = pipelineStages
-    .map((stageDefinition): string => stageDefinition.stageName)
-    .filter((stageName): stageName is PipelineNodeName => Object.hasOwn(transitionNodes, stageName) && listedStages.includes(stageName));
+  const listedNodes = listedNodesInPipelineOrder(listedStages);
 
   // Per invocation, never a loop-back counter (those live in edges.md): lost with the
   // invocation, so an unfinished NEEDS-WEB round never counts.
@@ -181,7 +174,7 @@ export async function runTransitionTable(
   let startingImplementModelIdentifier = implementModelOverride ?? routedImplementModel();
   let implementModelIdentifier = startingImplementModelIdentifier;
   let sameModelRetrySpent = false;
-  let retryContextFileName = profile.honorsResumeRetryContext ? runContext.retryContextFileName : undefined;
+  let retryContextFileName = !profile.listPicksNodes || listedRunHonorsRetryContext(listedStages) ? runContext.retryContextFileName : undefined;
   let requirementsRoutingAsked = false;
   let previousValidationFailure: { normalizedReport: string; worktreeState: string | undefined } | undefined;
   let validationOutcome: TransitionGuardContext["validationOutcome"];
@@ -433,12 +426,18 @@ export async function runTransitionTable(
     return nodeStep;
   };
 
+  // A resume command carries the pending retry context only for the node that reads a failure
+  // report: a NEEDS-WEB fold-in also sets one (web-research.md, for plan or research), and the
+  // CLI refuses the flag anywhere but on implement.
+  const failureReportRetryFlag = (node: PipelineNodeName): string =>
+    retryContextFileName !== undefined && transitionNodes[node].retriesOnFailureReport === true ? ` --retry-context ${retryContextFileName}` : "";
+
   // specs/0032: once per invocation the second rating may replace the tier in force; it moves
   // at most one rung on its own, and a halt resumes at the node it ran ahead of.
   const runRequirementsRouting = async (row: TransitionRow, guardMatch: TransitionGuardMatch, node: PipelineNodeName): Promise<NodeStep | undefined> => {
     requirementsRoutingAsked = true;
     usageLimitResume.resumeNode = node;
-    usageLimitResume.resumeFlags = persistentResumeFlags;
+    usageLimitResume.resumeFlags = persistentResumeFlags + failureReportRetryFlag(node);
     if (guardMatch.routingState === "hand-edited") {
       // The tier in force was read before plan ran, so an edit made during plan is applied here.
       runContext.complexityTier = parseComplexityTier(readSpecArtifact(specDirectory, complexityFileName));
@@ -504,8 +503,8 @@ export async function runTransitionTable(
     const onImplementLadder = profile.implementLadder && nodeRecord.model === "implement-ladder";
     usageLimitResume.resumeNode = node;
     usageLimitResume.resumeFlags = onImplementLadder
-      ? `${issueResumeFlags}${retryContextFileName ? ` --retry-context ${retryContextFileName}` : ""} --implement-model ${implementModelIdentifier}`
-      : persistentResumeFlags;
+      ? `${issueResumeFlags}${failureReportRetryFlag(node)} --implement-model ${implementModelIdentifier}`
+      : persistentResumeFlags + failureReportRetryFlag(node);
     retryContextFileName = undefined;
     const loopBackNote = pendingLoopBackNote;
     pendingLoopBackNote = undefined;

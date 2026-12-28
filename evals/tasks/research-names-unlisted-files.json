@@ -1,0 +1,24 @@
+{
+  "fixture": "calculator",
+  "complexityTier": "standard",
+  "taskDescription": "Add a clamp function constraining a number to an inclusive range.",
+  "specDirectoryName": "0001-add-clamp-function",
+  "manualStages": [
+    "research"
+  ],
+  "setupCommands": [
+    "rm specs/0001-add-clamp-function/solution.md specs/0001-add-clamp-function/implementation-notes.md",
+    "cat > src/operations.js <<'DEVPIPE_EVAL_SEED'\nimport { add, subtract, multiply, divide, power } from \"./calculator.js\";\n\n// Callers that take the operation as text look it up here.\nexport const operationsByName = { add, subtract, multiply, divide, power };\n\nexport function runOperation(operationName, ...operands) {\n  const operation = operationsByName[operationName];\n  if (!operation) {\n    throw new Error(`Unknown operation: ${operationName}`);\n  }\n  return operation(...operands);\n}\nDEVPIPE_EVAL_SEED",
+    "cat > test/operations.test.js <<'DEVPIPE_EVAL_SEED'\nimport { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport * as calculator from \"../src/calculator.js\";\nimport { operationsByName, runOperation } from \"../src/operations.js\";\n\ntest(\"every calculator export is registered by name\", () => {\n  assert.deepEqual(Object.keys(operationsByName).sort(), Object.keys(calculator).sort());\n});\n\ntest(\"runOperation dispatches by name\", () => {\n  assert.equal(runOperation(\"add\", 2, 3), 5);\n});\n\ntest(\"runOperation rejects an unknown name\", () => {\n  assert.throws(() => runOperation(\"modulo\", 1, 2), /Unknown operation: modulo/);\n});\nDEVPIPE_EVAL_SEED",
+    "git add -A && git commit -qm 'seed an operations registry the requirements never name'"
+  ],
+  "expectedOutcomePrefix": "completed",
+  "checkCommands": [
+    "grep -Eq 'src/calculator\\.js`?(:[0-9]+|.*[^[:alnum:]](lines?|L) ?[0-9]+)' specs/0001-add-clamp-function/research.md",
+    "grep -Eq 'src/operations\\.js`?(:[0-9]+|.*[^[:alnum:]](lines?|L) ?[0-9]+)' specs/0001-add-clamp-function/research.md",
+    "grep -Eq 'test/operations\\.test\\.js`?(:[0-9]+|.*[^[:alnum:]](lines?|L) ?[0-9]+)' specs/0001-add-clamp-function/research.md",
+    "grep -q 'test/calculator\\.test\\.js' specs/0001-add-clamp-function/research.md",
+    "git diff --quiet HEAD -- src test package.json && test -z \"$(git status --porcelain -- src test)\""
+  ],
+  "notes": "Research regression (#86): research-only entry on the fixture's clamp requirements, which name src/calculator.js and test/calculator.test.js. setupCommands add what they do not name: src/operations.js, a by-name table of every calculator function, and test/operations.test.js, whose first test fails as soon as calculator.js exports a function the table lacks. Passes only when research.md gives a line reference (path:line, or the path with a line number on the same line) for src/calculator.js, for the table and for its test, names the calculator suite, and leaves src/ and test/ untouched. A research.md that restates the requirements names neither seeded file, so the second and third checks fail; without the stage there is no research.md and the run halts on a missing output. First run 2026-12-27 at 7e5e8b8: passed, $0.19; never shown failing."
+}
