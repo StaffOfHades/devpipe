@@ -52,6 +52,8 @@ Unit, macOS, Node 26.12.0, 2026-12-27: `npm run test:coverage` passes; new tests
 
 Live, same day, 7e5e8b8: each new eval once, `eval --only <name>`, all four passed — tickets $0.17 (three tickets, two with PARENT:, #42 as RELATES:), research $0.19 (both seeded files by line, the registry named as a risk), implement retry $0.27 (one new DECIDED: line superseding the rounding one, both others kept), the NEEDS-WEB round $0.54 (research asked two questions, web-research answered 20.0.0 with nodejs.org sources, the retry resolved both).
 
+Review feedback, 2026-12-28 (PR #91): a `--stages` list takes a retry context only when it starts with implement; the retry eval's new DECIDED: line must hold round or supersed; the NEEDS-WEB release check refuses a v20 docs URL, a date and a bare 20. The recorded passes predate the two tightened checks; the kept output of those runs passes them (checked by hand), and the retry eval passed again at 04c4b8f.
+
 ## Untested
 
 - One passing sample per eval; none was shown failing without its stage or on a weakened prompt (`docs/open-items.md`).

@@ -215,6 +215,17 @@ test("the retry eval's notes checks pass on a superseding decision and fail on u
   assert.equal(failingCheckCount(seededNotes + supersedingLine), 0);
   assert.equal(failingCheckCount(seededNotes.replace(/^DECIDED: clamp rounds.*\n/m, `- ${supersedingLine}`)), 0, "the wrong decision rewritten in place, as a bullet");
   assert.equal(failingCheckCount(seededNotes.replace(/^DECIDED: no bounds-order check.*\n/m, "") + supersedingLine), 1, "a sound decision dropped");
+  // The review's case (PR #91): the wrong decision left standing beside an unrelated new one.
+  assert.equal(
+    failingCheckCount(`${seededNotes}DECIDED: the seeded tests stay as written — the failing one asserts AC-1 correctly\n`),
+    1,
+    "a new decision that never speaks to the rounding one",
+  );
+  assert.equal(
+    failingCheckCount(`${seededNotes}DECIDED: clamp returns the bounded value as computed — this supersedes the third decision above\n`),
+    0,
+    "a superseding line that names no rounding",
+  );
   assert.equal(failingCheckCount(`${seededNotes}${supersedingLine}\nSecond attempt: removed the rounding after validation failed.\n`), 1, "an account of attempts");
 });
 
@@ -272,7 +283,7 @@ test("the research eval's checks need a line reference for each seeded file, in 
   );
 });
 
-test("the NEEDS-WEB eval's release check accepts 20, 20.0 and 20.0.0 and no other release", async () => {
+test("the NEEDS-WEB eval's release check accepts 20.0.0, or 20 beside Node or >=, and no URL, date, bare 20 or other release", async () => {
   const { loadEvalDefinitions, seedEvalRepository } = await import(evalsModulePath);
   const [definition] = loadEvalDefinitions(join(committedEvalsDirectory, "tasks"), { onlyEvalName: "needs-web-round-folds-answer" });
   const repositoryCopyPath = seedEvalRepository(definition);
@@ -285,13 +296,35 @@ test("the NEEDS-WEB eval's release check accepts 20, 20.0 and 20.0.0 and no othe
   };
   const webAnswer = "# Web research\n\nThe test runner is stable since v20.0.0 — https://nodejs.org/api/test.html\n";
   const traverseLine = "- 2026-12-27T00:00:00.000Z traverse research→web-research · edge 1 · run 1 · model m · trigger NEEDS-WEB: which release?\n";
-  for (const release of ["Node.js 20.", "v20.0.0", "20.0.0, released 2023-04-18", ">=20", "Node 20.0"]) {
+  for (const release of ["Node.js 20.", "v20.0.0", "20.0.0, released 2023-04-18", ">=20", ">= 20.0", "Node 20.0", "Node.js release v20, the first stable one"]) {
     assert.equal(failingCheckCount(`DECIDED: engines.node is ${release}`, webAnswer, traverseLine), 0, release);
     assert.equal(failingCheckCount(`- **DECIDED:** engines.node is ${release}`, webAnswer, traverseLine), 0, `bulleted ${release}`);
   }
-  for (const release of ["Node.js 18.", "v20.1.0", "v21.0.0", "released 2023-04-18", "v18.20.0", "120"]) {
+  const wrongReleases = [
+    "Node.js 18.",
+    "v20.1.0",
+    "v21.0.0",
+    "released 2023-04-18",
+    "v18.20.0",
+    "120",
+    "20",
+    "Node 20.x",
+    "Node.js 20.1",
+    ">=20.1.0",
+    ">=18.1.0 — https://nodejs.org/docs/latest-v20.x/api/test.html",
+    ">=18.1.0 — https://nodejs.org/docs/v20.0.0/api/test.html",
+    "18.1.0, read on December 20, 2026",
+  ];
+  for (const release of wrongReleases) {
     assert.equal(failingCheckCount(`DECIDED: engines.node is ${release}`, webAnswer, traverseLine), 1, release);
   }
+  // The review's case (PR #91): a wrong release in both documents, each citing a v20 docs URL.
+  const wrongWebAnswer = "# Web research\n\nStable since 18.1.0 — https://nodejs.org/docs/latest-v20.x/api/test.html, read December 20.\n";
+  assert.equal(
+    failingCheckCount("DECIDED: engines.node is >=18.1.0 — https://nodejs.org/docs/latest-v20.x/api/test.html", wrongWebAnswer, traverseLine),
+    2,
+    "a wrong release beside a v20 URL, in both documents",
+  );
   assert.equal(failingCheckCount("engines.node is v20.0.0, from memory", webAnswer, traverseLine), 1, "the release outside a DECIDED: line");
   assert.equal(failingCheckCount("DECIDED: engines.node is v20.0.0", webAnswer, ""), 1, "no round recorded: the stage never asked");
   assert.equal(failingCheckCount("DECIDED: engines.node is v20.0.0", "# Web research\n\nStable since v20.0.0.\n", traverseLine), 1, "an answer with no source URL");
