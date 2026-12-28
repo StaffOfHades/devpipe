@@ -1,4 +1,5 @@
 import { complexityTiers, type ComplexityTier } from "../routing/router.js";
+import { pipelineStages } from "../stage/stages.js";
 import { requirementsRoutingState } from "../routing/tierResolution.js";
 import { readSpecArtifact } from "../specification/specRepository.js";
 import {
@@ -246,6 +247,31 @@ export const transitionNodes: Record<PipelineNodeName, TransitionNode> = {
   review: { action: "agent-session" },
   "merge-request": { action: "agent-session", afterSession: "publish" },
 };
+
+// A --stages list runs in pipeline order, whatever order it was typed in.
+export function listedNodesInPipelineOrder(listedStages: readonly string[]): PipelineNodeName[] {
+  return pipelineStages
+    .map((stageDefinition): string => stageDefinition.stageName)
+    .filter((stageName): stageName is PipelineNodeName => Object.hasOwn(transitionNodes, stageName) && listedStages.includes(stageName));
+}
+
+// The first session of an invocation takes the retry context. A list honors one only when it
+// starts on the node whose retry reads a failure report: any other first stage would get its
+// own retry prompt (plan's NEEDS-WEB fold-in over review.md) and lose its interactive session.
+// The CLI's refusal, the interpreter and every printed resume command read this one rule.
+export function listedRunHonorsRetryContext(listedStages: readonly string[]): boolean {
+  const firstListedNode = listedNodesInPipelineOrder(listedStages)[0];
+  return firstListedNode !== undefined && transitionNodes[firstListedNode].retriesOnFailureReport === true;
+}
+
+// Null when the flag is usable: with --from implement on a full run, or on a --stages list
+// that starts on implement, and only on a spec folder that can hold the file.
+export function retryContextRefusal(listedStages: readonly string[] | undefined, startNode: string | undefined, resumesSpec: boolean): string | undefined {
+  const honored = listedStages ? listedRunHonorsRetryContext(listedStages) : startNode !== undefined && transitionNodes[startNode as PipelineNodeName]?.retriesOnFailureReport === true;
+  if (!honored) return "--retry-context only applies when resuming with --from implement, or with a --stages list that starts on implement";
+  if (!resumesSpec) return "--retry-context names a file in the run's spec folder, so it requires --spec";
+  return undefined;
+}
 
 // A --stages list picks the agent sessions of this registry. Any other name — tickets, a typo,
 // or validate, a node the walk only reaches behind implement — would run nothing and still pay

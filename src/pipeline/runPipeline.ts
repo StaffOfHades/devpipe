@@ -40,7 +40,7 @@ import {
 } from "./halt.js";
 import { runTicketSummaryStep } from "./ticketSummaryStep.js";
 import { resolveComplexityTier, applyApprovedRouteTier } from "../routing/tierResolution.js";
-import { listedStagesRefusal, pipelineTransitionTable, startNodeRefusal, type TransitionRow } from "./transitionTable.js";
+import { listedRunHonorsRetryContext, listedStagesRefusal, pipelineTransitionTable, startNodeRefusal, type TransitionRow } from "./transitionTable.js";
 import { type RunContext, runTransitionTable } from "./transitionInterpreter.js";
 
 export interface RunPipelineOptions {
@@ -110,6 +110,10 @@ export async function runPipeline(
   const specDirectoryName = resumeSpecDirectoryName ?? nextSpecDirectoryName(workingDirectory, requestedTaskDescription);
   const runStepTracker: RunStepTracker = { currentStep: "worktree" };
   const persistentResumeFlags = persistentResumeFlagsOf(issueReference, implementModelOverride);
+  // Printed only where the run honors it, so every resume command this invocation prints
+  // before its first session is one the CLI accepts and that reads the same failure report.
+  const invocationRetryContextFlag =
+    resumeRetryContextFileName && (!onlyStages || listedRunHonorsRetryContext(onlyStages)) ? ` --retry-context ${resumeRetryContextFileName}` : "";
   const stageResults: StageRunResult[] = [];
   const escalationEvents: string[] = [];
   let runStart: RunStartContext | undefined;
@@ -124,7 +128,7 @@ export async function runPipeline(
   let pipelineOutcome = "error: unknown";
   // A usage limit in the first routing pass resumes where this invocation started; the
   // interpreter moves it to each node it runs.
-  const usageLimitResume = { resumeNode: startNode ?? ("plan" satisfies PipelineNodeName), resumeFlags: persistentResumeFlags };
+  const usageLimitResume = { resumeNode: startNode ?? ("plan" satisfies PipelineNodeName), resumeFlags: persistentResumeFlags + invocationRetryContextFlag };
 
   // One line per run invocation (specs/0005): the `finally` and the signal listener both
   // end here, and whichever comes first writes it.
@@ -209,7 +213,7 @@ export async function runPipeline(
     // issue-summary.md and its run-log ticket context.
     const invocationResumeCommand = resumeCommand(
       specDirectory,
-      persistentResumeFlags + (resumeRetryContextFileName ? ` --retry-context ${resumeRetryContextFileName}` : ""),
+      persistentResumeFlags + invocationRetryContextFlag,
       onlyStages ? `--stages ${onlyStages.join(",")}` : `--from ${startNode ?? "plan"}`,
     );
     const loopBackRunCap = readLoopBackRunCap(executionDirectory, recordedBaseCommitSha(specDirectory));
@@ -300,7 +304,7 @@ export async function runPipeline(
         resultText: "",
       });
       pipelineOutcome = onlyStages
-        ? haltManualStagesOnUsageLimit(pipelineError, onlyStages, specDirectory, persistentResumeFlags)
+        ? haltManualStagesOnUsageLimit(pipelineError, onlyStages, specDirectory, usageLimitResume.resumeFlags)
         : haltPipeline(
             pipelineError.message,
             [usageLimitHaltDetail],
