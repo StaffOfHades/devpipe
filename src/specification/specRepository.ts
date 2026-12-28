@@ -74,8 +74,16 @@ function hasStagedChanges(specDirectory: string): boolean {
 // Since git 2.56 a commit can return while its detached `git maintenance run --auto` still
 // holds a lock file in .git/objects; a folder copy that lists the lock and finds it gone
 // fails with ENOENT. A spec repository holds a few small files and never needs maintenance.
+// The config file is named outright: a plain `git config` in a folder whose .git is not a valid
+// repository walks up and would write the setting into the project repository instead.
 function disableBackgroundMaintenance(specDirectory: string): void {
-  gitOutput(specDirectory, ["config", "maintenance.auto", "false"]);
+  gitOutput(specDirectory, ["config", "--file", join(specDirectory, ".git", "config"), "maintenance.auto", "false"]);
+}
+
+// Any git process still at work in the spec repository (a stage's, the human's) takes and drops
+// lock files the same way; none belongs in an archive.
+function isNotGitLockFile(sourcePath: string): boolean {
+  return !sourcePath.endsWith(".lock");
 }
 
 export const specsDirectoryName = "specs";
@@ -363,7 +371,7 @@ export function archiveSpecFolder(specDirectory: string, archivePath: string): v
   mkdirSync(archiveRoot, { recursive: true });
   rmSync(stagingPath, { recursive: true, force: true });
   rmSync(previousPath, { recursive: true, force: true });
-  cpSync(specDirectory, stagingPath, { recursive: true });
+  cpSync(specDirectory, stagingPath, { recursive: true, filter: isNotGitLockFile });
   if (existsSync(archivePath)) renameSync(archivePath, previousPath);
   renameSync(stagingPath, archivePath);
   rmSync(previousPath, { recursive: true, force: true });
