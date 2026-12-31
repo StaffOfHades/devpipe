@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBashSpecCheckpointHook, createGitCheckpointHook } from "../../dist/stage/hooks.js";
 import {
+  archiveSpecFolder,
   collectHumanSpecEdits,
   ensureSpecRepository,
   humanEditNotice,
@@ -47,6 +48,80 @@ test("working specs never show up in the project repository, and the exclude lin
   assert.equal(git(checkoutDirectory, "status", "--short"), "");
   const excludeLines = readFileSync(join(checkoutDirectory, ".git", "info", "exclude"), "utf8").split("\n");
   assert.equal(excludeLines.filter((line) => line === `/specs/${specDirectoryName}/`).length, 1);
+});
+
+// GIT_TRACE writes to stderr.
+function commitStartsBackgroundMaintenance(repositoryDirectory) {
+  writeFileSync(join(repositoryDirectory, `probe-${process.hrtime.bigint()}.md`), "probe\n");
+  git(repositoryDirectory, "add", "-A");
+  const tracedCommit = spawnSync("git", ["commit", "-q", "-m", "probe"], {
+    cwd: repositoryDirectory,
+    env: { ...process.env, GIT_TRACE: "1" },
+    encoding: "utf8",
+  });
+  assert.equal(tracedCommit.status, 0, tracedCommit.stderr);
+  assert.match(tracedCommit.stderr, /trace: /, "the commit left no trace to read");
+  return /maintenance run/.test(tracedCommit.stderr);
+}
+
+test("a spec repository never starts git's background maintenance after a commit: new, adopted on resume, or met first at archive time", () => {
+  const { checkoutDirectory, specDirectory } = checkoutWithSpecRepository();
+  assert.equal(git(specDirectory, "config", "maintenance.auto"), "false");
+  assert.equal(commitStartsBackgroundMaintenance(specDirectory), false);
+
+  // A repository made before this setting existed does start it, and a resumed run sets it.
+  git(specDirectory, "config", "--unset", "maintenance.auto");
+  assert.equal(commitStartsBackgroundMaintenance(specDirectory), true, "the trace check cannot see a maintenance run");
+  ensureSpecRepository(checkoutDirectory, specDirectory);
+  assert.equal(git(specDirectory, "config", "maintenance.auto"), "false");
+
+  // Cleanup archives a run that was never resumed, and commits human edits just before the copy.
+  git(specDirectory, "config", "--unset", "maintenance.auto");
+  writeFileSync(join(specDirectory, "requirements.md"), "human edit\n");
+  const archivePath = join(mkdtempSync(join(tmpdir(), "devpipe-specs-archive-")), specDirectoryName);
+  archiveSpecFolder(specDirectory, archivePath);
+  assert.equal(git(specDirectory, "config", "maintenance.auto"), "false");
+  assert.equal(git(archivePath, "log", "-1", "--format=%s"), "human: edit requirements.md");
+  assert.equal(commitStartsBackgroundMaintenance(archivePath), false);
+});
+
+test("the maintenance setting never reaches the project repository when the spec folder's .git is not a repository", () => {
+  const { checkoutDirectory } = checkoutWithSpecRepository();
+  const brokenSpecDirectory = specDirectoryPath(checkoutDirectory, "0003-init-killed");
+  mkdirSync(join(brokenSpecDirectory, ".git"), { recursive: true });
+
+  ensureSpecRepository(checkoutDirectory, brokenSpecDirectory);
+
+  assert.throws(() => git(checkoutDirectory, "config", "--local", "maintenance.auto"));
+});
+
+test("a spec repository whose config cannot be written still resumes and archives", () => {
+  const { checkoutDirectory, specDirectory } = checkoutWithSpecRepository();
+  git(specDirectory, "config", "--unset", "maintenance.auto");
+  writeFileSync(join(specDirectory, ".git", "config.lock"), "");
+  writeFileSync(join(specDirectory, "requirements.md"), "human edit\n");
+  const archivePath = join(mkdtempSync(join(tmpdir(), "devpipe-specs-archive-")), specDirectoryName);
+
+  ensureSpecRepository(checkoutDirectory, specDirectory);
+  archiveSpecFolder(specDirectory, archivePath);
+
+  assert.equal(git(archivePath, "log", "-1", "--format=%s"), "human: edit requirements.md");
+  assert.ok(!existsSync(join(archivePath, ".git", "config.lock")));
+});
+
+test("an archive copy leaves git's lock files behind and keeps a lockfile that is spec content", () => {
+  const { specDirectory } = checkoutWithSpecRepository();
+  writeFileSync(join(specDirectory, ".git", "objects", "maintenance.lock"), "");
+  mkdirSync(join(specDirectory, "stage-leftovers", "review"), { recursive: true });
+  writeFileSync(join(specDirectory, "stage-leftovers", "review", "yarn.lock"), "# yarn lockfile v1\n");
+  const archivePath = join(mkdtempSync(join(tmpdir(), "devpipe-specs-archive-")), specDirectoryName);
+
+  archiveSpecFolder(specDirectory, archivePath);
+
+  assert.ok(existsSync(join(archivePath, ".git", "objects")));
+  assert.ok(!existsSync(join(archivePath, ".git", "objects", "maintenance.lock")));
+  assert.equal(readFileSync(join(archivePath, "stage-leftovers", "review", "yarn.lock"), "utf8"), "# yarn lockfile v1\n");
+  assert.equal(git(archivePath, "status", "--porcelain"), "");
 });
 
 test("agent writes are checkpointed in the repository that owns the file; audit.log is never committed", async () => {

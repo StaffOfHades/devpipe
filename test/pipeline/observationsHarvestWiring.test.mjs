@@ -72,8 +72,14 @@ async function waitForFile(filePath, timeoutMs) {
 }
 
 // Runs the built CLI in its own process group; with interruptWhenFileExists, Ctrl+C reaches the
-// group once the fake stage has written its observation.
-async function runDevpipe(checkoutDirectory, commandArguments, { fakeClaudePath, observationsLogPath, interruptWhenFileExists, fakeClaudePidPath }) {
+// group once the fake stage has written its observation. With stallDevpipeAcrossInterrupt,
+// devpipe is stopped while the signal lands, so when it runs again its own signal and the
+// stage child's death are both waiting — the order a loaded machine produces now and then.
+async function runDevpipe(
+  checkoutDirectory,
+  commandArguments,
+  { fakeClaudePath, observationsLogPath, interruptWhenFileExists, fakeClaudePidPath, stallDevpipeAcrossInterrupt = false },
+) {
   const devpipeEnvironment = {
     ...process.env,
     DEVPIPE_OBSERVATIONS_LOG: observationsLogPath,
@@ -94,7 +100,12 @@ async function runDevpipe(checkoutDirectory, commandArguments, { fakeClaudePath,
   try {
     if (interruptWhenFileExists) {
       assert.ok(await waitForFile(interruptWhenFileExists, 30000), `the stage never started:\n${combinedOutput}`);
+      if (stallDevpipeAcrossInterrupt) process.kill(devpipeProcess.pid, "SIGSTOP");
       process.kill(-devpipeProcess.pid, "SIGINT");
+      if (stallDevpipeAcrossInterrupt) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        process.kill(devpipeProcess.pid, "SIGCONT");
+      }
     }
     const exitResult = await Promise.race([exited, new Promise((resolve) => setTimeout(() => resolve(undefined), 60000).unref())]);
     assert.ok(exitResult, `devpipe did not exit:\n${combinedOutput}`);
@@ -179,6 +190,25 @@ test("Ctrl+C during a stage harvests nothing; the next stage's harvest picks the
     [["research: interrupted mid-thought", "research", null]],
     resumedRun.combinedOutput,
   );
+});
+
+test("Ctrl+C harvests nothing even when the stage's child is seen dead before devpipe's own signal is delivered", async () => {
+  const checkoutDirectory = resumableCheckout();
+  const observationsLogPath = freshObservationsLogPath();
+  const fakeStage = fakeClaudeWritingObservation({
+    stageName: "research",
+    observationLine: "research: interrupted mid-thought",
+    afterWrite: "exec sleep 30\n",
+  });
+
+  const interruptedRun = await runDevpipe(
+    checkoutDirectory,
+    ["--spec", "0001-add-thing", "--from", "research", "--no-worktree", "--no-interactive"],
+    { ...fakeStage, observationsLogPath, interruptWhenFileExists: fakeStage.stageStartedPath, stallDevpipeAcrossInterrupt: true },
+  );
+
+  assert.equal(interruptedRun.code, 130, interruptedRun.combinedOutput);
+  assert.equal(existsSync(observationsLogPath), false, "an interrupted stage harvests nothing");
 });
 
 test("a tickets run harvests its document folder's observations as the tickets stage, even when the stage throws", async () => {

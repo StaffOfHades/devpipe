@@ -11,7 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { gitOutput } from "../platform/git.js";
 import { edgesFileName, reviewFileName, reviewMapFileNames } from "./specFileNames.js";
 
@@ -71,6 +71,27 @@ function hasStagedChanges(specDirectory: string): boolean {
   }
 }
 
+// Since git 2.56 a commit can return while its detached `git maintenance run --auto` still
+// holds a lock file in .git/objects; a folder copy that lists the lock and finds it gone
+// fails with ENOENT. A spec repository holds a few small files and never needs maintenance.
+// The config file is named outright: a plain `git config` in a folder whose .git is not a valid
+// repository walks up and would write the setting into the project repository instead.
+// Best-effort: a stale config.lock blocks only config writes, and the archive copy's own
+// lock-file filter still stands, so a failed write must not stop a resume or a cleanup.
+function disableBackgroundMaintenance(specDirectory: string): void {
+  try {
+    gitOutput(specDirectory, ["config", "--file", join(specDirectory, ".git", "config"), "maintenance.auto", "false"]);
+  } catch {}
+}
+
+// Any git process still at work in the spec repository (a stage's, the human's) takes and drops
+// lock files the same way; none belongs in an archive. Only inside .git: a yarn.lock or
+// Gemfile.lock set aside under stage-leftovers/ is spec content.
+function archiveCopyFilter(specDirectory: string): (sourcePath: string) => boolean {
+  const gitDirectoryPrefix = join(specDirectory, ".git") + sep;
+  return (sourcePath) => !(sourcePath.startsWith(gitDirectoryPrefix) && sourcePath.endsWith(".lock"));
+}
+
 export const specsDirectoryName = "specs";
 
 export function specDirectoryPath(repositoryDirectory: string, specDirectoryName: string): string {
@@ -99,8 +120,12 @@ export function excludeFromProject(repositoryDirectory: string, excludeLine: str
 export function ensureSpecRepository(repositoryDirectory: string, specDirectory: string): void {
   mkdirSync(specDirectory, { recursive: true });
   excludeFromProject(repositoryDirectory, `/specs/${basename(specDirectory)}/`);
-  if (existsSync(join(specDirectory, ".git"))) return;
+  if (existsSync(join(specDirectory, ".git"))) {
+    disableBackgroundMaintenance(specDirectory);
+    return;
+  }
   gitOutput(specDirectory, ["init", "--quiet"]);
+  disableBackgroundMaintenance(specDirectory);
   writeFileSync(join(specDirectory, ".gitignore"), "audit.log\n");
   gitOutput(specDirectory, ["add", "-A"]);
   gitOutput(specDirectory, [
@@ -344,6 +369,7 @@ export function collectHumanSpecEdits(specDirectory: string): HumanSpecEdits | u
 // failing midway leaves the previous archive intact. Sibling names start with a dot so
 // they never match the NNNN- pattern that spec numbering counts in the archive root.
 export function archiveSpecFolder(specDirectory: string, archivePath: string): void {
+  if (existsSync(join(specDirectory, ".git"))) disableBackgroundMaintenance(specDirectory);
   collectHumanSpecEdits(specDirectory);
   const archiveRoot = dirname(archivePath);
   const stagingPath = join(archiveRoot, `.${basename(archivePath)}.staging`);
@@ -351,7 +377,7 @@ export function archiveSpecFolder(specDirectory: string, archivePath: string): v
   mkdirSync(archiveRoot, { recursive: true });
   rmSync(stagingPath, { recursive: true, force: true });
   rmSync(previousPath, { recursive: true, force: true });
-  cpSync(specDirectory, stagingPath, { recursive: true });
+  cpSync(specDirectory, stagingPath, { recursive: true, filter: archiveCopyFilter(specDirectory) });
   if (existsSync(archivePath)) renameSync(archivePath, previousPath);
   renameSync(stagingPath, archivePath);
   rmSync(previousPath, { recursive: true, force: true });

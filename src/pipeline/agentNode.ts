@@ -17,7 +17,7 @@ import {
   uncommittedRepositoryEntries,
   humanEditNotice,
 } from "../specification/specRepository.js";
-import { RunInterruptedError } from "../platform/runInterruption.js";
+import { letPendingSignalArrive, RunInterruptedError } from "../platform/runInterruption.js";
 import {
   changedSpecDocuments,
   lintSpecFolder,
@@ -45,6 +45,8 @@ export interface StageLocation {
 // Every exit of a stage harvests its observations except a signal (decided 2026-12-01): the
 // signal listener exits before any finally runs, and a RunInterruptedError thrown from a
 // killed child is skipped here, so the next stage's harvest picks those lines up instead.
+// Ctrl+C reaches the stage's child too, and the child's death can be read before devpipe's
+// own signal: the catch gives that signal its turn, so the listener exits ahead of the harvest.
 export async function runAgentNode(
   nodeName: PipelineNodeName,
   modelIdentifier: string,
@@ -62,6 +64,7 @@ export async function runAgentNode(
     return await runAgentNodeStage(nodeName, modelIdentifier, stagePrompt, stageLocation, stageResults, interactive, stagePosition, loopBackNote);
   } catch (stageError) {
     stageInterrupted = stageError instanceof RunInterruptedError;
+    await letPendingSignalArrive();
     throw stageError;
   } finally {
     if (!stageInterrupted) {
