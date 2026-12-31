@@ -116,5 +116,6 @@ devpipe runs on itself like on any target: a worktree under `~/.devpipe/worktree
 
 - TypeScript/Node expert; long descriptive identifier names; minimal dependencies.
 - Comments: naming and types do the explaining — never comment what code already says. Depth comments that explain a complex check, a subtle algorithm, or a non-obvious why are wanted; restating comments are lazy noise.
+- Types: discriminated unions, type guards, `extends` and `satisfies` over casts, `any` and optional-field bags; an unknown value is read through `src/platform/narrowing.ts`. Exceptions where a pairing is only known at runtime.
 - Terse, decision-dense docs (see spec-authoring skill — it applies to project docs too).
 - Token efficiency is a first-class requirement, not an optimization.
