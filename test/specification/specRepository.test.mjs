@@ -95,6 +95,20 @@ test("the maintenance setting never reaches the project repository when the spec
   assert.throws(() => git(checkoutDirectory, "config", "--local", "maintenance.auto"));
 });
 
+test("a spec repository whose config cannot be written still resumes and archives", () => {
+  const { checkoutDirectory, specDirectory } = checkoutWithSpecRepository();
+  git(specDirectory, "config", "--unset", "maintenance.auto");
+  writeFileSync(join(specDirectory, ".git", "config.lock"), "");
+  writeFileSync(join(specDirectory, "requirements.md"), "human edit\n");
+  const archivePath = join(mkdtempSync(join(tmpdir(), "devpipe-specs-archive-")), specDirectoryName);
+
+  ensureSpecRepository(checkoutDirectory, specDirectory);
+  archiveSpecFolder(specDirectory, archivePath);
+
+  assert.equal(git(archivePath, "log", "-1", "--format=%s"), "human: edit requirements.md");
+  assert.ok(!existsSync(join(archivePath, ".git", "config.lock")));
+});
+
 test("an archive copy leaves git's lock files behind and keeps a lockfile that is spec content", () => {
   const { specDirectory } = checkoutWithSpecRepository();
   writeFileSync(join(specDirectory, ".git", "objects", "maintenance.lock"), "");

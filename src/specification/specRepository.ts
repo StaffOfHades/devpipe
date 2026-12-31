@@ -76,8 +76,12 @@ function hasStagedChanges(specDirectory: string): boolean {
 // fails with ENOENT. A spec repository holds a few small files and never needs maintenance.
 // The config file is named outright: a plain `git config` in a folder whose .git is not a valid
 // repository walks up and would write the setting into the project repository instead.
+// Best-effort: a stale config.lock blocks only config writes, and the archive copy's own
+// lock-file filter still stands, so a failed write must not stop a resume or a cleanup.
 function disableBackgroundMaintenance(specDirectory: string): void {
-  gitOutput(specDirectory, ["config", "--file", join(specDirectory, ".git", "config"), "maintenance.auto", "false"]);
+  try {
+    gitOutput(specDirectory, ["config", "--file", join(specDirectory, ".git", "config"), "maintenance.auto", "false"]);
+  } catch {}
 }
 
 // Any git process still at work in the spec repository (a stage's, the human's) takes and drops
