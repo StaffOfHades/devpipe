@@ -176,3 +176,31 @@ for (const [rowDescription, transitionTable] of Object.entries(mergeRequestGateT
     assert.deepEqual(tracker.calls, []);
   });
 }
+
+// A row slot holds the halt kind it is named for, and a row's own outcome halts only with a
+// kind a guard can supply: the row types say so, and a table handed over untyped is refused.
+const misplacedHaltKindTables = {
+  "a cap slot holding a gate halt": {
+    transitionTable: pipelineTransitionTable.map((row) => (row.capHalt ? { ...row, capHalt: { haltKind: "gate" } } : row)),
+    refusal: /capHalt is a loop-back-cap halt, not gate/,
+  },
+  "a routing slot holding an unreadable-record halt": {
+    transitionTable: pipelineTransitionTable.map((row) => (row.routingHalt ? { ...row, routingHalt: { haltKind: "unreadable-record" } } : row)),
+    refusal: /routingHalt is a requirements-routing halt, not unreadable-record/,
+  },
+  "a row outcome halting with a slot's kind": {
+    transitionTable: [
+      ...pipelineTransitionTable,
+      { fromNode: "plan", phase: "exit", guard: "plan-open-questions", runModes: ["full"], outcome: { kind: "halt", haltKind: "loop-back-cap" } },
+    ],
+    refusal: /a row's own outcome halts with one of gate, retry-implement: loop-back-cap/,
+  },
+};
+
+for (const [tableDescription, { transitionTable, refusal }] of Object.entries(misplacedHaltKindTables)) {
+  test(`${tableDescription} fails table resolution before any node runs`, async () => {
+    const run = await runDevpipe({ transitionTable });
+    assert.match(run.settledError?.message ?? "", refusal);
+    assert.deepEqual(run.stageNames, []);
+  });
+}

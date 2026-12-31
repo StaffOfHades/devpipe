@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { HookCallback } from "@anthropic-ai/claude-agent-sdk";
+import { isRecord, stringField, type UnknownRecord } from "../platform/narrowing.js";
 import { canonicalPath, summaryFileRelativePath } from "../specification/specRepository.js";
 import { implementationNotesFileName, observationsFileName, tddPlanFileName } from "../specification/specFileNames.js";
 import { devpipeConfigFileName } from "../platform/worktree.js";
@@ -287,7 +288,7 @@ export function bashDenialReason(command: string, context: GuardrailContext): st
 
 export function guardrailDenialReason(
   toolName: string,
-  toolInput: Record<string, unknown>,
+  toolInput: UnknownRecord,
   context: GuardrailContext,
 ): string | undefined {
   if (toolName === "Bash") {
@@ -299,13 +300,17 @@ export function guardrailDenialReason(
   return fileWriteDenialReason(targetPath, context);
 }
 
+// A tool hook's input as far as devpipe reads it: the SDK types tool_input as unknown, and a
+// hook event without a tool reads as no tool with no input.
+export function toolUseOfHookInput(hookInput: unknown): { toolName: string; toolInput: UnknownRecord } {
+  const input = isRecord(hookInput) ? hookInput : {};
+  return { toolName: stringField(input, "tool_name") ?? "", toolInput: isRecord(input.tool_input) ? input.tool_input : {} };
+}
+
 export function createGuardrailHook(context: GuardrailContext): HookCallback {
   return async (hookInput) => {
-    const { tool_name: toolName, tool_input: toolInput } = hookInput as {
-      tool_name?: string;
-      tool_input?: Record<string, unknown>;
-    };
-    const denialReason = guardrailDenialReason(toolName ?? "", toolInput ?? {}, context);
+    const { toolName, toolInput } = toolUseOfHookInput(hookInput);
+    const denialReason = guardrailDenialReason(toolName, toolInput, context);
     if (!denialReason) return {};
     return {
       hookSpecificOutput: {

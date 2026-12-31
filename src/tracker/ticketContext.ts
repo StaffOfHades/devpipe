@@ -57,12 +57,14 @@ export function runTrackerRead(command: string, commandArguments: string[], work
   }).toString();
 }
 
-export function readTrackerJson(
+// Response is the caller's declaration of what the tracker answers, checked by nothing: declare
+// every field the read does not gate on as optional, so its absence is handled where it is read.
+export function readTrackerJson<Response>(
   command: string,
   commandArguments: string[],
   workingDirectory: string,
   isPermanentFailure?: (readError: unknown) => boolean,
-): any {
+): Response {
   return readTrackerWithRetry(() => JSON.parse(runTrackerRead(command, commandArguments, workingDirectory)), isPermanentFailure);
 }
 

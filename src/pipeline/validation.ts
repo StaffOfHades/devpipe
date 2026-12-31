@@ -55,7 +55,8 @@ export function readValidationConfig(workingDirectory: string, baseCommitSha?: s
   if (parsedConfig === undefined) {
     if (!existsSync(configPath)) return { validationCommands: [], timeoutSeconds: defaultValidationTimeoutSeconds };
     try {
-      parsedConfig = JSON.parse(readFileSync(configPath, "utf8")) as ParsedDevpipeConfig;
+      const worktreeConfig: ParsedDevpipeConfig = JSON.parse(readFileSync(configPath, "utf8"));
+      parsedConfig = worktreeConfig;
     } catch {
       throw new Error(`validate: ${configPath} is not valid JSON — fix it, then resume --from validate`);
     }
@@ -81,7 +82,8 @@ export function readLoopBackRunCap(workingDirectory: string, baseCommitSha?: str
   if (parsedConfig === undefined) {
     if (!existsSync(configPath)) return { maximumLoopBacksPerRun: defaultMaximumLoopBacksPerRun };
     try {
-      parsedConfig = JSON.parse(readFileSync(configPath, "utf8")) as ParsedDevpipeConfig;
+      const worktreeConfig: ParsedDevpipeConfig = JSON.parse(readFileSync(configPath, "utf8"));
+      parsedConfig = worktreeConfig;
     } catch {
       return { invalidRunCapReason: `${configPath} is not valid JSON, so maximumLoopBacksPerRun cannot be read` };
     }
@@ -141,7 +143,7 @@ export function runValidationCommands(
       timeout: timeoutSeconds * 1000,
       env: commandEnvironment,
     });
-    const spawnErrorCode = (commandRun.error as NodeJS.ErrnoException | undefined)?.code;
+    const spawnErrorCode = commandRun.error !== undefined && "code" in commandRun.error ? commandRun.error.code : undefined;
     const combinedOutput = `${commandRun.stdout ?? ""}\n${commandRun.stderr ?? ""}`;
     if (commandRun.status === 0 && commandRun.error === undefined) {
       const commandWarningLines = combinedOutput

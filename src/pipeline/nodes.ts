@@ -1,3 +1,4 @@
+import { isOneOf } from "../platform/narrowing.js";
 import type { StageName } from "../stage/stages.js";
 
 export type PipelineNodeName = Exclude<StageName, "tickets"> | "validate";
@@ -35,6 +36,17 @@ export const loopBackEdges: readonly LoopBackEdge[] = [
 
 // Overridable per repository by `maximumLoopBacksPerRun` in the base commit's .devpipe.json.
 export const defaultMaximumLoopBacksPerRun = 5;
+
+export function isPipelineNodeName(candidate: unknown): candidate is PipelineNodeName {
+  return isOneOf(pipelineNodeNames, candidate);
+}
+
+// Total over the declared names: a name without a row is a defect in loopBackEdges itself.
+export function loopBackEdgeOf(edgeName: LoopBackEdgeName): LoopBackEdge {
+  const loopBackEdge = loopBackEdgeNamed(edgeName);
+  if (loopBackEdge === undefined) throw new Error(`loop-back edge ${edgeName} has no row in loopBackEdges`);
+  return loopBackEdge;
+}
 
 export function loopBackEdgeNamed(edgeName: string): LoopBackEdge | undefined {
   return loopBackEdges.find((loopBackEdge) => loopBackEdge.edgeName === edgeName);

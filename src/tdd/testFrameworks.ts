@@ -25,7 +25,7 @@ export function detectTestFrameworks(repositoryDirectory: string): TestFramework
   if (existsSync(manifestPath)) {
     let manifest: PackageManifest = {};
     try {
-      manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as PackageManifest;
+      manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     } catch {}
     const dependencies = { ...manifest.dependencies, ...manifest.devDependencies };
     const scriptText = Object.values(manifest.scripts ?? {})

@@ -22,7 +22,7 @@ import {
   resolveObserveSpecTarget,
   unfiledObservationsNewestFirst,
 } from "./run/observations.js";
-import type { PipelineNodeName } from "./pipeline/nodes.js";
+import { isPipelineNodeName } from "./pipeline/nodes.js";
 import { runPipeline } from "./pipeline/runPipeline.js";
 import { listedStagesRefusal, retryContextRefusal, startNodeRefusal } from "./pipeline/transitionTable.js";
 import { complexityTiers } from "./routing/router.js";
@@ -204,7 +204,7 @@ async function main(): Promise<void> {
   const stageResults = await runPipeline(taskDescription, process.cwd(), {
     onlyStages,
     resumeSpecDirectoryName: specFlagValue,
-    startNode: fromFlagValue as PipelineNodeName | undefined,
+    startNode: isPipelineNodeName(fromFlagValue) ? fromFlagValue : undefined,
     interactiveEnabled: !noInteractiveFlag,
     worktreeEnabled: !noWorktreeFlag,
     issueMarkdown,

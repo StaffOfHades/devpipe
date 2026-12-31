@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { gitOutput } from "./git.js";
+import { childFailureOutput } from "./narrowing.js";
 import { interruptSignalOfChildError, RunInterruptedError } from "./runInterruption.js";
 
 const runBranchPrefix = "devpipe/";
@@ -96,7 +97,7 @@ export function runWorktreeSetupCommands(worktreePath: string): void {
   if (!existsSync(configPath)) return;
   let setupCommands: string[] = [];
   try {
-    const parsedConfig = JSON.parse(readFileSync(configPath, "utf8"));
+    const parsedConfig: { setupCommands?: unknown } = JSON.parse(readFileSync(configPath, "utf8"));
     setupCommands = Array.isArray(parsedConfig.setupCommands) ? parsedConfig.setupCommands : [];
   } catch {
     return;
@@ -108,8 +109,8 @@ export function runWorktreeSetupCommands(worktreePath: string): void {
     } catch (setupError) {
       const interruptSignal = interruptSignalOfChildError(setupError);
       if (interruptSignal !== undefined) throw new RunInterruptedError(interruptSignal, "setup");
-      const executionError = setupError as { stdout?: Buffer; stderr?: Buffer };
-      const outputTail = `${executionError.stdout ?? ""}\n${executionError.stderr ?? ""}`
+      const { standardOutput, standardError } = childFailureOutput(setupError);
+      const outputTail = `${standardOutput}\n${standardError}`
         .split("\n")
         .slice(-30)
         .join("\n");

@@ -7,6 +7,30 @@ function urlLineOf(commandOutput: string): string | undefined {
   return commandOutput.split("\n").find((line) => line.startsWith("http"));
 }
 
+// What `glab … --output json` answers (GitLab's REST objects), as far as it is read.
+export interface GitlabIssueViewJson {
+  iid: number;
+  web_url: string;
+  title: string;
+  description?: string | null;
+  references?: { full?: string };
+  user_notes_count?: number;
+  epic?: { iid?: number; title?: string; web_url?: string; url?: string } | null;
+}
+
+interface GitlabMergeRequestViewJson {
+  iid: number;
+  web_url: string;
+  title: string;
+  description?: string | null;
+  author?: { username?: string };
+  target_branch: string;
+  source_branch: string;
+  sha: string;
+  state?: string;
+  merged_at?: string | null;
+}
+
 export class GitlabForge implements Forge {
   readonly forgeName = "gitlab";
 
@@ -17,7 +41,7 @@ export class GitlabForge implements Forge {
   }
 
   fetchIssue(issueReference: string): ForgeIssue {
-    const issueJson = JSON.parse(this.glab(["issue", "view", issueReference, "--output", "json"]));
+    const issueJson: GitlabIssueViewJson = JSON.parse(this.glab(["issue", "view", issueReference, "--output", "json"]));
     return {
       forgeName: this.forgeName,
       issueReference: `#${issueJson.iid}`,
@@ -38,7 +62,7 @@ export class GitlabForge implements Forge {
   }
 
   fetchMergeRequest(mergeRequestNumber: string): ForgeMergeRequest {
-    const mergeRequestJson = JSON.parse(this.glab(["mr", "view", mergeRequestNumber, "--output", "json"]));
+    const mergeRequestJson: GitlabMergeRequestViewJson = JSON.parse(this.glab(["mr", "view", mergeRequestNumber, "--output", "json"]));
     return {
       forgeName: this.forgeName,
       mergeRequestNumber: String(mergeRequestJson.iid),
@@ -53,7 +77,7 @@ export class GitlabForge implements Forge {
   }
 
   fetchMergeRequestStatus(mergeRequestNumber: string): ForgeMergeRequestStatus {
-    const mergeRequestJson = JSON.parse(this.glab(["mr", "view", mergeRequestNumber, "--output", "json"]));
+    const mergeRequestJson: GitlabMergeRequestViewJson = JSON.parse(this.glab(["mr", "view", mergeRequestNumber, "--output", "json"]));
     return {
       state: mergeRequestJson.state === "merged" ? "merged" : mergeRequestJson.state === "opened" ? "open" : "closed",
       mergedAt: mergeRequestJson.merged_at ?? undefined,
@@ -62,7 +86,8 @@ export class GitlabForge implements Forge {
 
   findMergeRequestUrl(branchName: string): string | undefined {
     try {
-      return JSON.parse(this.glab(["mr", "view", branchName, "--output", "json"])).web_url;
+      const mergeRequestJson: Partial<GitlabMergeRequestViewJson> = JSON.parse(this.glab(["mr", "view", branchName, "--output", "json"]));
+      return mergeRequestJson.web_url;
     } catch (lookupError) {
       rethrowRunInterruption(lookupError, "merge request lookup");
       return undefined;

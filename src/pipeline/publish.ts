@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { childFailureOutput } from "../platform/narrowing.js";
 import { requireProjectForge, type Forge, type MergeRequestDocument } from "../forge/forge.js";
 import { plainOutputEnvironment } from "../forge/forgeCommand.js";
 import { rethrowRunInterruption } from "../platform/runInterruption.js";
@@ -22,7 +23,7 @@ function run(command: string, commandArguments: string[], workingDirectory: stri
 }
 
 function failureText(commandError: unknown): string {
-  const standardError = (commandError as { stderr?: Buffer }).stderr?.toString().trim();
+  const standardError = childFailureOutput(commandError).standardError.trim();
   const message = standardError || (commandError instanceof Error ? commandError.message : String(commandError));
   return message.split("\n").slice(0, 3).join(" ");
 }

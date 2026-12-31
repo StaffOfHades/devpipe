@@ -1,4 +1,5 @@
 import { runToolLessCall } from "../agent/agentSession.js";
+import { isOneOf } from "../platform/narrowing.js";
 import { loadPromptFile } from "../platform/prompts.js";
 import { parseRouterSelfReport, renderRouterPrompt, type RouterInput, type RouterSelfReport } from "./routerInput.js";
 import type { StageName } from "../stage/stages.js";
@@ -143,7 +144,7 @@ export interface ComplexityAnswerReading {
 }
 
 export function isComplexityTier(candidate: unknown): candidate is ComplexityTier {
-  return complexityTiers.includes(candidate as ComplexityTier);
+  return isOneOf(complexityTiers, candidate);
 }
 
 // Signed: positive when toTier is above fromTier.

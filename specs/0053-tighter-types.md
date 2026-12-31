@@ -1,0 +1,59 @@
+---
+type: feature-summary
+title: Tighter types — unions by kind, guards at the boundaries, halt kinds typed per slot
+description: "src/ loses its any, non-null assertions and boundary casts; eval definitions, eval results, transition rows, halt data and halt sites become unions keyed on their kind, and the transition table validator narrows an untyped table to the checked row type."
+tags: [types, refactor, transition-table, evals, trackers]
+generated:
+  by: claude-code
+  at: "2026-12-31T00:00:00.000Z"
+sources:
+  - "src/platform/narrowing.ts"
+  - "src/pipeline/halt.ts"
+---
+
+# Tighter types — unions by kind, guards at the boundaries, halt kinds typed per slot
+
+## Goal
+
+Owner, 2026-12-31: let the type engine catch wiring errors and enforce constraints — more unions and type guards, less casting, fewer optional-field bags. Less, not none: a pairing known only when data is read keeps its runtime check.
+
+## Decisions
+
+DECIDED: runtime data shapes stay as they were — task files, `results.jsonl` lines, transition rows, run options. Tests and committed files pin them; only the types over them changed.
+DECIDED: an unknown value is read through a guard, never a cast. `src/platform/narrowing.ts` holds them (`isRecord`, `isOneOf`, `stringField`, `isStringArray`, `keysOf`, `childFailureOutput`); `keysOf` carries the one cast left in `src/`.
+DECIDED: eval definitions are a union by `kind` (stage, tickets, summary, router; router again by task, ticket or requirements form), and the task validator returns each field typed. Eval results are a union by `kind`, with a separate type for lines recorded before 0021.
+DECIDED: tracker and forge answers are declared response shapes, checked by nothing — fields a read does not gate on are optional. No schema dependency (`docs/open-items.md`).
+DECIDED: a transition row is a union — plain, routing, immediate loop-back, deferred loop-back — so a loop-back row's traversal and halts are required by its type. A table arrives as `UncheckedTransitionRow`; `assertResolvableTable` narrows it to `TransitionRow`.
+DECIDED: halt data is a union by halt kind, each kind with only the fields it reads; `resumeFlags: "implement-in-force"` requires its `retryContextFile`. A row slot takes one kind (`capHalt` a loop-back-cap halt, `routingHalt` a requirements-routing halt, …) and a row's own outcome halts only with `gate` or `retry-implement`, the kinds a guard supplies parts for.
+DECIDED: each halt function declares the site parts it reads, and the interpreter calls it by name with exactly those. `transitionHaltKinds` stays as the set of kinds the validator and tests read; the interpreter no longer dispatches through it.
+DECIDED: the validator refuses at runtime what the types refuse at compile time — a wrong kind in a slot, a slot's kind as a row outcome — so an untyped table cannot get past the narrowing.
+DECIDED: `RunPipelineOptions` and `RunContext` are split by role with `extends` (flags, ticket, seams; location, settings, ledger). `RunStep` is a union of the setup steps, the two tool-less calls and the node names.
+DECIDED: kept as runtime checks — the guard match (`TransitionGuardMatch`), a gate halt's decision-or-printed-outcome, and the failure report a validation report rewrite needs: which guard a row pairs with which outcome is table data.
+DECIDED: kept as `string` — stage names in `platform`, `agent` and `specification` (below the layer that owns the name type), and `onlyStages` / `listedStages`, which tests hand over invalid on purpose.
+
+## Behavior that shifted
+
+- `.devpipe.json` tracker config: a non-string `projectKey` or `issueType`, a non-boolean `publishOnMergeRequest` and a non-string transition name are dropped, where they passed through unread before.
+- Eval loader: a missing `requirementsFile` is reported before a missing fixture; summary and tickets definitions carry no `taskDescription`.
+- Hooks: a `file_path` or `command` that is not a string reads as absent.
+- A custom table with a halt kind in another kind's slot is refused at resolution; it used to dispatch by the kind it named.
+
+## What changed
+
+- `src/platform/narrowing.ts` — new; its users are the hooks, guardrails, terminal, worktree setup, run interruption, publish, forge and tracker config reads.
+- `src/commands/evals.ts` — definition and result unions, the typed validator.
+- `src/forge/*.ts`, `src/tracker/*.ts` — response shapes, `readTrackerJson<Response>`.
+- `src/pipeline/halt.ts`, `transitionTable.ts`, `transitionInterpreter.ts` — halt kinds, row union, validator checks, direct halt calls.
+- `src/pipeline/nodes.ts`, `edgeRecord.ts`, `runStart.ts`, `runPipeline.ts`, `src/run/runLog.ts`, `src/routing/*.ts` — `isPipelineNodeName`, `loopBackEdgeOf`, `RunStep`, options split, `ComplexityTier` on the run log line.
+- `test/platform/narrowing.test.mjs` (six tests), `test/pipeline/runShapeRefusals.test.mjs` (three: misplaced halt kinds).
+
+## Verification
+
+- 2026-12-31, unit: `npm run test:coverage` green, 575 tests (566 before, nine new); the suite was green after each slice.
+- 2026-12-31, compile: `tsc` clean, also under `--noUnusedLocals`; `src/` holds no `any`, no non-null assertion and one `as` cast.
+- 2026-12-31, data: all 230 lines of `evals/results.jsonl` fit the result union — every router line has its evaluation, every summary line its own, none of either carries a tier.
+
+## Untested
+
+- 2026-12-31: no live run, eval or tracker read was made; the forge and tracker classes have no unit tests of their own beyond the fake-CLI ticket context suites, so their response shapes are checked by the compiler alone.
+- 2026-12-31: the stricter tracker config read was not tried against a real `.devpipe.json` with a Jira block.

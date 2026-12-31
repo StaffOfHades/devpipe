@@ -12,9 +12,13 @@ import type { ComplexityTier } from "./router.js";
 // Level 1: the task text alone (runs without --issue, review, tickets). Level 2: the task
 // text plus the ticket as recorded in issue.md (specs/0022). Level 3: requirements.md beside
 // the first rating, the second pass after plan's gate (specs/0032).
-export type ContextLevel = 1 | 2 | 3;
+const contextLevels = [1, 2, 3] as const;
 
-export type ContextSufficiency = "not-enough" | "enough" | "too-much";
+export type ContextLevel = (typeof contextLevels)[number];
+
+const contextSufficiencies = ["not-enough", "enough", "too-much"] as const;
+
+export type ContextSufficiency = (typeof contextSufficiencies)[number];
 
 export const routerTicketCharacterCap = 20000;
 
@@ -155,8 +159,8 @@ export function parseRouterSelfReport(answerText: string): RouterSelfReport {
     sufficiencyValue === undefined ? null : /^[*_]*(not[-\s_]enough|too[-\s_]much|enough)\b/.exec(sufficiencyValue);
 
   return {
-    judgedContextLevel: levelMatch ? (Number(levelMatch[1]) as ContextLevel) : null,
-    contextSufficiency: sufficiencyMatch ? (sufficiencyMatch[1].replace(/[\s_]/, "-") as ContextSufficiency) : null,
+    judgedContextLevel: contextLevels.find((contextLevel) => contextLevel === Number(levelMatch?.[1])) ?? null,
+    contextSufficiency: contextSufficiencies.find((sufficiency) => sufficiency === sufficiencyMatch?.[1].replace(/[\s_]/, "-")) ?? null,
     contextWhy,
   };
 }

@@ -1,14 +1,17 @@
 import { join } from "node:path";
 import { commitHumanEditOf, readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
 import { edgesFileName } from "../specification/specFileNames.js";
-import { loopBackEdgeNamed, type LoopBackEdgeName } from "./nodes.js";
+import { loopBackEdgeNamed, loopBackEdgeOf, type LoopBackEdgeName } from "./nodes.js";
+import { isOneOf } from "../platform/narrowing.js";
 
 // edges.md (specs/0046): one line per loop-back event, appended by code and committed on write.
 // Counts are line counts, never the numbers a line stores — those are for the human — so a
 // hand edit binds: deleting a traverse line lowers a count, deleting the file resets them all.
 export const edgeRecordHeading = "# Loop-back record (code-written; a hand edit binds)";
 
-type CapTripped = "edge" | "run" | "edge+run";
+const capTrippedKinds = ["edge", "run", "edge+run"] as const;
+
+type CapTripped = (typeof capTrippedKinds)[number];
 
 type EdgeEvent =
   | { eventKind: "traverse"; edgeName: LoopBackEdgeName }
@@ -45,8 +48,11 @@ function parseEdgeEventLine(recordLine: string): EdgeEvent | undefined {
   const edgeName = loopBackEdgeNamed(lineMatch[2])?.edgeName;
   if (edgeName === undefined) return undefined;
   if (traverseMatch) return { eventKind: "traverse", edgeName };
-  if (haltMatch) return { eventKind: "halt", edgeName, capTripped: haltMatch[3] as CapTripped };
-  return { eventKind: "grant", edgeName, edgeGrant: Number(grantMatch![3]), runGrant: Number(grantMatch![4]) };
+  if (haltMatch) {
+    const capTripped = haltMatch[3];
+    return isOneOf(capTrippedKinds, capTripped) ? { eventKind: "halt", edgeName, capTripped } : undefined;
+  }
+  return grantMatch ? { eventKind: "grant", edgeName, edgeGrant: Number(grantMatch[3]), runGrant: Number(grantMatch[4]) } : undefined;
 }
 
 interface LoopBackTally {
@@ -62,7 +68,7 @@ function tallyOf(events: EdgeEvent[], edgeName: LoopBackEdgeName, maximumLoopBac
   return {
     edgeCount: traverseEvents.filter((edgeEvent) => edgeEvent.edgeName === edgeName).length,
     edgeAllowance:
-      loopBackEdgeNamed(edgeName)!.softCap +
+      loopBackEdgeOf(edgeName).softCap +
       grantEvents.filter((grantEvent) => grantEvent.edgeName === edgeName).reduce((total, grantEvent) => total + grantEvent.edgeGrant, 0),
     runCount: traverseEvents.length,
     runAllowance: maximumLoopBacksPerRun + grantEvents.reduce((total, grantEvent) => total + grantEvent.runGrant, 0),
@@ -181,7 +187,7 @@ export function recordLoopBackTraversal(
 // the run cap, and the edge by its own cap only when it was at its allowance too. Either way
 // the traversal that tripped is possible right after, and a runaway halts after each batch.
 function grantFor(edgeName: LoopBackEdgeName, capTripped: CapTripped, maximumLoopBacksPerRun: number): { edgeGrant: number; runGrant: number } {
-  const edgeSoftCap = loopBackEdgeNamed(edgeName)!.softCap;
+  const edgeSoftCap = loopBackEdgeOf(edgeName).softCap;
   if (capTripped === "edge") return { edgeGrant: edgeSoftCap, runGrant: edgeSoftCap };
   return { edgeGrant: capTripped === "edge+run" ? edgeSoftCap : 0, runGrant: maximumLoopBacksPerRun };
 }

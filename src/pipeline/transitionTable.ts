@@ -1,3 +1,4 @@
+import { keysOf } from "../platform/narrowing.js";
 import { complexityTiers, type ComplexityTier } from "../routing/router.js";
 import { pipelineStages } from "../stage/stages.js";
 import { requirementsRoutingState } from "../routing/tierResolution.js";
@@ -10,7 +11,7 @@ import {
   webResearchFileName,
 } from "../specification/specFileNames.js";
 import { extractMarkerLines, reviewVerdict } from "../specification/specMarkers.js";
-import { type LoopBackEdgeName, type PipelineNodeName, nodeAfter, pipelineNodeNames } from "./nodes.js";
+import { type LoopBackEdgeName, type PipelineNodeName, isPipelineNodeName, nodeAfter, pipelineNodeNames } from "./nodes.js";
 import {
   implementEntryHaltDecision,
   implementExitHaltDecision,
@@ -33,6 +34,7 @@ import {
   haltOnStageOutput,
   haltOnUnreadableRecord,
   type TransitionHaltData,
+  type TransitionHaltDataOf,
   type TransitionHaltKind,
   type TransitionHaltSite,
 } from "./halt.js";
@@ -54,8 +56,14 @@ export const transitionRunModes: readonly TransitionRunMode[] = ["full", "stages
 export type TransitionOutcome =
   | { kind: "advance"; toNode?: PipelineNodeName }
   | { kind: "loop-back"; edgeName: LoopBackEdgeName }
-  | ({ kind: "halt" } & TransitionHaltData)
+  | ({ kind: "halt" } & RowHaltData)
   | { kind: "end" };
+
+// The kinds a row's own outcome may halt with: what they read is what a guard hands over.
+// Every other kind sits in the row slot named for it, read at the site that has its parts.
+export const rowHaltKinds = ["gate", "retry-implement"] as const;
+
+type RowHaltData = TransitionHaltDataOf<(typeof rowHaltKinds)[number]>;
 
 export const transitionOutcomeKinds: readonly TransitionOutcome["kind"][] = ["advance", "loop-back", "halt", "end"];
 
@@ -66,31 +74,81 @@ export const transitionOutcomeKinds: readonly TransitionOutcome["kind"][] = ["ad
 // and the guard is read again until no line remains.
 export type LoopBackTraversal = "immediate" | "after-emitter-folds-in" | "after-inline-retry";
 
-export interface TransitionRow {
+interface TransitionRowShared {
   fromNode: PipelineNodeName;
-  phase: TransitionPhase;
   guard: TransitionGuardKey;
   runModes: TransitionRunMode[];
-  outcome: TransitionOutcome;
   // Skip rows: the tier the row skips at.
   complexityTier?: ComplexityTier;
   // A --stages row that stands down when the list names this node.
   unlessListed?: PipelineNodeName;
-  routingHalt?: TransitionHaltData;
-  // Loop-back rows.
-  traversal?: LoopBackTraversal;
+}
+
+type NodePhase = Exclude<TransitionPhase, "routing">;
+type LoopBackOutcome = Extract<TransitionOutcome, { kind: "loop-back" }>;
+type ForwardOutcome = Exclude<TransitionOutcome, LoopBackOutcome>;
+
+export interface PlainTransitionRow extends TransitionRowShared {
+  phase: NodePhase;
+  outcome: ForwardOutcome;
+}
+
+export interface RoutingTransitionRow extends TransitionRowShared {
+  phase: "routing";
+  outcome: ForwardOutcome;
+  routingHalt: TransitionHaltDataOf<"requirements-routing">;
+}
+
+interface LoopBackRowShared extends TransitionRowShared {
+  phase: NodePhase;
+  outcome: LoopBackOutcome;
   // The implement model an edges.md traverse line names: the one in force (escalation ladder),
   // or the one the run's tier routes implement to (no implement ran in the round).
-  traversalModel?: "implement-in-force" | "implement-routed";
+  traversalModel: "implement-in-force" | "implement-routed";
   retryContextFile?: string;
+  capHalt: TransitionHaltDataOf<"loop-back-cap">;
+  unreadableRecordHalt: TransitionHaltDataOf<"unreadable-record">;
+}
+
+export interface ImmediateLoopBackRow extends LoopBackRowShared {
+  traversal: "immediate";
   // validation.md's heading for a taken validate loop-back; {edgeCount} is the traversal's count.
+  retryValidationReportHeading?: string;
+  // Escalation keeps its own ladder (resolveRetryStep), outside the edge counts: a row only
+  // asks for it after its traversal and names the approval halt. Both or neither.
+  escalationRetryReason?: string;
+  escalationHalt?: TransitionHaltDataOf<"escalation-approval">;
+}
+
+export interface DeferredLoopBackRow extends LoopBackRowShared {
+  traversal: Exclude<LoopBackTraversal, "immediate">;
+  // A round recorded after its sessions re-reads edges.md; a record left unreadable halts here.
+  unreadableTraversalHalt: TransitionHaltDataOf<"unreadable-record">;
+}
+
+export type LoopBackTransitionRow = ImmediateLoopBackRow | DeferredLoopBackRow;
+
+// What a row's outcome and phase require of it is in its type: a loop-back row names its
+// traversal and halts, a routing row its halt.
+export type TransitionRow = PlainTransitionRow | RoutingTransitionRow | LoopBackTransitionRow;
+
+export function isLoopBackRow(row: TransitionRow): row is LoopBackTransitionRow {
+  return row.outcome.kind === "loop-back";
+}
+
+// A row as a table hands it over (a test's, later a named workflow's), every part its outcome
+// or phase requires still unchecked: assertResolvableTable is what makes it a TransitionRow.
+export interface UncheckedTransitionRow extends TransitionRowShared {
+  phase: TransitionPhase;
+  outcome: Exclude<TransitionOutcome, { kind: "halt" }> | ({ kind: "halt" } & TransitionHaltData);
+  routingHalt?: TransitionHaltData;
+  traversal?: LoopBackTraversal;
+  traversalModel?: LoopBackRowShared["traversalModel"];
+  retryContextFile?: string;
   retryValidationReportHeading?: string;
   capHalt?: TransitionHaltData;
   unreadableRecordHalt?: TransitionHaltData;
-  // A round recorded after its sessions re-reads edges.md; a record left unreadable halts here.
   unreadableTraversalHalt?: TransitionHaltData;
-  // Escalation keeps its own ladder (resolveRetryStep), outside the edge counts: a row only
-  // asks for it after its traversal and names the approval halt.
   escalationRetryReason?: string;
   escalationHalt?: TransitionHaltData;
 }
@@ -213,7 +271,7 @@ export const transitionGuards: Record<TransitionGuardKey, TransitionGuard> = {
       : { routingState: requirementsRoutingState(specDirectory, pinnedComplexityTier !== undefined) },
 };
 
-export const transitionHaltKinds: Record<TransitionHaltKind, (haltSite: TransitionHaltSite) => string> = {
+export const transitionHaltKinds: { [Kind in TransitionHaltKind]: (haltSite: TransitionHaltSite<Kind>) => string } = {
   gate: haltAtGate,
   "stage-output": haltOnStageOutput,
   "loop-back-cap": haltAtLoopBackCap,
@@ -267,7 +325,7 @@ export function listedRunHonorsRetryContext(listedStages: readonly string[]): bo
 // Null when the flag is usable: with --from implement on a full run, or on a --stages list
 // that starts on implement, and only on a spec folder that can hold the file.
 export function retryContextRefusal(listedStages: readonly string[] | undefined, startNode: string | undefined, resumesSpec: boolean): string | undefined {
-  const honored = listedStages ? listedRunHonorsRetryContext(listedStages) : startNode !== undefined && transitionNodes[startNode as PipelineNodeName]?.retriesOnFailureReport === true;
+  const honored = listedStages ? listedRunHonorsRetryContext(listedStages) : isPipelineNodeName(startNode) && transitionNodes[startNode].retriesOnFailureReport === true;
   if (!honored) return "--retry-context only applies when resuming with --from implement, or with a --stages list that starts on implement";
   if (!resumesSpec) return "--retry-context names a file in the run's spec folder, so it requires --spec";
   return undefined;
@@ -301,19 +359,19 @@ export function startNodeRefusal(startNode: string): string | undefined {
       "or on its own with --stages web-research"
     );
   }
-  if (!pipelineNodeNames.includes(startNode as PipelineNodeName)) return `--from must be one of: ${pipelineNodeNames.join(", ")}`;
+  if (!isPipelineNodeName(startNode)) return `--from must be one of: ${pipelineNodeNames.join(", ")}`;
   return undefined;
 }
 
 // The output halt is not a row: every agent session has it.
-export const stageOutputHaltData: TransitionHaltData = { haltKind: "stage-output", resumeFlags: "attempt" };
+export const stageOutputHaltData: TransitionHaltDataOf<"stage-output"> = { haltKind: "stage-output", resumeFlags: "attempt" };
 
 const everyRunMode = (): TransitionRunMode[] => ["full", "stages"];
 
 // An entry gate halts before the node's session, so it never names that session's flags; an
 // exit gate resuming the node just run names the flags of its attempt (implement's model).
-const entryGateHalt = (): TransitionOutcome => ({ kind: "halt", haltKind: "gate", resumeFlags: "persistent" });
-const exitGateHalt = (): TransitionOutcome => ({ kind: "halt", haltKind: "gate", resumeFlags: "attempt" });
+const entryGateHalt = (): ForwardOutcome => ({ kind: "halt", haltKind: "gate", resumeFlags: "persistent" });
+const exitGateHalt = (): ForwardOutcome => ({ kind: "halt", haltKind: "gate", resumeFlags: "attempt" });
 
 function gateRow(fromNode: PipelineNodeName, phase: "entry" | "exit", guard: TransitionGuardKey): TransitionRow {
   return { fromNode, phase, guard, runModes: everyRunMode(), outcome: phase === "entry" ? entryGateHalt() : exitGateHalt() };
@@ -322,8 +380,8 @@ function gateRow(fromNode: PipelineNodeName, phase: "entry" | "exit", guard: Tra
 // A full run re-enters the emitter through its node path and resumes --from it; a --stages run
 // retries the emitter in place, resumes the listed stages from it, and runs no round when the
 // list names web-research itself. The cap halt's reason names the emitter's document.
-function webResearchRows(emitterNode: PipelineNodeName, questionDocument: string): TransitionRow[] {
-  const edgeName = `${emitterNode}→web-research` as LoopBackEdgeName;
+function webResearchRows(emitterNode: "plan" | "research", questionDocument: string): TransitionRow[] {
+  const edgeName = `${emitterNode}→web-research` as const;
   const capReasonPrefix = `NEEDS-WEB lines remain in ${questionDocument} — `;
   const markerRow = { fromNode: emitterNode, phase: "marker", guard: "unanswered-web-questions", retryContextFile: webResearchFileName } as const;
   return [
@@ -488,15 +546,10 @@ export const pipelineTransitionTable: TransitionRow[] = [
   gateRow("tdd", "exit", "tdd-plan-unsettled"),
   gateRow("implement", "exit", "implement-open-questions"),
   gateRow("review", "exit", "review-gate"),
-  ...Object.entries(nodeAfter).map(
-    ([fromNode, toNode]): TransitionRow => ({
-      fromNode: fromNode as PipelineNodeName,
-      phase: "edge",
-      guard: "always",
-      runModes: everyRunMode(),
-      outcome: { kind: "advance", toNode },
-    }),
-  ),
+  ...keysOf(nodeAfter).flatMap((fromNode): TransitionRow[] => {
+    const toNode = nodeAfter[fromNode];
+    return toNode === undefined ? [] : [{ fromNode, phase: "edge", guard: "always", runModes: everyRunMode(), outcome: { kind: "advance", toNode } }];
+  }),
   ...validateEdgeRows,
   ...reviewEdgeRows,
   { fromNode: "merge-request", phase: "edge", guard: "always", runModes: everyRunMode(), outcome: { kind: "end" } },

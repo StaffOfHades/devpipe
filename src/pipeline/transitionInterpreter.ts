@@ -16,7 +16,8 @@ import { readSpecArtifact, writeSpecFile } from "../specification/specRepository
 import { complexityFileName, validationFileName } from "../specification/specFileNames.js";
 import type { RunCollaborators } from "../tracker/tracker.js";
 import { type LoopBackEdge, type PipelineNodeName, loopBackEdgeNamed, pipelineNodeNames } from "./nodes.js";
-import { loopBackAllowance, loopBackDecision, recordLoopBackTraversal } from "./edgeRecord.js";
+import { loopBackAllowance, loopBackDecision, recordLoopBackTraversal, type LoopBackDecision } from "./edgeRecord.js";
+import { isOneOf } from "../platform/narrowing.js";
 import { recordedBaseCommitSha } from "./baseCommit.js";
 import { stageSessionPrompt } from "./stagePrompt.js";
 import { normalizedFailureReport, runValidationNode, worktreeFingerprint } from "./validation.js";
@@ -24,7 +25,21 @@ import { announceTrivialTierSkip } from "./tierSkip.js";
 import { runAgentNode, stageRunsInteractively, type StageLocation } from "./agentNode.js";
 import { publishAfterMergeRequest, publishOrDeferTicketNote } from "./publishStep.js";
 import { implementResumeFlagsAfterPreemptedReviewEdge } from "./reviewGate.js";
-import { issueResumeFlagsOf, persistentResumeFlagsOf, type TransitionHaltData, type TransitionHaltSite } from "./halt.js";
+import {
+  issueResumeFlagsOf,
+  persistentResumeFlagsOf,
+  haltAtGate,
+  haltAtLoopBackCap,
+  haltForEscalationApproval,
+  haltForImplementRetry,
+  haltOnRequirementsRouting,
+  haltOnStageOutput,
+  haltOnUnreadableRecord,
+  type HaltSitePartsByKind,
+  type HaltSiteShared,
+  type TransitionHaltDataOf,
+  type WebResearchRoundSkip,
+} from "./halt.js";
 import type { RunStepTracker } from "./runStart.js";
 import {
   stageOutputHaltData,
@@ -39,23 +54,28 @@ import {
   type TransitionGuardContext,
   type TransitionGuardMatch,
   type TransitionPhase,
+  type DeferredLoopBackRow,
+  type LoopBackTransitionRow,
+  type RoutingTransitionRow,
   type TransitionRow,
+  type UncheckedTransitionRow,
+  isLoopBackRow,
+  rowHaltKinds,
   type TransitionRunMode,
 } from "./transitionTable.js";
 
-// What runPipeline hands the interpreter, and reads back for the run-log line and the route
-// summary: complexityTier, requirementsRoutingDecision, escalationEvents, usageLimitResume and
-// stageResults are updated in place.
-export interface RunContext {
+// Where the run is and what it works on: every walk has all of it.
+interface RunLocation {
   specDirectory: string;
   executionDirectory: string;
   repositoryPath: string;
   taskDescription: string;
   startNode: PipelineNodeName;
-  complexityTier: ComplexityTier;
-  stageResults: StageRunResult[];
-  runStepTracker: RunStepTracker;
   maximumLoopBacksPerRun: number;
+}
+
+// The invocation's flags and seams, each with a default when absent.
+interface RunSettings {
   listedStages?: string[];
   interactiveEnabled?: boolean;
   issueReference?: string;
@@ -67,12 +87,22 @@ export interface RunContext {
   specDirectoryName?: string;
   pinnedComplexityTier?: ComplexityTier;
   classifyRequirements?: typeof classifyRequirementsComplexity;
+}
+
+// What the interpreter updates in place and runPipeline reads back for the run-log line and
+// the route summary. The optional ones start empty when the caller keeps no record of its own.
+interface RunLedger {
+  complexityTier: ComplexityTier;
+  stageResults: StageRunResult[];
+  runStepTracker: RunStepTracker;
   requirementsRoutingDecision?: RoutingDecision;
   escalationEvents?: string[];
   // Where a usage-limit halt resumes: the node whose session hit the limit, with the flags
   // that reproduce its exact attempt (model, retry context).
   usageLimitResume?: { resumeNode: PipelineNodeName; resumeFlags: string };
 }
+
+export interface RunContext extends RunLocation, RunSettings, RunLedger {}
 
 // How a run mode reads the same rows. A full run walks the table from its start node with
 // implement on the escalation ladder; a --stages run walks the listed stages in pipeline
@@ -98,7 +128,7 @@ function haltKindFieldsOf(value: unknown): unknown[] {
 }
 
 // AC8: a table the interpreter cannot resolve is refused before any node runs.
-function assertResolvableTable(transitionTable: readonly TransitionRow[]): void {
+function assertResolvableTable(transitionTable: readonly UncheckedTransitionRow[]): asserts transitionTable is readonly TransitionRow[] {
   transitionTable.forEach((row, rowIndex) => {
     const refuse = (problem: string): never => {
       throw new Error(`transition table row ${rowIndex} (${JSON.stringify(row)}): ${problem}`);
@@ -121,6 +151,20 @@ function assertResolvableTable(transitionTable: readonly TransitionRow[]): void 
       if ((row.escalationHalt === undefined) !== (row.escalationRetryReason === undefined)) refuse("escalation needs both its halt and its retry reason");
     }
     if (row.phase === "routing" && row.routingHalt === undefined) refuse("a routing row names its halt");
+    if (row.outcome.kind === "halt" && !isOneOf(rowHaltKinds, row.outcome.haltKind)) {
+      refuse(`a row's own outcome halts with one of ${rowHaltKinds.join(", ")}: ${row.outcome.haltKind} is read at the site that has its parts`);
+    }
+    const slotHaltKinds = [
+      ["routingHalt", "requirements-routing"],
+      ["capHalt", "loop-back-cap"],
+      ["unreadableRecordHalt", "unreadable-record"],
+      ["unreadableTraversalHalt", "unreadable-record"],
+      ["escalationHalt", "escalation-approval"],
+    ] as const;
+    for (const [slotName, slotHaltKind] of slotHaltKinds) {
+      const slotHalt = row[slotName];
+      if (slotHalt !== undefined && slotHalt.haltKind !== slotHaltKind) refuse(`${slotName} is a ${slotHaltKind} halt, not ${slotHalt.haltKind}`);
+    }
     // Publish runs in the node's action, ahead of its marker, exit and edge rows: a row there that
     // can stop the run or send it back would decide after the push and the merge request, and its
     // resume would publish again. An edge row that advances or ends decides nothing, so it stays.
@@ -136,7 +180,7 @@ function assertResolvableTable(transitionTable: readonly TransitionRow[]): void 
 }
 
 export async function runTransitionTable(
-  transitionTable: readonly TransitionRow[],
+  transitionTable: readonly UncheckedTransitionRow[],
   runMode: TransitionRunMode,
   runContext: RunContext,
 ): Promise<string> {
@@ -179,7 +223,7 @@ export async function runTransitionTable(
   let previousValidationFailure: { normalizedReport: string; worktreeState: string | undefined } | undefined;
   let validationOutcome: TransitionGuardContext["validationOutcome"];
   let pendingLoopBackNote: string | undefined;
-  let pendingWebResearchTraversal: { row: TransitionRow; triggerText: string } | undefined;
+  let pendingWebResearchTraversal: { row: DeferredLoopBackRow; triggerText: string } | undefined;
   let listCursor = -1;
   const passedNodes = new Set<PipelineNodeName>();
 
@@ -211,37 +255,44 @@ export async function runTransitionTable(
       passedNodes,
     });
 
-  const halt = (haltData: TransitionHaltData | undefined, haltNode: PipelineNodeName, siteParts: Partial<TransitionHaltSite> = {}): NodeStep => {
-    if (haltData === undefined) throw new Error(`a row at ${haltNode} halted without naming its halt kind`);
-    const haltKind = transitionHaltKinds[haltData.haltKind];
-    if (haltKind === undefined) throw new Error(`unknown halt kind ${haltData.haltKind} at ${haltNode}`);
-    return {
-      outcome: haltKind({
-        specDirectory,
-        haltNode,
-        haltData,
-        resumeFlags: {
-          persistent: persistentResumeFlags,
-          issue: issueResumeFlags,
-          attempt: (resumeNode) => (resumeNode === usageLimitResume.resumeNode ? usageLimitResume.resumeFlags : persistentResumeFlags),
-          implementInForce: (retryContextFile) => `${issueResumeFlags} --retry-context ${retryContextFile} --implement-model ${implementModelIdentifier}`,
-        },
-        listedStagesFrom: (resumeNode) => {
-          const listIndex = listedNodes.indexOf(resumeNode);
-          if (listIndex < 0) throw new Error(`a --stages halt resumes at ${resumeNode}, which the list does not name`);
-          return listedNodes.slice(listIndex);
-        },
-        ...siteParts,
-      }),
-    };
-  };
-
-  const haltSitePartsOf = (guardMatch: TransitionGuardMatch): Partial<TransitionHaltSite> => ({
-    decision: guardMatch.gateHalt,
-    printedHaltOutcome: guardMatch.printedHaltOutcome,
-    guardDetailLines: guardMatch.guardDetailLines,
-    failureReport: guardMatch.failureReport,
+  // Each halt names its kind's function, which declares the row data and the parts it reads.
+  const haltSiteAt = (haltNode: PipelineNodeName): HaltSiteShared => ({
+    specDirectory,
+    haltNode,
+    resumeFlags: {
+        persistent: persistentResumeFlags,
+        issue: issueResumeFlags,
+      attempt: (resumeNode) => (resumeNode === usageLimitResume.resumeNode ? usageLimitResume.resumeFlags : persistentResumeFlags),
+      implementInForce: (retryContextFile) => `${issueResumeFlags} --retry-context ${retryContextFile} --implement-model ${implementModelIdentifier}`,
+    },
+    listedStagesFrom: (resumeNode) => {
+      const listIndex = listedNodes.indexOf(resumeNode);
+      if (listIndex < 0) throw new Error(`a --stages halt resumes at ${resumeNode}, which the list does not name`);
+      return listedNodes.slice(listIndex);
+    },
   });
+
+  const haltStep = (haltOutcome: string): NodeStep => ({ outcome: haltOutcome });
+
+  const guardReadingOf = ({ guardDetailLines, failureReport }: TransitionGuardMatch) => ({ guardDetailLines, failureReport });
+
+  // edges.md refused the traversal: at an allowance, or unreadable.
+  const haltOnRefusedLoopBack = (
+    row: LoopBackTransitionRow,
+    refusal: Extract<LoopBackDecision, { taken: false }>,
+    node: PipelineNodeName,
+    guardMatch: TransitionGuardMatch,
+    roundSkip?: WebResearchRoundSkip,
+  ): NodeStep =>
+    refusal.halt === "cap"
+      ? haltStep(haltAtLoopBackCap({ ...haltSiteAt(node), haltData: row.capHalt, ...guardReadingOf(guardMatch), decision: refusal, roundSkip }))
+      : haltStep(haltOnUnreadableRecord({ ...haltSiteAt(node), haltData: row.unreadableRecordHalt, ...guardReadingOf(guardMatch), decision: refusal }));
+
+  const haltOnStageOutputAt = (node: PipelineNodeName, haltReason: string): NodeStep =>
+    haltStep(haltOnStageOutput({ ...haltSiteAt(node), haltData: stageOutputHaltData, decision: { haltReason, detailLines: [] } }));
+
+  const haltOnUnreadableTraversal = (row: DeferredLoopBackRow, node: PipelineNodeName, decision: Extract<LoopBackDecision, { taken: false }>): NodeStep =>
+    haltStep(haltOnUnreadableRecord({ ...haltSiteAt(node), haltData: row.unreadableTraversalHalt, decision }));
 
   // A --stages run follows an advance into a code gate; any other target means the next listed
   // stage, and past the list's end the run is complete.
@@ -257,7 +308,7 @@ export async function runTransitionTable(
     return currentIndex < 0 ? undefined : { currentIndex, totalNodes: nodeOrder.length };
   };
 
-  const traversalModelOf = (row: TransitionRow): string =>
+  const traversalModelOf = (row: LoopBackTransitionRow): string =>
     row.traversalModel === "implement-routed" ? routedImplementModel() : implementModelIdentifier;
 
   const runWebResearchSession = (webResearchEdge: LoopBackEdge, webQuestions: string[], bannerNote: string): Promise<string | undefined> => {
@@ -277,7 +328,7 @@ export async function runTransitionTable(
 
   // The NEEDS-WEB cap halt offers a way past the round only when the emitter's exit rows would
   // let it through, and names the node its forward row leads to.
-  const roundSkipOf = (emitterNode: PipelineNodeName): TransitionHaltSite["roundSkip"] => {
+  const roundSkipOf = (emitterNode: PipelineNodeName): WebResearchRoundSkip | undefined => {
     const forwardRow = rowsAt(emitterNode, "edge").find((row) => row.outcome.kind === "advance" && row.outcome.toNode !== undefined);
     const nodeAfterEmitter = forwardRow?.outcome.kind === "advance" ? forwardRow.outcome.toNode : undefined;
     if (nodeAfterEmitter === undefined) return undefined;
@@ -290,8 +341,13 @@ export async function runTransitionTable(
 
   // Escalation keeps its own ladder: monotonic within the invocation, one same-model retry,
   // and a step past the auto-escalation cap halts for the human's approval.
-  const escalateImplementModel = (row: TransitionRow, edgeCount: number, haltNode: PipelineNodeName): NodeStep | undefined => {
-    const retryReason = `${row.escalationRetryReason} ${edgeCount}`;
+  const escalateImplementModel = (
+    escalationHalt: TransitionHaltDataOf<"escalation-approval">,
+    escalationRetryReason: string,
+    edgeCount: number,
+    haltNode: PipelineNodeName,
+  ): NodeStep | undefined => {
+    const retryReason = `${escalationRetryReason} ${edgeCount}`;
     const escalationStep = resolveRetryStep(implementModelIdentifier, startingImplementModelIdentifier, sameModelRetrySpent);
     if (escalationStep.decision === "retry-same-model") {
       sameModelRetrySpent = true;
@@ -299,15 +355,19 @@ export async function runTransitionTable(
       return undefined;
     }
     if (escalationStep.decision === "approval-required") {
-      return halt(row.escalationHalt, haltNode, {
-        escalation: {
-          currentModelIdentifier: implementModelIdentifier,
-          nextModelIdentifier: escalationStep.nextModelIdentifier,
-          startingModelIdentifier: startingImplementModelIdentifier,
-          retryReason,
-          retryContextFileName,
-        },
-      });
+      return haltStep(
+        haltForEscalationApproval({
+          ...haltSiteAt(haltNode),
+          haltData: escalationHalt,
+          escalation: {
+            currentModelIdentifier: implementModelIdentifier,
+            nextModelIdentifier: escalationStep.nextModelIdentifier,
+            startingModelIdentifier: startingImplementModelIdentifier,
+            retryReason,
+            retryContextFileName,
+          },
+        }),
+      );
     }
     if (escalationStep.decision === "escalate") {
       escalationEvents.push(`implement ${implementModelIdentifier} → ${escalationStep.nextModelIdentifier} (${retryReason})`);
@@ -316,12 +376,10 @@ export async function runTransitionTable(
     return undefined;
   };
 
-  const takeLoopBack = async (row: TransitionRow, guardMatch: TransitionGuardMatch, node: PipelineNodeName): Promise<NodeStep | undefined> => {
-    if (row.outcome.kind !== "loop-back") throw new Error(`row at ${node} is not a loop-back`);
+  const takeLoopBack = async (row: LoopBackTransitionRow, guardMatch: TransitionGuardMatch, node: PipelineNodeName): Promise<NodeStep | undefined> => {
     const { edgeName } = row.outcome;
     const loopBackEdge = loopBackEdgeNamed(edgeName);
     if (loopBackEdge === undefined) throw new Error(`unknown loop-back edge ${edgeName}`);
-    const haltSiteParts = haltSitePartsOf(guardMatch);
 
     if (row.traversal === "immediate") {
       // The traverse line is written before any escalation, so an approval halt that follows
@@ -330,9 +388,7 @@ export async function runTransitionTable(
         triggerText: guardMatch.triggerText ?? "",
         implementModelIdentifier: traversalModelOf(row),
       });
-      if (!decision.taken) {
-        return halt(decision.halt === "cap" ? row.capHalt : row.unreadableRecordHalt, node, { ...haltSiteParts, decision });
-      }
+      if (!decision.taken) return haltOnRefusedLoopBack(row, decision, node, guardMatch);
       if (row.retryValidationReportHeading !== undefined) {
         writeSpecFile(
           specDirectory,
@@ -342,8 +398,8 @@ export async function runTransitionTable(
       }
       retryContextFileName = row.retryContextFile;
       pendingLoopBackNote = decision.bannerNote;
-      if (row.escalationHalt !== undefined) {
-        const escalationHalt = escalateImplementModel(row, decision.edgeCount, node);
+      if (row.escalationHalt !== undefined && row.escalationRetryReason !== undefined) {
+        const escalationHalt = escalateImplementModel(row.escalationHalt, row.escalationRetryReason, decision.edgeCount, node);
         if (escalationHalt) return escalationHalt;
       }
       return { nextNode: loopBackEdge.toNode };
@@ -353,15 +409,10 @@ export async function runTransitionTable(
     if (row.traversal === "after-emitter-folds-in") {
       const allowance = loopBackAllowance(specDirectory, maximumLoopBacksPerRun, edgeName);
       if (!allowance.taken) {
-        const capReached = allowance.halt === "cap";
-        return halt(capReached ? row.capHalt : row.unreadableRecordHalt, node, {
-          ...haltSiteParts,
-          decision: allowance,
-          roundSkip: capReached && row.capHalt?.offersRoundSkip ? roundSkipOf(node) : undefined,
-        });
+        return haltOnRefusedLoopBack(row, allowance, node, guardMatch, row.capHalt.offersRoundSkip ? roundSkipOf(node) : undefined);
       }
       const webResearchOutputHalt = await runWebResearchSession(loopBackEdge, webQuestions, allowance.bannerNote);
-      if (webResearchOutputHalt) return halt(stageOutputHaltData, node, { decision: { haltReason: webResearchOutputHalt, detailLines: [] } });
+      if (webResearchOutputHalt) return haltOnStageOutputAt(node, webResearchOutputHalt);
       pendingWebResearchTraversal = { row, triggerText: guardMatch.triggerText ?? "" };
       retryContextFileName = row.retryContextFile;
       return { nextNode: node };
@@ -374,9 +425,7 @@ export async function runTransitionTable(
       // every round; at the edge's allowance that re-read is the cap halt.
       for (let roundMatch: TransitionGuardMatch | undefined = guardMatch; roundMatch; roundMatch = evaluateGuard(row)) {
         const allowance = loopBackAllowance(specDirectory, maximumLoopBacksPerRun, edgeName);
-        if (!allowance.taken) {
-          return halt(allowance.halt === "cap" ? row.capHalt : row.unreadableRecordHalt, node, { ...haltSitePartsOf(roundMatch), decision: allowance });
-        }
+        if (!allowance.taken) return haltOnRefusedLoopBack(row, allowance, node, roundMatch);
         const roundOutputHalt =
           (await runWebResearchSession(loopBackEdge, roundMatch.webQuestions ?? [], allowance.bannerNote)) ??
           (await runAgentNode(
@@ -386,12 +435,12 @@ export async function runTransitionTable(
             stageLocation,
             stageResults,
           ));
-        if (roundOutputHalt) return halt(stageOutputHaltData, node, { decision: { haltReason: roundOutputHalt, detailLines: [] } });
+        if (roundOutputHalt) return haltOnStageOutputAt(node, roundOutputHalt);
         const recordedRound = recordLoopBackTraversal(specDirectory, maximumLoopBacksPerRun, edgeName, {
           triggerText: roundMatch.triggerText ?? "",
           implementModelIdentifier: traversalModelOf(row),
         });
-        if (!recordedRound.taken) return halt(row.unreadableTraversalHalt, node, { decision: recordedRound });
+        if (!recordedRound.taken) return haltOnUnreadableTraversal(row, node, recordedRound);
       }
       return undefined;
     }
@@ -400,11 +449,15 @@ export async function runTransitionTable(
 
   // undefined: the node goes on to its next row or phase.
   const applyOutcome = async (row: TransitionRow, guardMatch: TransitionGuardMatch, node: PipelineNodeName): Promise<NodeStep | undefined> => {
+    if (isLoopBackRow(row)) return takeLoopBack(row, guardMatch, node);
     const { outcome } = row;
     if (outcome.kind === "advance") return outcome.toNode === undefined ? undefined : advanceTo(outcome.toNode);
     if (outcome.kind === "end") return { outcome: profile.completedOutcome };
-    if (outcome.kind === "halt") return halt(outcome, node, haltSitePartsOf(guardMatch));
-    if (outcome.kind === "loop-back") return takeLoopBack(row, guardMatch, node);
+    if (outcome.kind === "halt") {
+      return outcome.haltKind === "gate"
+        ? haltStep(haltAtGate({ ...haltSiteAt(node), haltData: outcome, decision: guardMatch.gateHalt, printedHaltOutcome: guardMatch.printedHaltOutcome }))
+        : haltStep(haltForImplementRetry({ ...haltSiteAt(node), haltData: outcome, ...guardReadingOf(guardMatch) }));
+    }
     throw new Error(`row at ${node} has an unknown outcome ${JSON.stringify(outcome)}`);
   };
 
@@ -434,7 +487,7 @@ export async function runTransitionTable(
 
   // specs/0032: once per invocation the second rating may replace the tier in force; it moves
   // at most one rung on its own, and a halt resumes at the node it ran ahead of.
-  const runRequirementsRouting = async (row: TransitionRow, guardMatch: TransitionGuardMatch, node: PipelineNodeName): Promise<NodeStep | undefined> => {
+  const runRequirementsRouting = async (row: RoutingTransitionRow, guardMatch: TransitionGuardMatch, node: PipelineNodeName): Promise<NodeStep | undefined> => {
     requirementsRoutingAsked = true;
     usageLimitResume.resumeNode = node;
     usageLimitResume.resumeFlags = persistentResumeFlags + failureReportRetryFlag(node);
@@ -446,10 +499,12 @@ export async function runTransitionTable(
     if (guardMatch.routingState === "due") {
       const firstTier = runContext.complexityTier;
       runStepTracker.currentStep = requirementsRoutingStepName;
+      const haltOnRouting = (routing: HaltSitePartsByKind["requirements-routing"]["requirementsRouting"]["routing"]): NodeStep =>
+        haltStep(haltOnRequirementsRouting({ ...haltSiteAt(node), haltData: row.routingHalt, requirementsRouting: { routing, firstTier } }));
       const requirementsRouting = await resolveRequirementsTier(specDirectory, executionDirectory, firstTier, stageResults, classifyRequirements);
-      if (requirementsRouting.routing === "failed") return halt(row.routingHalt, node, { requirementsRouting: { routing: requirementsRouting, firstTier } });
+      if (requirementsRouting.routing === "failed") return haltOnRouting(requirementsRouting);
       runContext.requirementsRoutingDecision = requirementsRouting.decision;
-      if (requirementsRouting.routing === "held") return halt(row.routingHalt, node, { requirementsRouting: { routing: requirementsRouting, firstTier } });
+      if (requirementsRouting.routing === "held") return haltOnRouting(requirementsRouting);
       runContext.complexityTier = requirementsRouting.decision.complexityTier;
     }
     // Re-derived once the second rating applies, before implement can have run or escalated.
@@ -518,17 +573,16 @@ export async function runTransitionTable(
       bannerPosition(node),
       loopBackNote,
     );
-    if (stageOutputHalt) return halt(stageOutputHaltData, node, { decision: { haltReason: stageOutputHalt, detailLines: [] } });
+    if (stageOutputHalt) return haltOnStageOutputAt(node, stageOutputHalt);
     // The emitter just folded web-research's answers in: the round finished, so it counts now.
     if (pendingWebResearchTraversal) {
       const { row, triggerText } = pendingWebResearchTraversal;
       pendingWebResearchTraversal = undefined;
-      if (row.outcome.kind !== "loop-back") throw new Error(`pending web-research round from a row that is not a loop-back`);
       const recordedRound = recordLoopBackTraversal(specDirectory, maximumLoopBacksPerRun, row.outcome.edgeName, {
         triggerText,
         implementModelIdentifier: traversalModelOf(row),
       });
-      if (!recordedRound.taken) return halt(row.unreadableTraversalHalt, node, { decision: recordedRound });
+      if (!recordedRound.taken) return haltOnUnreadableTraversal(row, node, recordedRound);
     }
     if (nodeRecord.afterSession === "publish") {
       publishAfterMergeRequest(specDirectory, executionDirectory, publishArchivePath, collaborators.forge);

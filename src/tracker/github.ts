@@ -1,4 +1,5 @@
-import { GithubForge } from "../forge/github.js";
+import { GithubForge, githubIssueViewFields, type GithubIssueViewJson } from "../forge/github.js";
+import { childFailureOutput, keysOf } from "../platform/narrowing.js";
 import { rethrowRunInterruption } from "../platform/runInterruption.js";
 import type { TrackerTicket } from "./tracker.js";
 import { ForgeIssueTracker } from "./forgeIssueTracker.js";
@@ -38,10 +39,38 @@ const githubRelationParts = {
 
 type GithubRelationField = keyof typeof githubRelationParts;
 
+// gh's issue relation fields and GitHub's REST issue objects, as far as they are read.
+interface GithubRelatedNodeJson {
+  url?: string;
+  number?: number;
+  title?: string;
+  repository?: { nameWithOwner?: string; name?: string; owner?: { login?: string } };
+}
+
+interface GithubConnectionJson {
+  nodes?: GithubRelatedNodeJson[];
+  totalCount?: number;
+}
+
+interface GithubRelationFieldsJson {
+  parent?: GithubRelatedNodeJson | null;
+  subIssues?: GithubConnectionJson;
+  blockedBy?: GithubConnectionJson;
+  blocking?: GithubConnectionJson;
+  closedByPullRequestsReferences?: GithubRelatedNodeJson[];
+}
+
+interface GithubCommentJson {
+  user?: { login?: string } | null;
+  created_at?: string;
+  body?: string | null;
+  html_url?: string;
+}
+
 const githubCommentPageSize = 100;
 
 function isUnknownJsonFieldRejection(readError: unknown): boolean {
-  return String((readError as { stderr?: unknown } | undefined)?.stderr ?? "").includes("Unknown JSON field");
+  return childFailureOutput(readError).standardError.includes("Unknown JSON field");
 }
 
 // owner/repo#N for an issue or pull request URL: one number space per repository.
@@ -52,22 +81,21 @@ function githubCanonicalKey(url: string): string | undefined {
 
 // Older gh releases reject the newer --json fields outright (AC8e). One field at a time then
 // costs only the parts that release lacks; a rejection is deterministic, so it is not retried.
-function githubRelationFields(repositoryDirectory: string, ticketUrl: string): Partial<Record<GithubRelationField, any>> {
-  const relationFields = Object.keys(githubRelationParts) as GithubRelationField[];
+function githubRelationFields(repositoryDirectory: string, ticketUrl: string): GithubRelationFieldsJson {
+  const relationFields = keysOf(githubRelationParts);
   const readFields = (requestedFields: GithubRelationField[]) =>
-    readTrackerJson("gh", ["issue", "view", ticketUrl, "--json", requestedFields.join(",")], repositoryDirectory, isUnknownJsonFieldRejection);
+    readTrackerJson<GithubRelationFieldsJson>("gh", ["issue", "view", ticketUrl, "--json", requestedFields.join(",")], repositoryDirectory, isUnknownJsonFieldRejection);
   try {
     return readFields(relationFields);
   } catch (relationsError) {
     rethrowRunInterruption(relationsError, "issue fetch");
-    const fieldValues: Partial<Record<GithubRelationField, any>> = {};
+    const fieldValues: GithubRelationFieldsJson = {};
     for (const relationField of relationFields) {
       if (!isUnknownJsonFieldRejection(relationsError)) {
         announceUnfetchablePart(githubRelationParts[relationField]);
         continue;
       }
-      const fieldValue = readContextPart(githubRelationParts[relationField], () => readFields([relationField])[relationField]);
-      if (fieldValue !== undefined) fieldValues[relationField] = fieldValue;
+      Object.assign(fieldValues, readContextPart(githubRelationParts[relationField], () => readFields([relationField])));
     }
     return fieldValues;
   }
@@ -76,11 +104,11 @@ function githubRelationFields(repositoryDirectory: string, ticketUrl: string): P
 // gh's comment export carries no total and an undocumented page cap, so the newest 50 come from
 // REST pages located by the issue's comment count — at most two pages.
 function githubComments(repositoryDirectory: string, issueApiPath: string): { fetchedComments: FetchedComment[]; commentTotal: number } {
-  const commentTotal = Number(readTrackerJson("gh", ["api", issueApiPath], repositoryDirectory).comments ?? 0);
+  const commentTotal = Number(readTrackerJson<{ comments?: number }>("gh", ["api", issueApiPath], repositoryDirectory).comments ?? 0);
   const firstWantedIndex = Math.max(0, commentTotal - maximumRecordedComments);
   const fetchedComments: FetchedComment[] = [];
   for (let page = Math.floor(firstWantedIndex / githubCommentPageSize) + 1; (page - 1) * githubCommentPageSize < commentTotal; page++) {
-    const pageComments: any[] = readTrackerJson(
+    const pageComments = readTrackerJson<GithubCommentJson[]>(
       "gh",
       ["api", `${issueApiPath}/comments?per_page=${githubCommentPageSize}&page=${page}`],
       repositoryDirectory,
@@ -95,8 +123,8 @@ function githubComments(repositoryDirectory: string, issueApiPath: string): { fe
 }
 
 function fetchGithubTicket(repositoryDirectory: string, ticketReference: string): TrackerTicket {
-  const issueJson = readTrackerJson("gh", ["issue", "view", ticketReference, "--json", "number,title,body,url"], repositoryDirectory);
-  const ticketUrl: string = issueJson.url;
+  const issueJson = readTrackerJson<GithubIssueViewJson>("gh", ["issue", "view", ticketReference, "--json", githubIssueViewFields], repositoryDirectory);
+  const ticketUrl = issueJson.url;
   const baseTicket: TrackerTicket = {
     trackerType: "github",
     ticketReference: `#${issueJson.number}`,
@@ -114,17 +142,19 @@ function fetchGithubTicket(repositoryDirectory: string, ticketReference: string)
   ) ?? { fetchedComments: [], commentTotal: 0 };
   const relationFields = githubRelationFields(repositoryDirectory, ticketUrl);
 
-  const candidateOf = (relation: string, node: any, pathKind: "issues" | "pull"): RelatedTicketCandidate | undefined => {
-    const nodeRepository = node?.repository?.nameWithOwner ?? (node?.repository?.owner?.login && `${node.repository.owner.login}/${node.repository.name}`);
-    const url: string | undefined = node?.url ?? (nodeRepository && node?.number && `${ticketOrigin}/${nodeRepository}/${pathKind}/${node.number}`);
+  const candidateOf = (relation: string, node: GithubRelatedNodeJson | null | undefined, pathKind: "issues" | "pull"): RelatedTicketCandidate | undefined => {
+    if (!node) return undefined;
+    const repositoryOwner = node.repository?.owner?.login;
+    const nodeRepository = node.repository?.nameWithOwner ?? (repositoryOwner ? `${repositoryOwner}/${node.repository?.name}` : undefined);
+    const url = node.url ?? (nodeRepository && node.number ? `${ticketOrigin}/${nodeRepository}/${pathKind}/${node.number}` : undefined);
     const canonicalKey = url && githubCanonicalKey(url);
     if (!url || !canonicalKey) return undefined;
     return { relation, canonicalKey, reference: projectRelativeReference(canonicalKey, ticketRepository), url, title: node.title };
   };
-  const candidatesOf = (relation: string, nodes: any[] | undefined, pathKind: "issues" | "pull") =>
+  const candidatesOf = (relation: string, nodes: GithubRelatedNodeJson[] | undefined, pathKind: "issues" | "pull") =>
     (nodes ?? []).flatMap((node) => candidateOf(relation, node, pathKind) ?? []);
-  const connectionNodes = (connection: any): any[] => connection?.nodes ?? [];
-  const unlistedCount = (connection: any) => Math.max(0, (connection?.totalCount ?? 0) - connectionNodes(connection).length);
+  const connectionNodes = (connection: GithubConnectionJson | undefined) => connection?.nodes ?? [];
+  const unlistedCount = (connection: GithubConnectionJson | undefined) => Math.max(0, (connection?.totalCount ?? 0) - connectionNodes(connection).length);
 
   const issueUrlPattern = new RegExp(`${escapedForPattern(ticketOrigin)}/([\\w.-]+/[\\w.-]+)/issues/(\\d+)`, "g");
   const mentionTexts = [baseTicket.body, ...fetchedComments.map((comment) => comment.body)];
@@ -143,7 +173,7 @@ function fetchGithubTicket(repositoryDirectory: string, ticketReference: string)
     ticketKey,
     fetchedComments,
     commentTotal,
-    parent: relationFields.parent ? candidateOf("parent", relationFields.parent, "issues") : undefined,
+    parent: candidateOf("parent", relationFields.parent, "issues"),
     candidates: {
       children,
       childTotal: relationFields.subIssues?.totalCount ?? children.length,
@@ -157,7 +187,7 @@ function fetchGithubTicket(repositoryDirectory: string, ticketReference: string)
     },
     readFullTicket: (candidate) => {
       const viewCommand = candidate.url.includes("/pull/") ? "pr" : "issue";
-      const relatedJson = readTrackerJson("gh", [viewCommand, "view", candidate.url, "--json", "number,title,body,url"], repositoryDirectory);
+      const relatedJson = readTrackerJson<Partial<GithubIssueViewJson>>("gh", [viewCommand, "view", candidate.url, "--json", githubIssueViewFields], repositoryDirectory);
       return { title: relatedJson.title ?? "", body: relatedJson.body ?? "" };
     },
     trackerRemoteLinks: [],

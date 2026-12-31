@@ -76,7 +76,7 @@ function readObservationsLogLines(): (ObservationLogEntry | ObservationFiledMark
   for (const rawLine of readFileSync(logFilePath, "utf8").split("\n")) {
     if (rawLine.trim() === "") continue;
     try {
-      const parsedLine = JSON.parse(rawLine) as ObservationLogEntry | ObservationFiledMark;
+      const parsedLine: ObservationLogEntry | ObservationFiledMark = JSON.parse(rawLine);
       if (parsedLine.kind === "observation" || parsedLine.kind === "filed") logLines.push(parsedLine);
     } catch {
       // A torn or hand-mangled line is skipped rather than hiding every other entry.
