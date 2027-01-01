@@ -489,7 +489,9 @@ test("review banners show the round number and implement banners the review → 
   });
   const reviewBanners = bannerLines(run, "review");
   assert.equal(reviewBanners.length, 3, describeRun(run));
-  reviewBanners.forEach((banner, roundIndex) => assert.match(banner, new RegExp(`round ${roundIndex + 1}\\b`), banner));
+  reviewBanners.forEach((banner, roundIndex) => {
+    assert.match(banner, new RegExp(`round ${roundIndex + 1}\\b`), banner);
+  });
   const implementBanners = bannerLines(run, "implement");
   assert.match(implementBanners[1], /review→implement 1\/2 · run 1\/5/);
   assert.match(implementBanners[2], /review→implement 2\/2 · run 2\/5/);

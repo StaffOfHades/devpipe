@@ -317,7 +317,9 @@ export function retirePreviousReview(specDirectory: string): string[] {
   if (roundFileNames.length === 0) return [];
   const roundNumber = highestRetiredReviewRound(specDirectory) + 1;
   const retiredFileNames = roundFileNames.map((fileName) => fileName.replace(/\.md$/, `-round-${roundNumber}.md`));
-  roundFileNames.forEach((fileName, index) => renameSync(join(specDirectory, fileName), join(specDirectory, retiredFileNames[index])));
+  roundFileNames.forEach((fileName, index) => {
+    renameSync(join(specDirectory, fileName), join(specDirectory, retiredFileNames[index]));
+  });
   commitAllSpecChanges(specDirectory, `devpipe: retire review round ${roundNumber} as ${retiredFileNames.join(", ")}`);
   return retiredFileNames;
 }

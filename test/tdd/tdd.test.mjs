@@ -551,6 +551,7 @@ test("AC2a: a marked test declared in a loop is one marker, confirmed once howev
   const loopedTests =
     'import { test } from "node:test";\nimport assert from "node:assert/strict";\nconst averageModulePath = "../src/average.js";\n\n' +
     "for (const [numbers, expected] of [[[2, 4, 6], 4], [[5], 5], [[1, 2], 1.5]]) {\n" +
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the string is the source of a test file, template literal included
     "  test(`average of ${numbers}`, { todo: true }, async () => {\n    const { average } = await import(averageModulePath);\n    assert.equal(average(numbers), expected);\n  });\n}\n";
   const confirmed = nodeTestRepository();
   tddCheckpoint(confirmed.repositoryDirectory, "test/average.test.js", loopedTests);

@@ -510,7 +510,7 @@ async function runPipelineEval(
   }
 
   const runLog = readCapturedRunLogEntry(runLogCapturePath);
-  const outcomeMatched = runLog !== null && runLog.outcome.startsWith(evalDefinition.expectedOutcomePrefix);
+  const outcomeMatched = runLog?.outcome.startsWith(evalDefinition.expectedOutcomePrefix) ?? false;
 
   const expectedVerdict = evalDefinition.kind === "stage" ? evalDefinition.expectedVerdict : undefined;
   let verdictMatched: boolean | null = null;

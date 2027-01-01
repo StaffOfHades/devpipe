@@ -691,7 +691,7 @@ function parseCurlArguments(cliArguments) {
 
 function jiraIssueJson(fixture, issueKey, requestedFields) {
   const issue = fixture.jira.issues[issueKey];
-  const comments = (issue.comments ?? []).map((comment) => jiraCommentJson(fixture, issueKey, comment));
+  const comments = (issue.comments ?? []).map((comment) => jiraCommentJson(issueKey, comment));
   const embeddedLimit = fixture.jira.embeddedCommentLimit ?? comments.length;
   const allFields = {
     summary: issue.summary,
@@ -734,7 +734,7 @@ function jiraIssueJson(fixture, issueKey, requestedFields) {
   return { id: `10${issueKey.split("-")[1]}`, key: issueKey, self: `${process.env.JIRA_BASE_URL}/rest/api/2/issue/${issueKey}`, fields };
 }
 
-function jiraCommentJson(fixture, issueKey, comment) {
+function jiraCommentJson(issueKey, comment) {
   return {
     id: String(comment.id),
     self: `${process.env.JIRA_BASE_URL}/rest/api/2/issue/${issueKey}/comment/${comment.id}`,
@@ -790,7 +790,7 @@ function jiraResponse(fixture, method, url, requestData) {
       })),
     };
   }
-  const comments = (issue.comments ?? []).map((comment) => jiraCommentJson(fixture, issueKey, comment));
+  const comments = (issue.comments ?? []).map((comment) => jiraCommentJson(issueKey, comment));
   comments.sort((left, right) => left.created.localeCompare(right.created));
   if (searchParameters.orderBy === "-created") comments.reverse();
   const pageLimit = fixture.jira.commentPageLimit ?? 5000;

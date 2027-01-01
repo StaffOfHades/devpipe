@@ -62,7 +62,7 @@ async function runThroughSummaryStep(runOptions) {
       issueReference: "#27",
       ticketContextRecord: summaryTriggeredRecord,
       ...runOptions,
-      askTicketSummary: async (summaryPrompt, workingDirectory) => {
+      askTicketSummary: async (_summaryPrompt, workingDirectory) => {
         const specDirectory = join(
           workingDirectory,
           "specs",

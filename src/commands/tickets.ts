@@ -164,8 +164,8 @@ export async function proposeTicketBreakdown(
     conversationalOnTerminal: interactiveEnabled,
     pinnedComplexityTier,
     buildPrompt: (ticketsStageDefinition, runInteractively) =>
-      runInteractively
-        ? ticketsStageDefinition.buildInteractivePrompt!(documentDirectory, documentPath)
+      runInteractively && ticketsStageDefinition.buildInteractivePrompt
+        ? ticketsStageDefinition.buildInteractivePrompt(documentDirectory, documentPath)
         : ticketsStageDefinition.buildPrompt(documentDirectory, documentPath),
     reportOutcome: () => {
       const ticketsFilePath = join(documentDirectory, ticketsFileName);

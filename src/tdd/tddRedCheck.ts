@@ -170,7 +170,7 @@ function nodeResultProblems(resultsPath: string, repositoryDirectory: string, ro
   const judge = (nestedResult: NestedNodeResult, insideTodoSuite: boolean): void => {
     const { result } = nestedResult;
     if (result.suite) {
-      nestedResult.subtestResults.forEach((subtestResult) => judge(subtestResult, insideTodoSuite || result.todo));
+      for (const subtestResult of nestedResult.subtestResults) judge(subtestResult, insideTodoSuite || result.todo);
       return;
     }
     const relativePath = result.file ? relative(repositoryRoot, canonicalPath(result.file.replace(/^file:\/\//, ""))) : "";
@@ -200,9 +200,9 @@ function nodeResultProblems(resultsPath: string, repositoryDirectory: string, ro
       return;
     }
     if (result.outcome === "fail" && !result.todo && !result.skip) problems.push(`${place} fails and is not a tdd test`);
-    nestedResult.subtestResults.forEach((subtestResult) => judge(subtestResult, insideTodoSuite));
+    for (const subtestResult of nestedResult.subtestResults) judge(subtestResult, insideTodoSuite);
   };
-  nestedNodeResults(results).forEach((nestedResult) => judge(nestedResult, false));
+  for (const nestedResult of nestedNodeResults(results)) judge(nestedResult, false);
   if (reportedMarkerLines.size < markedTestCount) {
     problems.push(
       `only ${reportedMarkerLines.size} of ${markedTestCount} marked node:test tests were reported — the rest were not collected or not run`,

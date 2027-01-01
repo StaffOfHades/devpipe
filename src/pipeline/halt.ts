@@ -92,7 +92,7 @@ interface ValidationReportHaltFields {
   validationReportHeading?: string;
 }
 
-type NoHaltFields = {};
+type NoHaltFields = Record<never, never>;
 
 // What a row writes beside each kind's name; a field another kind reads is a type error.
 interface HaltFieldsByKind {
