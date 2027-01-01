@@ -197,7 +197,32 @@ const misplacedHaltKindTables = {
   },
 };
 
-for (const [tableDescription, { transitionTable, refusal }] of Object.entries(misplacedHaltKindTables)) {
+// A row's outcome reads parts of its guard's match; a guard that never hands that part is
+// refused at resolution, where it used to print a gate halt with no decision or write an
+// empty trigger and failure report.
+const regardedRow = (row, guard) => ({ ...row, guard });
+const mispairedGuardTables = {
+  "a gate halt on a guard that hands no decision": {
+    transitionTable: pipelineTransitionTable.map((row) => (row.outcome.haltKind === "gate" && row.fromNode === "plan" ? regardedRow(row, "always") : row)),
+    refusal: /guard always hands a plain match, and this row's outcome reads gate or printed-halt/,
+  },
+  "a validation loop-back on a guard without a failure report": {
+    transitionTable: pipelineTransitionTable.map((row) =>
+      row.outcome.edgeName === "validate→implement" ? regardedRow(row, "review-requested-changes") : row,
+    ),
+    refusal: /guard review-requested-changes hands a trigger match, and this row's outcome reads validation-failure/,
+  },
+  "a web-research round on a guard without questions": {
+    transitionTable: pipelineTransitionTable.map((row) => (row.traversal === "after-emitter-folds-in" ? regardedRow(row, "validation-failed") : row)),
+    refusal: /guard validation-failed hands a validation-failure match, and this row's outcome reads web-questions/,
+  },
+  "a routing row on a guard without a routing state": {
+    transitionTable: pipelineTransitionTable.map((row) => (row.phase === "routing" ? regardedRow(row, "always") : row)),
+    refusal: /guard always hands a plain match, and this row's outcome reads routing/,
+  },
+};
+
+for (const [tableDescription, { transitionTable, refusal }] of Object.entries({ ...misplacedHaltKindTables, ...mispairedGuardTables })) {
   test(`${tableDescription} fails table resolution before any node runs`, async () => {
     const run = await runDevpipe({ transitionTable });
     assert.match(run.settledError?.message ?? "", refusal);

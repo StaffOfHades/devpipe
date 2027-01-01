@@ -51,7 +51,13 @@ import {
   transitionPhases,
   transitionRunModes,
   type TransitionGuardContext,
+  type GuardMatchKind,
   type TransitionGuardMatch,
+  type TransitionGuardMatchOf,
+  guardMatchKinds,
+  guardMatchKindsRowReads,
+  isGuardMatchOfKind,
+  triggerMatchKinds,
   type TransitionPhase,
   type DeferredLoopBackRow,
   type LoopBackTransitionRow,
@@ -164,6 +170,13 @@ function assertResolvableTable(transitionTable: readonly UncheckedTransitionRow[
       const slotHalt = row[slotName];
       if (slotHalt !== undefined && slotHalt.haltKind !== slotHaltKind) refuse(`${slotName} is a ${slotHaltKind} halt, not ${slotHalt.haltKind}`);
     }
+    // A guard that never supplies the part a row's outcome reads would print a halt or write a
+    // traverse line with a hole in it.
+    const matchKindsRead = guardMatchKindsRowReads(row);
+    const matchKindHanded = guardMatchKinds[row.guard];
+    if (matchKindsRead !== undefined && !isOneOf(matchKindsRead, matchKindHanded)) {
+      refuse(`guard ${row.guard} hands a ${matchKindHanded} match, and this row's outcome reads ${matchKindsRead.join(" or ")}`);
+    }
     // Publish runs in the node's action, ahead of its marker, exit and edge rows: a row there that
     // can stop the run or send it back would decide after the push and the merge request, and its
     // resume would publish again. An edge row that advances or ends decides nothing, so it stays.
@@ -273,7 +286,20 @@ export async function runTransitionTable(
 
   const haltStep = (haltOutcome: string): NodeStep => ({ outcome: haltOutcome });
 
-  const guardReadingOf = ({ guardDetailLines, failureReport }: TransitionGuardMatch) => ({ guardDetailLines, failureReport });
+  // What a halt may print or rewrite of the match; a kind without the part hands none.
+  const guardReadingOf = (guardMatch: TransitionGuardMatch) => ({
+    guardDetailLines: "guardDetailLines" in guardMatch ? guardMatch.guardDetailLines : undefined,
+    failureReport: "failureReport" in guardMatch ? guardMatch.failureReport : undefined,
+  });
+
+  // assertResolvableTable already refused a row whose guard hands another kind than its outcome
+  // reads, so a throw here is a defect in that check, never a table's.
+  const matchOfKind = <Kinds extends GuardMatchKind>(row: TransitionRow, guardMatch: TransitionGuardMatch, matchKinds: readonly Kinds[]): TransitionGuardMatchOf<Kinds> => {
+    if (!isGuardMatchOfKind(guardMatch, matchKinds)) {
+      throw new Error(`guard ${row.guard} at ${row.fromNode} hands a ${guardMatch.matchKind} match, and its row reads ${matchKinds.join(" or ")}`);
+    }
+    return guardMatch;
+  };
 
   // edges.md refused the traversal: at an allowance, or unreadable.
   const haltOnRefusedLoopBack = (
@@ -332,8 +358,8 @@ export async function runTransitionTable(
     const nodeAfterEmitter = forwardRow?.outcome.kind === "advance" ? forwardRow.outcome.toNode : undefined;
     if (nodeAfterEmitter === undefined) return undefined;
     for (const exitRow of rowsAt(emitterNode, "exit")) {
-      const emitterExitHalt = evaluateGuard(exitRow)?.gateHalt;
-      if (emitterExitHalt) return { nodeAfterEmitter, emitterExitHalt };
+      const exitMatch = evaluateGuard(exitRow);
+      if (exitMatch?.matchKind === "gate") return { nodeAfterEmitter, emitterExitHalt: exitMatch.gateHalt };
     }
     return { nodeAfterEmitter };
   };
@@ -384,7 +410,7 @@ export async function runTransitionTable(
       // The traverse line is written before any escalation, so an approval halt that follows
       // never loses it and its resume never repeats it.
       const decision = loopBackDecision(specDirectory, maximumLoopBacksPerRun, edgeName, {
-        triggerText: guardMatch.triggerText ?? "",
+        triggerText: matchOfKind(row, guardMatch, triggerMatchKinds).triggerText,
         implementModelIdentifier: traversalModelOf(row),
       });
       if (!decision.taken) return haltOnRefusedLoopBack(row, decision, node, guardMatch);
@@ -392,7 +418,7 @@ export async function runTransitionTable(
         writeSpecFile(
           specDirectory,
           validationFileName,
-          `${row.retryValidationReportHeading.replace("{edgeCount}", String(decision.edgeCount))}\n\n${guardMatch.failureReport ?? ""}\n`,
+          `${row.retryValidationReportHeading.replace("{edgeCount}", String(decision.edgeCount))}\n\n${matchOfKind(row, guardMatch, ["validation-failure"]).failureReport}\n`,
         );
       }
       retryContextFileName = row.retryContextFile;
@@ -404,15 +430,15 @@ export async function runTransitionTable(
       return { nextNode: loopBackEdge.toNode };
     }
 
-    const webQuestions = guardMatch.webQuestions ?? [];
+    const webQuestionsMatch = matchOfKind(row, guardMatch, ["web-questions"]);
     if (row.traversal === "after-emitter-folds-in") {
       const allowance = loopBackAllowance(specDirectory, maximumLoopBacksPerRun, edgeName);
       if (!allowance.taken) {
         return haltOnRefusedLoopBack(row, allowance, node, guardMatch, row.capHalt.offersRoundSkip ? roundSkipOf(node) : undefined);
       }
-      const webResearchOutputHalt = await runWebResearchSession(loopBackEdge, webQuestions, allowance.bannerNote);
+      const webResearchOutputHalt = await runWebResearchSession(loopBackEdge, webQuestionsMatch.webQuestions, allowance.bannerNote);
       if (webResearchOutputHalt) return haltOnStageOutputAt(node, webResearchOutputHalt);
-      pendingWebResearchTraversal = { row, triggerText: guardMatch.triggerText ?? "" };
+      pendingWebResearchTraversal = { row, triggerText: webQuestionsMatch.triggerText };
       retryContextFileName = row.retryContextFile;
       return { nextNode: node };
     }
@@ -422,11 +448,15 @@ export async function runTransitionTable(
       if (!emitterDefinition.buildRetryPrompt) throw new Error(`${node} emits a web-research round but has no retry prompt`);
       // The emitter's exit gate does not look at NEEDS-WEB, so the lines are read again after
       // every round; at the edge's allowance that re-read is the cap halt.
-      for (let roundMatch: TransitionGuardMatch | undefined = guardMatch; roundMatch; roundMatch = evaluateGuard(row)) {
+      const nextRoundMatch = () => {
+        const rereadMatch = evaluateGuard(row);
+        return rereadMatch === undefined ? undefined : matchOfKind(row, rereadMatch, ["web-questions"]);
+      };
+      for (let roundMatch: typeof webQuestionsMatch | undefined = webQuestionsMatch; roundMatch; roundMatch = nextRoundMatch()) {
         const allowance = loopBackAllowance(specDirectory, maximumLoopBacksPerRun, edgeName);
         if (!allowance.taken) return haltOnRefusedLoopBack(row, allowance, node, roundMatch);
         const roundOutputHalt =
-          (await runWebResearchSession(loopBackEdge, roundMatch.webQuestions ?? [], allowance.bannerNote)) ??
+          (await runWebResearchSession(loopBackEdge, roundMatch.webQuestions, allowance.bannerNote)) ??
           (await runAgentNode(
             node,
             modelForStageAtTier(emitterDefinition.stageName, runContext.complexityTier),
@@ -436,7 +466,7 @@ export async function runTransitionTable(
           ));
         if (roundOutputHalt) return haltOnStageOutputAt(node, roundOutputHalt);
         const recordedRound = recordLoopBackTraversal(specDirectory, maximumLoopBacksPerRun, edgeName, {
-          triggerText: roundMatch.triggerText ?? "",
+          triggerText: roundMatch.triggerText,
           implementModelIdentifier: traversalModelOf(row),
         });
         if (!recordedRound.taken) return haltOnUnreadableTraversal(row, node, recordedRound);
@@ -453,9 +483,14 @@ export async function runTransitionTable(
     if (outcome.kind === "advance") return outcome.toNode === undefined ? undefined : advanceTo(outcome.toNode);
     if (outcome.kind === "end") return { outcome: profile.completedOutcome };
     if (outcome.kind === "halt") {
-      return outcome.haltKind === "gate"
-        ? haltStep(haltAtGate({ ...haltSiteAt(node), haltData: outcome, decision: guardMatch.gateHalt, printedHaltOutcome: guardMatch.printedHaltOutcome }))
-        : haltStep(haltForImplementRetry({ ...haltSiteAt(node), haltData: outcome, ...guardReadingOf(guardMatch) }));
+      if (outcome.haltKind !== "gate") return haltStep(haltForImplementRetry({ ...haltSiteAt(node), haltData: outcome, ...guardReadingOf(guardMatch) }));
+      const gateMatch = matchOfKind(row, guardMatch, ["gate", "printed-halt"]);
+      const gateSite = { ...haltSiteAt(node), haltData: outcome };
+      return haltStep(
+        gateMatch.matchKind === "gate"
+          ? haltAtGate({ ...gateSite, decision: gateMatch.gateHalt })
+          : haltAtGate({ ...gateSite, printedHaltOutcome: gateMatch.printedHaltOutcome }),
+      );
     }
     throw new Error(`row at ${node} has an unknown outcome ${JSON.stringify(outcome)}`);
   };
@@ -490,12 +525,13 @@ export async function runTransitionTable(
     requirementsRoutingAsked = true;
     usageLimitResume.resumeNode = node;
     usageLimitResume.resumeFlags = persistentResumeFlags + failureReportRetryFlag(node);
-    if (guardMatch.routingState === "hand-edited") {
+    const { routingState } = matchOfKind(row, guardMatch, ["routing"]);
+    if (routingState === "hand-edited") {
       // The tier in force was read before plan ran, so an edit made during plan is applied here.
       runContext.complexityTier = parseComplexityTier(readSpecArtifact(specDirectory, complexityFileName));
       console.log(`route: ${runContext.complexityTier} binds — complexity.md was edited by hand, so no second rating is asked`);
     }
-    if (guardMatch.routingState === "due") {
+    if (routingState === "due") {
       const firstTier = runContext.complexityTier;
       runStepTracker.currentStep = requirementsRoutingStepName;
       const haltOnRouting = (routing: HaltSitePartsByKind["requirements-routing"]["requirementsRouting"]["routing"]): NodeStep =>

@@ -152,8 +152,8 @@ interface GuardReading {
 // What the interpreter hands each kind beside the row's data: the parts that kind reads.
 export interface HaltSitePartsByKind {
   // Review's gate prints its own halt (reviewGate.ts) and hands the outcome; every other gate
-  // hands its decision. Which one a guard produced is known only when the row is read.
-  gate: { decision?: TransitionHaltDecision; printedHaltOutcome?: string };
+  // hands its decision.
+  gate: { decision: TransitionHaltDecision } | { printedHaltOutcome: string };
   "stage-output": { decision: TransitionHaltDecision };
   "loop-back-cap": GuardReading & { decision: TransitionHaltDecision; roundSkip?: WebResearchRoundSkip };
   "unreadable-record": GuardReading & { decision: TransitionHaltDecision };
@@ -238,8 +238,8 @@ function webResearchRoundSkipLines(haltSite: TransitionHaltSite<"loop-back-cap">
 // A node's entry or exit gate. Review's gate prints its own halt (reviewGate.ts), so its
 // outcome passes through.
 export function haltAtGate(haltSite: TransitionHaltSite<"gate">): string {
-  if (haltSite.printedHaltOutcome !== undefined) return haltSite.printedHaltOutcome;
-  const decision = requiredPart(haltSite.decision, "gate decision", haltSite);
+  if ("printedHaltOutcome" in haltSite) return haltSite.printedHaltOutcome;
+  const { decision } = haltSite;
   return haltAt(haltSite, decision.haltReason, decision.detailLines, decision.resumeNode ?? haltSite.haltNode);
 }
 

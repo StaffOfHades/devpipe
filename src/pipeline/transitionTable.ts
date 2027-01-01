@@ -1,4 +1,4 @@
-import { keysOf } from "../platform/narrowing.js";
+import { isOneOf, keysOf } from "../platform/narrowing.js";
 import { complexityTiers, type ComplexityTier } from "../routing/router.js";
 import { pipelineStages } from "../stage/stages.js";
 import { requirementsRoutingState } from "../routing/tierResolution.js";
@@ -153,14 +153,38 @@ export interface UncheckedTransitionRow extends TransitionRowShared {
   escalationHalt?: TransitionHaltData;
 }
 
-export interface TransitionGuardMatch {
-  gateHalt?: NodeHaltDecision;
-  printedHaltOutcome?: string;
-  guardDetailLines?: string[];
-  failureReport?: string;
-  triggerText?: string;
-  webQuestions?: string[];
-  routingState?: "due" | "settled" | "hand-edited";
+// What a loop-back traverse line and a halt's detail lines read of the guard that sent them.
+interface TriggerReading {
+  triggerText: string;
+  guardDetailLines: string[];
+}
+
+// What a matching guard hands over, by kind: a row reads only the kinds its outcome can use
+// (guardMatchKindsRowReads), checked when the table is resolved.
+export interface GuardMatchPartsByKind {
+  plain: object;
+  gate: { gateHalt: NodeHaltDecision };
+  // Review's gate prints its own halt (reviewGate.ts) and hands the outcome.
+  "printed-halt": { printedHaltOutcome: string };
+  trigger: TriggerReading;
+  "validation-failure": TriggerReading & { failureReport: string };
+  "web-questions": TriggerReading & { webQuestions: string[] };
+  routing: { routingState: ReturnType<typeof requirementsRoutingState> };
+}
+
+export type GuardMatchKind = keyof GuardMatchPartsByKind;
+
+export type TransitionGuardMatch = {
+  [Kind in GuardMatchKind]: { matchKind: Kind } & GuardMatchPartsByKind[Kind];
+}[GuardMatchKind];
+
+export type TransitionGuardMatchOf<Kinds extends GuardMatchKind> = Extract<TransitionGuardMatch, { matchKind: Kinds }>;
+
+export function isGuardMatchOfKind<Kinds extends GuardMatchKind>(
+  guardMatch: TransitionGuardMatch,
+  matchKinds: readonly Kinds[],
+): guardMatch is TransitionGuardMatchOf<Kinds> {
+  return isOneOf(matchKinds, guardMatch.matchKind);
 }
 
 export interface TransitionGuardContext {
@@ -181,8 +205,10 @@ export interface TransitionGuardContext {
 // never advances on a guess.
 export type TransitionGuard = (guardContext: TransitionGuardContext) => TransitionGuardMatch | undefined;
 
-function gateMatch(gateHalt: NodeHaltDecision | undefined): TransitionGuardMatch | undefined {
-  return gateHalt ? { gateHalt } : undefined;
+const plainMatch: TransitionGuardMatchOf<"plain"> = { matchKind: "plain" };
+
+function gateMatch(gateHalt: NodeHaltDecision | undefined): TransitionGuardMatchOf<"gate"> | undefined {
+  return gateHalt ? { matchKind: "gate", gateHalt } : undefined;
 }
 
 function validationOutcomeOf(guardContext: TransitionGuardContext): NonNullable<TransitionGuardContext["validationOutcome"]> {
@@ -192,38 +218,46 @@ function validationOutcomeOf(guardContext: TransitionGuardContext): NonNullable<
   return guardContext.validationOutcome;
 }
 
-function failedValidationMatch(validationOutcome: ValidationOutcome): TransitionGuardMatch {
+function failedValidationMatch(validationOutcome: ValidationOutcome): TransitionGuardMatchOf<"validation-failure"> {
   return {
+    matchKind: "validation-failure",
     failureReport: validationOutcome.failureReport,
     guardDetailLines: [validationOutcome.failureReport],
     triggerText: validationOutcome.failingCheckNames.join(", "),
   };
 }
 
-export type TransitionGuardKey =
-  | "always"
-  | "complexity-tier-is"
-  | "plan-open-questions"
-  | "solution-undecided"
-  | "tdd-cannot-run-tests"
-  | "tdd-plan-unsettled"
-  | "tdd-tests-not-red"
-  | "implement-open-questions"
-  | "unanswered-web-questions"
-  | "review-gate"
-  | "review-approved"
-  | "review-requested-changes"
-  | "validation-passed"
-  | "validation-repeats-previous-failure"
-  | "validation-failed"
-  | "requirements-rating-not-asked"
-  | "requirements-rating-not-asked-after-from-node";
+// The kind of match each guard hands over: the guard registry is typed by it, and the table
+// validator reads it to refuse a row whose outcome reads a part its guard never supplies.
+export const guardMatchKinds = {
+  always: "plain",
+  "complexity-tier-is": "plain",
+  "plan-open-questions": "gate",
+  "solution-undecided": "gate",
+  "tdd-cannot-run-tests": "gate",
+  "tdd-plan-unsettled": "gate",
+  "tdd-tests-not-red": "gate",
+  "implement-open-questions": "gate",
+  "unanswered-web-questions": "web-questions",
+  "review-gate": "printed-halt",
+  "review-approved": "plain",
+  "review-requested-changes": "trigger",
+  "validation-passed": "plain",
+  "validation-repeats-previous-failure": "validation-failure",
+  "validation-failed": "validation-failure",
+  "requirements-rating-not-asked": "routing",
+  "requirements-rating-not-asked-after-from-node": "routing",
+} as const satisfies Record<string, GuardMatchKind>;
+
+export type TransitionGuardKey = keyof typeof guardMatchKinds;
 
 // A guard key names its check and never resolves it by the row's node, so a row cloned onto
 // another node runs the same check there. The NEEDS-WEB guard reads the emitter's own document.
-export const transitionGuards: Record<TransitionGuardKey, TransitionGuard> = {
-  always: () => ({}),
-  "complexity-tier-is": ({ row, complexityTier }) => (row.complexityTier === complexityTier ? {} : undefined),
+export const transitionGuards: {
+  [Key in TransitionGuardKey]: (guardContext: TransitionGuardContext) => TransitionGuardMatchOf<(typeof guardMatchKinds)[Key]> | undefined;
+} = {
+  always: () => plainMatch,
+  "complexity-tier-is": ({ row, complexityTier }) => (row.complexityTier === complexityTier ? plainMatch : undefined),
   "plan-open-questions": ({ specDirectory }) => gateMatch(planExitHaltDecision(specDirectory)),
   "solution-undecided": ({ specDirectory }) => gateMatch(solutionGateHaltDecision(specDirectory)),
   "tdd-cannot-run-tests": ({ executionDirectory, specDirectory }) => gateMatch(tddEntryHaltDecision(executionDirectory, specDirectory)),
@@ -232,25 +266,28 @@ export const transitionGuards: Record<TransitionGuardKey, TransitionGuard> = {
   "implement-open-questions": ({ specDirectory }) => gateMatch(implementExitHaltDecision(specDirectory)),
   "unanswered-web-questions": ({ row, specDirectory }) => {
     const webQuestions = unansweredWebQuestions(row.fromNode, specDirectory);
-    return webQuestions.length > 0 ? { webQuestions, guardDetailLines: webQuestions, triggerText: webQuestions[0] } : undefined;
+    return webQuestions.length > 0
+      ? { matchKind: "web-questions", webQuestions, guardDetailLines: webQuestions, triggerText: webQuestions[0] }
+      : undefined;
   },
   // Prints its own halt: a missing verdict first, then the review map halts, which pre-empt
   // the verdict's edge and its loop-back cap.
   "review-gate": ({ specDirectory, persistentResumeFlags, reviewGateImplementResumeFlags }) => {
     const reviewGate = reviewGateBeforeVerdictEdge(specDirectory, persistentResumeFlags, reviewGateImplementResumeFlags());
-    return reviewGate.haltOutcome !== undefined ? { printedHaltOutcome: reviewGate.haltOutcome } : undefined;
+    return reviewGate.haltOutcome !== undefined ? { matchKind: "printed-halt", printedHaltOutcome: reviewGate.haltOutcome } : undefined;
   },
-  "review-approved": ({ specDirectory }) => (reviewVerdict(readSpecArtifact(specDirectory, reviewFileName)) === "APPROVE" ? {} : undefined),
+  "review-approved": ({ specDirectory }) => (reviewVerdict(readSpecArtifact(specDirectory, reviewFileName)) === "APPROVE" ? plainMatch : undefined),
   "review-requested-changes": ({ specDirectory }) => {
     const reviewText = readSpecArtifact(specDirectory, reviewFileName);
     if (reviewVerdict(reviewText) !== "REQUEST_CHANGES") return undefined;
     const verdictLines = extractMarkerLines(reviewText, "VERDICT:");
     return {
+      matchKind: "trigger",
       guardDetailLines: verdictLines,
       triggerText: (verdictLines.find((verdictLine) => verdictLine.includes("REQUEST_CHANGES")) ?? verdictLines[0] ?? "").trim(),
     };
   },
-  "validation-passed": (guardContext) => (validationOutcomeOf(guardContext).passed ? {} : undefined),
+  "validation-passed": (guardContext) => (validationOutcomeOf(guardContext).passed ? plainMatch : undefined),
   // specs/0046 AC8: a retry that changed nothing in the failure halts before it spends a
   // loop-back or an escalation.
   "validation-repeats-previous-failure": (guardContext) => {
@@ -264,12 +301,31 @@ export const transitionGuards: Record<TransitionGuardKey, TransitionGuard> = {
   // specs/0032: once per invocation. complexity.md's routing state decides what the pass does
   // (rate, bind a hand edit, or nothing).
   "requirements-rating-not-asked": ({ requirementsRoutingAsked, specDirectory, pinnedComplexityTier }) =>
-    requirementsRoutingAsked ? undefined : { routingState: requirementsRoutingState(specDirectory, pinnedComplexityTier !== undefined) },
+    requirementsRoutingAsked ? undefined : { matchKind: "routing", routingState: requirementsRoutingState(specDirectory, pinnedComplexityTier !== undefined) },
   "requirements-rating-not-asked-after-from-node": ({ row, requirementsRoutingAsked, passedNodes, specDirectory, pinnedComplexityTier }) =>
     requirementsRoutingAsked || !passedNodes.has(row.fromNode)
       ? undefined
-      : { routingState: requirementsRoutingState(specDirectory, pinnedComplexityTier !== undefined) },
+      : { matchKind: "routing", routingState: requirementsRoutingState(specDirectory, pinnedComplexityTier !== undefined) },
 };
+
+export const triggerMatchKinds = ["trigger", "validation-failure", "web-questions"] as const;
+
+// The match kinds a row's outcome can read; undefined when it reads nothing of the match. A
+// traverse line reads the trigger text, a validation report rewrite the failure report, a
+// web-research round the questions, a gate halt its decision or printed outcome.
+export function guardMatchKindsRowReads(row: UncheckedTransitionRow): readonly GuardMatchKind[] | undefined {
+  const rewritesValidationReport = (haltData: TransitionHaltData | undefined): boolean =>
+    haltData !== undefined && "validationReportHeading" in haltData && haltData.validationReportHeading !== undefined;
+  if (row.phase === "routing") return ["routing"];
+  if (row.outcome.kind === "loop-back") {
+    if (row.traversal !== "immediate") return ["web-questions"];
+    return row.retryValidationReportHeading !== undefined || rewritesValidationReport(row.capHalt) ? ["validation-failure"] : triggerMatchKinds;
+  }
+  if (row.outcome.kind !== "halt") return undefined;
+  if (row.outcome.haltKind === "gate") return ["gate", "printed-halt"];
+  if (rewritesValidationReport(row.outcome)) return ["validation-failure"];
+  return "appendGuardDetailLines" in row.outcome && row.outcome.appendGuardDetailLines ? triggerMatchKinds : undefined;
+}
 
 export const transitionHaltKinds: { [Kind in TransitionHaltKind]: (haltSite: TransitionHaltSite<Kind>) => string } = {
   gate: haltAtGate,
