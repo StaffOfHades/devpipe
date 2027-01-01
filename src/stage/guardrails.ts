@@ -3,9 +3,9 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { HookCallback } from "@anthropic-ai/claude-agent-sdk";
 import { isRecord, stringField, type UnknownRecord } from "../platform/narrowing.js";
-import { canonicalPath, summaryFileRelativePath } from "../specification/specRepository.js";
-import { implementationNotesFileName, observationsFileName, tddPlanFileName } from "../specification/specFileNames.js";
 import { devpipeConfigFileName } from "../platform/worktree.js";
+import { implementationNotesFileName, observationsFileName, tddPlanFileName } from "../specification/specFileNames.js";
+import { canonicalPath, summaryFileRelativePath } from "../specification/specRepository.js";
 import { isTddWritablePath, tddStubToken } from "../tdd/tddPaths.js";
 import type { StageName } from "./stages.js";
 
@@ -192,12 +192,28 @@ function forgeCliDenialReason(words: string[]): string | undefined {
       : undefined;
   }
   if (verb !== undefined && forgeReadOnlyVerbs.has(verb)) return undefined;
-  return `${cliName} ${resource ?? ""} ${verb ?? ""} writes to the forge; only read verbs are available to stages`.replace(/\s+/g, " ").trim();
+  return `${cliName} ${resource ?? ""} ${verb ?? ""} writes to the forge; only read verbs are available to stages`
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 const repositoryChangingGitSubcommands = new Set([
-  "add", "commit", "reset", "checkout", "restore", "switch", "stash", "merge", "rebase",
-  "cherry-pick", "revert", "apply", "am", "mv", "rm", "clean",
+  "add",
+  "commit",
+  "reset",
+  "checkout",
+  "restore",
+  "switch",
+  "stash",
+  "merge",
+  "rebase",
+  "cherry-pick",
+  "revert",
+  "apply",
+  "am",
+  "mv",
+  "rm",
+  "clean",
 ]);
 const everyArgumentIsWrittenCommands = new Set(["tee", "touch", "chmod", "truncate"]);
 const lastArgumentIsWrittenCommands = new Set(["cp", "mv", "ln"]);
@@ -220,9 +236,7 @@ function repositoryWriteByNonOwningStage(words: string[], context: GuardrailCont
     const gitSubcommand = commandArguments.find(
       (word, wordIndex) => !word.startsWith("-") && !/^-[Cc]$/.test(commandArguments[wordIndex - 1] ?? ""),
     );
-    return gitSubcommand !== undefined && repositoryChangingGitSubcommands.has(gitSubcommand)
-      ? `git ${gitSubcommand}`
-      : undefined;
+    return gitSubcommand !== undefined && repositoryChangingGitSubcommands.has(gitSubcommand) ? `git ${gitSubcommand}` : undefined;
   }
   let writtenPaths: string[] = [];
   if (everyArgumentIsWrittenCommands.has(commandName)) writtenPaths = pathArguments;
@@ -287,11 +301,7 @@ export function bashDenialReason(command: string, context: GuardrailContext): st
   return undefined;
 }
 
-export function guardrailDenialReason(
-  toolName: string,
-  toolInput: UnknownRecord,
-  context: GuardrailContext,
-): string | undefined {
+export function guardrailDenialReason(toolName: string, toolInput: UnknownRecord, context: GuardrailContext): string | undefined {
   if (toolName === "Bash") {
     const command = stringField(toolInput, "command");
     return command === undefined ? undefined : bashDenialReason(command, context);

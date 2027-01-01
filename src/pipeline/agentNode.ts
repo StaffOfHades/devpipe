@@ -1,34 +1,29 @@
 import { basename, join } from "node:path";
-import type { PipelineStageDefinition } from "../stage/stages.js";
+import { letPendingSignalArrive, RunInterruptedError } from "../platform/runInterruption.js";
 import { formatStageBanner, formatStageDone, paint, type StagePosition } from "../platform/terminal.js";
-import { formatStageLintReport } from "../specification/specLintReport.js";
-import { runInteractiveStage } from "../stage/interactive.js";
-import { runStage, type StageRunResult } from "../stage/stageSession.js";
+import { devpipeHomeDirectory } from "../platform/worktree.js";
 import { harvestObservations } from "../run/observations.js";
+import { reviewMapChangedPaths, reviewMapReport } from "../specification/reviewMapReport.js";
+import { changedSpecDocuments, lintSpecFolder, type SpecDocumentSnapshot, snapshotSpecDocuments } from "../specification/specLint.js";
+import { formatStageLintReport } from "../specification/specLintReport.js";
 import {
   canonicalPath,
   checkpointCommitSubject,
   collectHumanSpecEdits,
   commitAllRepositoryChanges,
+  humanEditNotice,
   repositoryHeadSha,
   retirePreviousReview,
   setAsideStageLeftovers,
-  upcomingReviewRoundNumber,
   uncommittedRepositoryEntries,
-  humanEditNotice,
+  upcomingReviewRoundNumber,
 } from "../specification/specRepository.js";
-import { letPendingSignalArrive, RunInterruptedError } from "../platform/runInterruption.js";
-import {
-  changedSpecDocuments,
-  lintSpecFolder,
-  snapshotSpecDocuments,
-  type SpecDocumentSnapshot,
-} from "../specification/specLint.js";
-import { devpipeHomeDirectory } from "../platform/worktree.js";
-import { stageDefinitionOfNode, type PipelineNodeName } from "./nodes.js";
+import { runInteractiveStage } from "../stage/interactive.js";
+import { runStage, type StageRunResult } from "../stage/stageSession.js";
+import type { PipelineStageDefinition } from "../stage/stages.js";
 import { readBaseCommitSha } from "./baseCommit.js";
 import { stageOutputHaltReason } from "./gates.js";
-import { reviewMapChangedPaths, reviewMapReport } from "../specification/reviewMapReport.js";
+import { type PipelineNodeName, stageDefinitionOfNode } from "./nodes.js";
 
 export function stageRunsInteractively(stageDefinition: PipelineStageDefinition, interactiveEnabled: boolean): boolean {
   return interactiveEnabled && stageDefinition.interactive === true && process.stdin.isTTY === true;
@@ -61,7 +56,16 @@ export async function runAgentNode(
   let stageInterrupted = false;
   const stageStartedAt = new Date();
   try {
-    return await runAgentNodeStage(nodeName, modelIdentifier, stagePrompt, stageLocation, stageResults, interactive, stagePosition, loopBackNote);
+    return await runAgentNodeStage(
+      nodeName,
+      modelIdentifier,
+      stagePrompt,
+      stageLocation,
+      stageResults,
+      interactive,
+      stagePosition,
+      loopBackNote,
+    );
   } catch (stageError) {
     stageInterrupted = stageError instanceof RunInterruptedError;
     await letPendingSignalArrive();
@@ -175,10 +179,7 @@ async function runAgentNodeStage(
 // edits made inside an interactive session are — that session is joint work.
 export function stageEndFormatLintReport(specDirectory: string, specDocumentsBeforeStage: SpecDocumentSnapshot): string {
   try {
-    return formatStageLintReport(
-      lintSpecFolder(specDirectory),
-      changedSpecDocuments(specDocumentsBeforeStage, specDirectory),
-    );
+    return formatStageLintReport(lintSpecFolder(specDirectory), changedSpecDocuments(specDocumentsBeforeStage, specDirectory));
   } catch (lintError) {
     return paint(`format: lint failed — ${lintError instanceof Error ? lintError.message : String(lintError)}`, "dim");
   }

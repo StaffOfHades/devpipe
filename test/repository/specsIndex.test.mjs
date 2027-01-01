@@ -1,7 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { renderSpecsIndex, summaryFileNamePattern, summaryIndexEntry } from "../../dist/specification/knowledgeBundle.js";
 

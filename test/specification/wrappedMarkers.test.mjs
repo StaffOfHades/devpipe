@@ -1,14 +1,14 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+import { lintSpecFolder } from "../../dist/specification/specLint.js";
 import {
   extractUnresolvedMarkerLines,
   formatUnresolvedMarkerLines,
   locateUnresolvedMarkerLines,
 } from "../../dist/specification/specMarkers.js";
-import { lintSpecFolder } from "../../dist/specification/specLint.js";
 import { openQuestionListLines } from "../../dist/stage/interactive.js";
 
 // The 2026-11-28 solution session: a hard-wrapped sentence put OPEN: at a line start and

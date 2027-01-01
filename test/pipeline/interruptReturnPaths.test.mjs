@@ -1,9 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
@@ -58,11 +58,12 @@ test("SIGTERM during a surviving setup command, on a run that then halts with no
     DEVPIPE_CLAUDE_BINARY: join(scratchDirectory, "no-stage-may-start"),
   };
   delete devpipeEnvironment.NODE_TEST_CONTEXT;
-  const devpipeProcess = spawn(
-    process.execPath,
-    [devpipeEntryPath, "--spec", "0001-add-thing", "--from", "tdd", "--no-interactive"],
-    { cwd: checkoutDirectory, env: devpipeEnvironment, detached: true, stdio: ["ignore", "pipe", "pipe"] },
-  );
+  const devpipeProcess = spawn(process.execPath, [devpipeEntryPath, "--spec", "0001-add-thing", "--from", "tdd", "--no-interactive"], {
+    cwd: checkoutDirectory,
+    env: devpipeEnvironment,
+    detached: true,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   let combinedOutput = "";
   devpipeProcess.stdout.on("data", (chunk) => (combinedOutput += chunk));
   devpipeProcess.stderr.on("data", (chunk) => (combinedOutput += chunk));
@@ -74,7 +75,10 @@ test("SIGTERM during a surviving setup command, on a run that then halts with no
     assert.ok(exitResult, `devpipe did not exit within 10 s:\n${combinedOutput}`);
     assert.equal(exitResult.code, 143, `exit ${JSON.stringify(exitResult)}:\n${combinedOutput}`);
     assert.match(combinedOutput, /tdd needs validationCommands/, "the run reached the halt before the signal was delivered");
-    const loggedLines = readFileSync(runLogPath, "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
+    const loggedLines = readFileSync(runLogPath, "utf8")
+      .split("\n")
+      .filter((line) => line !== "")
+      .map((line) => JSON.parse(line));
     assert.equal(loggedLines.length, 1, JSON.stringify(loggedLines));
     assert.equal(loggedLines[0].outcome, "error: interrupted by SIGTERM during tdd");
     assert.equal(loggedLines[0].specDirectoryName, "0001-add-thing");

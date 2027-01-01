@@ -17,7 +17,9 @@ export function documentLineCount(documentText: string): number {
 }
 
 export function parseSpecFormatVersion(documentText: string): number | undefined {
-  const versionText = extractMarkerLines(documentText, "SPEC-FORMAT:")[0]?.replace(/^\s*SPEC-FORMAT:\s*/, "").trim();
+  const versionText = extractMarkerLines(documentText, "SPEC-FORMAT:")[0]
+    ?.replace(/^\s*SPEC-FORMAT:\s*/, "")
+    .trim();
   return versionText && /^\d+$/.test(versionText) ? Number(versionText) : undefined;
 }
 

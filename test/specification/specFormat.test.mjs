@@ -1,15 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatSpecFormatFinding, lintSpecFolder } from "../../dist/specification/specLint.js";
+import { test } from "node:test";
 import {
   parseSpecFormatVersion,
   specDocumentLineCap,
   specFormatStampLines,
   specFormatVersion,
 } from "../../dist/specification/specFormat.js";
+import { formatSpecFormatFinding, lintSpecFolder } from "../../dist/specification/specLint.js";
 
 function specFolder(files) {
   const specDirectory = mkdtempSync(join(tmpdir(), "devpipe-spec-format-test-"));
@@ -17,7 +17,8 @@ function specFolder(files) {
   return specDirectory;
 }
 
-const cleanRequirements = "# 0002 — Thing\n\n## Decisions\n\nDECIDED: thing — because\n\n## Open questions\n\nOPEN: which colour?\nDECIDED: blue — owner said so\n";
+const cleanRequirements =
+  "# 0002 — Thing\n\n## Decisions\n\nDECIDED: thing — because\n\n## Open questions\n\nOPEN: which colour?\nDECIDED: blue — owner said so\n";
 
 test("stamp lines carry the current format version and a devpipe commit; the version parses back", () => {
   const stamp = specFormatStampLines();

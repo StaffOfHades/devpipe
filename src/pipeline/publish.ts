@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { childFailureOutput } from "../platform/narrowing.js";
-import { requireProjectForge, type Forge, type MergeRequestDocument } from "../forge/forge.js";
+import { type Forge, type MergeRequestDocument, requireProjectForge } from "../forge/forge.js";
 import { plainOutputEnvironment } from "../forge/forgeCommand.js";
+import { childFailureOutput } from "../platform/narrowing.js";
 import { rethrowRunInterruption } from "../platform/runInterruption.js";
 
 export type PublishOutcome =
@@ -42,10 +42,7 @@ export function parseMergeRequestDocument(mergeRequestMarkdown: string): MergeRe
 
 // Never forced: a rejection means the remote has commits the local branch lacks (a
 // reviewer's fix pushed to the MR), and overwriting them would lose that work.
-export function pushRunBranch(
-  repositoryDirectory: string,
-  branchName: string,
-): { pushed: true } | { pushed: false; skipReason: string } {
+export function pushRunBranch(repositoryDirectory: string, branchName: string): { pushed: true } | { pushed: false; skipReason: string } {
   try {
     run("git", ["remote", "get-url", "origin"], repositoryDirectory);
   } catch (remoteError) {

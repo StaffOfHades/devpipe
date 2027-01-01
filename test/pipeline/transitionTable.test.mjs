@@ -1,11 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
+import { test } from "node:test";
 import { installFakeStageClaude } from "../helpers/fakeStageClaude.mjs";
+import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
 
 // specs/0047: every transition is a row of one plain-data table in src/pipeline/transitionTable.ts,
 // and one interpreter runs it for full and --stages runs. runPipeline takes the table as an
@@ -67,7 +67,13 @@ function withoutAnsi(text) {
   return text.replace(/\u001b\[[0-9;]*m/g, "");
 }
 
-async function runDevpipe({ checkoutDirectory = committedCheckout(), firstTier = "trivial", secondTier = firstTier, stages = throughResearch, options = {} }) {
+async function runDevpipe({
+  checkoutDirectory = committedCheckout(),
+  firstTier = "trivial",
+  secondTier = firstTier,
+  stages = throughResearch,
+  options = {},
+}) {
   fakeClaude.configure({ stages });
   const runLogPath = join(mkdtempSync(join(tmpdir(), "devpipe-transition-table-log-")), "runs.jsonl");
   process.env.DEVPIPE_RUN_LOG = runLogPath;
@@ -95,7 +101,10 @@ async function runDevpipe({ checkoutDirectory = committedCheckout(), firstTier =
   const specsDirectory = join(checkoutDirectory, "specs");
   const specDirectoryName = existsSync(specsDirectory) ? readdirSync(specsDirectory).find((entry) => /^\d{4}-/.test(entry)) : undefined;
   const runLogLines = existsSync(runLogPath)
-    ? readFileSync(runLogPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line))
+    ? readFileSync(runLogPath, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
     : [];
   return {
     settled,
@@ -111,8 +120,10 @@ async function runDevpipe({ checkoutDirectory = committedCheckout(), firstTier =
 const stageNames = (run) => run.stageCalls.map((call) => call.stageName);
 const describeRun = (run) => `${run.outcome}\n${run.consoleLines.join("\n")}`;
 const resumeLines = (run) => run.consoleLines.filter((line) => line.includes("devpipe") && line.includes("--spec "));
-const edgesRecord = (run) => (existsSync(join(run.specDirectory, "edges.md")) ? readFileSync(join(run.specDirectory, "edges.md"), "utf8") : "");
-const bannerLine = (run, stageName) => run.consoleLines.find((line) => line.startsWith("━━") && new RegExp(`(\\s|^━━ )${stageName}(?=\\s)`).test(line));
+const edgesRecord = (run) =>
+  existsSync(join(run.specDirectory, "edges.md")) ? readFileSync(join(run.specDirectory, "edges.md"), "utf8") : "";
+const bannerLine = (run, stageName) =>
+  run.consoleLines.find((line) => line.startsWith("━━") && new RegExp(`(\\s|^━━ )${stageName}(?=\\s)`).test(line));
 
 const rowsFor = (table, runMode) => table.filter((row) => row.runModes.includes(runMode));
 const rowsFrom = (rows, fromNode, phase) => rows.filter((row) => row.fromNode === fromNode && row.phase === phase);
@@ -144,7 +155,8 @@ test("the table is plain data: an array of plain row records, no function anywhe
     assert.ok(row.runModes.length > 0 && row.runModes.every((runMode) => runModeNames.includes(runMode)), rowLabel);
     assert.equal(typeof transitionGuards[row.guard], "function", rowLabel);
     assert.ok(outcomeKinds.includes(row.outcome.kind), rowLabel);
-    for (const haltKind of haltKindFieldsOf(row)) assert.equal(typeof transitionHaltKinds[haltKind], "function", `${rowLabel} names ${haltKind}`);
+    for (const haltKind of haltKindFieldsOf(row))
+      assert.equal(typeof transitionHaltKinds[haltKind], "function", `${rowLabel} names ${haltKind}`);
   }
 });
 
@@ -162,15 +174,27 @@ test("every transition a full run takes is a row: forward edges, tier skips, loo
     ["review", "merge-request"],
   ];
   for (const [fromNode, toNode] of forwardEdges) assert.ok(hasAdvance(fullRows, fromNode, toNode), `${fromNode} → ${toNode}`);
-  assert.ok(rowsFrom(fullRows, "merge-request", "edge").some((row) => row.outcome.kind === "end"), "the run ends after merge-request");
+  assert.ok(
+    rowsFrom(fullRows, "merge-request", "edge").some((row) => row.outcome.kind === "end"),
+    "the run ends after merge-request",
+  );
   for (const loopBackEdge of loopBackEdges) {
     const edgeRows = fullRows.filter((row) => row.outcome.kind === "loop-back" && row.outcome.edgeName === loopBackEdge.edgeName);
     assert.ok(edgeRows.length > 0 && edgeRows.every((row) => row.fromNode === loopBackEdge.fromNode), loopBackEdge.edgeName);
-    assert.ok(edgeRows.every((row) => row.phase === (loopBackEdge.toNode === "web-research" ? "marker" : "edge")), loopBackEdge.edgeName);
+    assert.ok(
+      edgeRows.every((row) => row.phase === (loopBackEdge.toNode === "web-research" ? "marker" : "edge")),
+      loopBackEdge.edgeName,
+    );
   }
   assert.deepEqual([...new Set(fullRows.filter((row) => row.phase === "skip").map((row) => row.fromNode))].sort(), ["solution", "tdd"]);
-  assert.ok(rowsFrom(fullRows, "validate", "edge").some((row) => row.outcome.kind === "halt"), "the validate stall halt");
-  assert.ok(fullRows.some((row) => row.phase === "routing"), "the second routing pass");
+  assert.ok(
+    rowsFrom(fullRows, "validate", "edge").some((row) => row.outcome.kind === "halt"),
+    "the validate stall halt",
+  );
+  assert.ok(
+    fullRows.some((row) => row.phase === "routing"),
+    "the second routing pass",
+  );
 });
 
 test("nodeAfter is a view of the table: the full run's advance rows from plan to implement (AC1, AC5)", async () => {
@@ -190,12 +214,25 @@ test("nodeAfter is a view of the table: the full run's advance rows from plan to
 test("--stages rows: validate failure and REQUEST_CHANGES halt where a full run loops back, gates and skips serve both modes, routing follows plan (AC3, AC11)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const stagesRows = rowsFor(pipelineTransitionTable, "stages");
-  for (const [fromNode, edgeName] of [["validate", "validate→implement"], ["review", "review→implement"]]) {
-    assert.equal(stagesRows.some((row) => row.outcome.kind === "loop-back" && row.outcome.edgeName === edgeName), false, `${edgeName} is full-run only`);
-    assert.ok(rowsFrom(stagesRows, fromNode, "edge").some((row) => row.outcome.kind === "halt"), `${fromNode} halts on --stages`);
+  for (const [fromNode, edgeName] of [
+    ["validate", "validate→implement"],
+    ["review", "review→implement"],
+  ]) {
+    assert.equal(
+      stagesRows.some((row) => row.outcome.kind === "loop-back" && row.outcome.edgeName === edgeName),
+      false,
+      `${edgeName} is full-run only`,
+    );
+    assert.ok(
+      rowsFrom(stagesRows, fromNode, "edge").some((row) => row.outcome.kind === "halt"),
+      `${fromNode} halts on --stages`,
+    );
   }
   for (const edgeName of ["plan→web-research", "research→web-research"]) {
-    assert.ok(stagesRows.some((row) => row.outcome.kind === "loop-back" && row.outcome.edgeName === edgeName), edgeName);
+    assert.ok(
+      stagesRows.some((row) => row.outcome.kind === "loop-back" && row.outcome.edgeName === edgeName),
+      edgeName,
+    );
   }
   for (const row of pipelineTransitionTable.filter((candidate) => ["skip", "entry", "exit"].includes(candidate.phase))) {
     assert.deepEqual([...row.runModes].sort(), ["full", "stages"], `a hand-picked list picks stages, never gates: ${JSON.stringify(row)}`);
@@ -234,9 +271,16 @@ test("a --stages implement given a retry context runs on its retry prompt, then 
   assert.deepEqual(stageNames(retried), ["implement"]);
   assert.match(retried.stageCalls[0].userPrompt, /validation\.md records exactly\s+what failed/);
   assert.match(retried.stageCalls[0].userPrompt, /a new DECIDED: line superseding the old one/);
-  assert.ok(retried.consoleLines.some((line) => line.includes("validate pass")), describeRun(retried));
+  assert.ok(
+    retried.consoleLines.some((line) => line.includes("validate pass")),
+    describeRun(retried),
+  );
 
-  const plain = await runDevpipe({ checkoutDirectory: committedCheckout(passingValidation), stages: {}, options: { onlyStages: ["implement"] } });
+  const plain = await runDevpipe({
+    checkoutDirectory: committedCheckout(passingValidation),
+    stages: {},
+    options: { onlyStages: ["implement"] },
+  });
   assert.equal(plain.outcome, "completed (manual stages)", describeRun(plain));
   assert.doesNotMatch(plain.stageCalls[0].userPrompt, /previous implementation attempt/);
 });
@@ -264,7 +308,11 @@ test("the CLI takes --retry-context with --from implement or a list that starts 
   const notHonored = /--retry-context only applies when resuming with --from implement, or with a --stages list that starts on implement/;
   assert.match(retryContextRefusal(undefined, undefined, true), notHonored);
   assert.match(retryContextRefusal(undefined, "review", true), notHonored);
-  assert.match(retryContextRefusal(["plan", "implement"], "implement", true), notHonored, "--from does not rescue a list that starts elsewhere");
+  assert.match(
+    retryContextRefusal(["plan", "implement"], "implement", true),
+    notHonored,
+    "--from does not rescue a list that starts elsewhere",
+  );
   assert.match(retryContextRefusal(["review"], undefined, true), notHonored);
   assert.match(retryContextRefusal(["implement"], undefined, false), /requires --spec/);
   assert.equal(listedRunHonorsRetryContext(["implement", "review"]), true);
@@ -280,7 +328,9 @@ test("a --stages implement on a retry context prints resume commands that carry 
 
   const capHalt = await runDevpipe({ checkoutDirectory: committedCheckout(invalidRunCap), stages: {}, options: retryOptions });
   assert.match(capHalt.outcome, /^halt: maximumLoopBacksPerRun/, describeRun(capHalt));
-  assert.deepEqual(resumeLines(capHalt), [`  devpipe --retry-context validation.md --spec ${capHalt.specDirectoryName} --stages implement`]);
+  assert.deepEqual(resumeLines(capHalt), [
+    `  devpipe --retry-context validation.md --spec ${capHalt.specDirectoryName} --stages implement`,
+  ]);
   assert.equal(retryContextRefusal(["implement"], undefined, true), undefined, "the printed command is one the CLI takes");
 
   const limitHalt = await runDevpipe({
@@ -294,7 +344,9 @@ test("a --stages implement on a retry context prints resume commands that carry 
     },
   });
   assert.equal(limitHalt.outcome, "halt: usage limit reached during route", describeRun(limitHalt));
-  assert.deepEqual(resumeLines(limitHalt), [`  devpipe --retry-context validation.md --spec ${limitHalt.specDirectoryName} --stages implement`]);
+  assert.deepEqual(resumeLines(limitHalt), [
+    `  devpipe --retry-context validation.md --spec ${limitHalt.specDirectoryName} --stages implement`,
+  ]);
 
   // A list that ignores the retry context never prints it: the CLI would refuse that command.
   const ignoredHalt = await runDevpipe({
@@ -307,11 +359,15 @@ test("a --stages implement on a retry context prints resume commands that carry 
 
 test("a --stages trivial run skips solution with the status-quo stub and tdd, with today's banners (AC3, AC4)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
-  for (const skippedNode of ["solution", "tdd"]) assert.ok(rowsFrom(rowsFor(pipelineTransitionTable, "stages"), skippedNode, "skip").length > 0, skippedNode);
+  for (const skippedNode of ["solution", "tdd"])
+    assert.ok(rowsFrom(rowsFor(pipelineTransitionTable, "stages"), skippedNode, "skip").length > 0, skippedNode);
   const run = await runDevpipe({ stages: {}, options: { onlyStages: ["solution", "tdd"] } });
   assert.equal(run.outcome, "completed (manual stages)", describeRun(run));
   assert.deepEqual(stageNames(run), []);
-  assert.equal(readFileSync(join(run.specDirectory, "solution.md"), "utf8"), "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n");
+  assert.equal(
+    readFileSync(join(run.specDirectory, "solution.md"), "utf8"),
+    "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n",
+  );
   assert.ok(run.consoleLines.includes("━━ solution skipped: trivial tier — status-quo auto-selected"), describeRun(run));
   assert.ok(run.consoleLines.includes("━━ tdd skipped: trivial tier"), describeRun(run));
 });
@@ -325,13 +381,21 @@ test("a --stages merge-request publishes and neither posts nor offers a ticket n
   });
   assert.equal(run.outcome, "completed (manual stages)", describeRun(run));
   assert.ok(run.consoleLines.includes("publish: push skipped — no origin remote"), describeRun(run));
-  assert.equal(run.consoleLines.some((line) => line.startsWith("ticket:")), false, describeRun(run));
+  assert.equal(
+    run.consoleLines.some((line) => line.startsWith("ticket:")),
+    false,
+    describeRun(run),
+  );
 });
 
 test("a --stages NEEDS-WEB round records the implement model routed at the run's tier, not the emitter's model (AC3, AC5)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const { sonnetModelIdentifier, opusModelIdentifier } = await import(routerModulePath);
-  assert.ok(rowsFor(pipelineTransitionTable, "stages").some((row) => row.outcome.kind === "loop-back" && row.outcome.edgeName === "plan→web-research"));
+  assert.ok(
+    rowsFor(pipelineTransitionTable, "stages").some(
+      (row) => row.outcome.kind === "loop-back" && row.outcome.edgeName === "plan→web-research",
+    ),
+  );
   const run = await runDevpipe({
     firstTier: "standard",
     stages: { plan: [{ write: { "requirements.md": needsWebRequirements } }, planWrites], "web-research": webResearchAnswer },
@@ -340,7 +404,9 @@ test("a --stages NEEDS-WEB round records the implement model routed at the run's
   assert.equal(run.outcome, "completed (manual stages)", describeRun(run));
   assert.deepEqual(stageNames(run), ["plan", "web-research", "plan"]);
   assert.equal(run.stageCalls[0].model, sonnetModelIdentifier);
-  const traverseLines = edgesRecord(run).split("\n").filter((line) => / traverse plan→web-research /.test(line));
+  const traverseLines = edgesRecord(run)
+    .split("\n")
+    .filter((line) => / traverse plan→web-research /.test(line));
   assert.equal(traverseLines.length, 1, edgesRecord(run));
   assert.match(traverseLines[0], new RegExp(` · model ${opusModelIdentifier} · `));
 });
@@ -354,22 +420,38 @@ test("--stages banners count within the list, the validate banner after a listed
   assert.match(bannerLine(listed, "plan") ?? "", /^━━ \[[^\]]*\] 1\/2 plan · /, describeRun(listed));
   assert.match(bannerLine(listed, "research") ?? "", /^━━ \[[^\]]*\] 2\/2 research · /, describeRun(listed));
 
-  const implementOnly = await runDevpipe({ checkoutDirectory: committedCheckout(passingValidation), stages: {}, options: { onlyStages: ["implement"] } });
+  const implementOnly = await runDevpipe({
+    checkoutDirectory: committedCheckout(passingValidation),
+    stages: {},
+    options: { onlyStages: ["implement"] },
+  });
   assert.equal(implementOnly.outcome, "completed (manual stages)", describeRun(implementOnly));
   assert.match(bannerLine(implementOnly, "implement") ?? "", /^━━ \[[^\]]*\] 1\/1 implement · /, describeRun(implementOnly));
   assert.equal(bannerLine(implementOnly, "validate"), "━━ validate · code gate · code");
 
   const full = await runDevpipe({ checkoutDirectory: committedCheckout(passingValidation) });
   assert.match(full.outcome, /^halt: review ended without writing review\.md/, describeRun(full));
-  for (const [nodeName, position] of [["plan", "1/8"], ["research", "2/8"], ["implement", "5/8"], ["validate", "6/8"], ["review", "7/8"]]) {
-    assert.match(bannerLine(full, nodeName) ?? "", new RegExp(`^━━ \\[[^\\]]*\\] ${position} ${nodeName} · `), `${nodeName}\n${describeRun(full)}`);
+  for (const [nodeName, position] of [
+    ["plan", "1/8"],
+    ["research", "2/8"],
+    ["implement", "5/8"],
+    ["validate", "6/8"],
+    ["review", "7/8"],
+  ]) {
+    assert.match(
+      bannerLine(full, nodeName) ?? "",
+      new RegExp(`^━━ \\[[^\\]]*\\] ${position} ${nodeName} · `),
+      `${nodeName}\n${describeRun(full)}`,
+    );
   }
 });
 
 test("runPipeline runs a test-only table: a forward edge redirected in the data changes the path with no interpreter edit (AC6, AC10)", async () => {
   const { pipelineTransitionTable } = await import(transitionTableModulePath);
   const planStraightToReview = pipelineTransitionTable.map((row) =>
-    row.fromNode === "plan" && row.phase === "edge" && row.outcome.kind === "advance" ? { ...row, outcome: { ...row.outcome, toNode: "review" } } : row,
+    row.fromNode === "plan" && row.phase === "edge" && row.outcome.kind === "advance"
+      ? { ...row, outcome: { ...row.outcome, toNode: "review" } }
+      : row,
   );
   const run = await runDevpipe({ options: { transitionTable: planStraightToReview } });
   assert.deepEqual(stageNames(run), ["plan", "review"], describeRun(run));
@@ -384,7 +466,9 @@ test("runTransitionTable runs a test-only table over a hand-built run context: s
   const { runTransitionTable } = await import(interpreterModulePath);
   const fullRows = rowsFor(pipelineTransitionTable, "full");
   const [unconditionalAdvance] = rowsFrom(fullRows, "plan", "edge").filter((row) => row.outcome.kind === "advance");
-  const validatePassRows = rowsFrom(fullRows, "validate", "edge").filter((row) => row.outcome.kind === "advance" && row.outcome.toNode === "review");
+  const validatePassRows = rowsFrom(fullRows, "validate", "edge").filter(
+    (row) => row.outcome.kind === "advance" && row.outcome.toNode === "review",
+  );
   assert.ok(unconditionalAdvance && validatePassRows.length > 0);
   const skipThenValidate = [
     ...rowsFrom(fullRows, "solution", "skip"),
@@ -416,8 +500,14 @@ test("runTransitionTable runs a test-only table over a hand-built run context: s
   const consoleLines = capturedLines.flatMap((line) => line.split("\n")).map(withoutAnsi);
   assert.equal(outcome, "completed", consoleLines.join("\n"));
   assert.ok(consoleLines.includes("━━ solution skipped: trivial tier — status-quo auto-selected"), consoleLines.join("\n"));
-  assert.ok(consoleLines.some((line) => /^━━ \[[^\]]*\] 6\/8 validate · code gate · code/.test(line)), consoleLines.join("\n"));
-  assert.equal(readFileSync(join(specDirectory, "solution.md"), "utf8"), "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n");
+  assert.ok(
+    consoleLines.some((line) => /^━━ \[[^\]]*\] 6\/8 validate · code gate · code/.test(line)),
+    consoleLines.join("\n"),
+  );
+  assert.equal(
+    readFileSync(join(specDirectory, "solution.md"), "utf8"),
+    "# Solution\n\nDECIDED: solution status-quo — trivial tier auto-select\n",
+  );
   assert.deepEqual(runContext.stageResults, []);
   assert.equal(runContext.runStepTracker.currentStep, "validate");
   assert.deepEqual(fakeClaude.stageCalls(), [], "no model session ran");
@@ -431,7 +521,10 @@ test("a gate added as a row takes effect with no interpreter edit: solution's ga
   const run = await runDevpipe({ options: { transitionTable: gatedResearch } });
   assert.deepEqual(stageNames(run), ["plan"], describeRun(run));
   assert.equal(run.outcome, "halt: solution.md has no DECIDED: solution line", describeRun(run));
-  assert.ok(resumeLines(run).some((line) => /--from solution$/.test(line)), describeRun(run));
+  assert.ok(
+    resumeLines(run).some((line) => /--from solution$/.test(line)),
+    describeRun(run),
+  );
 });
 
 test("a tier skip added as a row takes effect with no interpreter edit: research skipped on the trivial tier (AC6)", async () => {
@@ -450,9 +543,17 @@ test("a guard or outcome the interpreter cannot resolve halts or throws, never a
   const brokenTables = {
     "unknown guard": [
       ...pipelineTransitionTable,
-      { fromNode: "plan", phase: "exit", guard: "no-such-guard", runModes: ["full", "stages"], outcome: { kind: "advance", toNode: "research" } },
+      {
+        fromNode: "plan",
+        phase: "exit",
+        guard: "no-such-guard",
+        runModes: ["full", "stages"],
+        outcome: { kind: "advance", toNode: "research" },
+      },
     ],
-    "unknown outcome": pipelineTransitionTable.map((row) => (isPlanAdvance(row) ? { ...row, outcome: { kind: "teleport", toNode: "research" } } : row)),
+    "unknown outcome": pipelineTransitionTable.map((row) =>
+      isPlanAdvance(row) ? { ...row, outcome: { kind: "teleport", toNode: "research" } } : row,
+    ),
     "no edge row": pipelineTransitionTable.filter((row) => !isPlanAdvance(row)),
   };
   for (const [breakage, transitionTable] of Object.entries(brokenTables)) {

@@ -1,7 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 // specs/0031: wording guards only — what the prompts make a model do is the eval harness's job (AC8).
@@ -22,8 +22,15 @@ test("the summary prompt names every section the shape check expects, in order, 
   const { ticketSummarySectionHeadings, ticketSummaryEmptySectionText } = await import("../../dist/routing/ticketSummary.js");
   const summaryPrompt = promptText("issue-summary.md");
   const headingPositions = ticketSummarySectionHeadings.map((heading) => summaryPrompt.indexOf(`## ${heading} —`));
-  assert.ok(headingPositions.every((position) => position >= 0), `every heading appears: ${headingPositions}`);
-  assert.deepEqual([...headingPositions].sort((left, right) => left - right), headingPositions, "headings appear in order");
+  assert.ok(
+    headingPositions.every((position) => position >= 0),
+    `every heading appears: ${headingPositions}`,
+  );
+  assert.deepEqual(
+    [...headingPositions].sort((left, right) => left - right),
+    headingPositions,
+    "headings appear in order",
+  );
   assert.ok(summaryPrompt.includes(`"${ticketSummaryEmptySectionText}"`), "the prompt names the empty-section text");
 });
 

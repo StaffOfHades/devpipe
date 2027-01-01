@@ -1,13 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  colorEnabled,
-  createPainter,
-  describeToolUse,
-  formatDuration,
-  renderProgressBar,
-  truncate,
-} from "../../dist/platform/terminal.js";
+import { test } from "node:test";
+import { colorEnabled, createPainter, describeToolUse, formatDuration, renderProgressBar, truncate } from "../../dist/platform/terminal.js";
 
 test("progress bar fills finished nodes, shades the running one", () => {
   assert.equal(renderProgressBar(3, 7), "███▓░░░");

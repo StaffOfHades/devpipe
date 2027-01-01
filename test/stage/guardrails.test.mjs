@@ -1,8 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { bashDenialReason, createGuardrailHook, fileWriteDenialReason, guardrailDenialReason } from "../../dist/stage/guardrails.js";
 import { allowed, denied } from "../helpers/guardrailAssertions.mjs";
 
@@ -123,7 +123,12 @@ test("hook: returns a PreToolUse deny for a blocked call and nothing otherwise",
 });
 
 test("the deny list sees through newlines, background jobs, substitutions and wrappers", () => {
-  const context = { stageName: "implement", workingDirectory: process.cwd(), specDirectory: `${process.cwd()}/specs/0001-x`, writeScope: "repository" };
+  const context = {
+    stageName: "implement",
+    workingDirectory: process.cwd(),
+    specDirectory: `${process.cwd()}/specs/0001-x`,
+    writeScope: "repository",
+  };
   for (const command of [
     "npm test\ngit push origin HEAD",
     "cd src\ncurl https://example.com",
@@ -139,13 +144,23 @@ test("the deny list sees through newlines, background jobs, substitutions and wr
   ]) {
     assert.notEqual(bashDenialReason(command, context), undefined, command);
   }
-  for (const command of ["npm test 2>&1 | tail -5", "npm run build &> build.log", "git status\ngit log --oneline -3", "bash scripts/build.sh"]) {
+  for (const command of [
+    "npm test 2>&1 | tail -5",
+    "npm run build &> build.log",
+    "git status\ngit log --oneline -3",
+    "bash scripts/build.sh",
+  ]) {
     assert.equal(bashDenialReason(command, context), undefined, command);
   }
 });
 
 test("a stage that does not own the repository cannot change it through the shell", () => {
-  const layout = (writeScope) => ({ stageName: "review", workingDirectory: process.cwd(), specDirectory: `${process.cwd()}/specs/0001-x`, writeScope });
+  const layout = (writeScope) => ({
+    stageName: "review",
+    workingDirectory: process.cwd(),
+    specDirectory: `${process.cwd()}/specs/0001-x`,
+    writeScope,
+  });
   for (const command of [
     "git commit -am wip",
     "git -C . stash",

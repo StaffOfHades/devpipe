@@ -1,8 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { accessSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildReleaseSnapshot } from "../../scripts/release.mjs";
 
@@ -22,7 +22,10 @@ test("a release holds the compiled code, prompts, bundled skills and the commit 
 
   accessSync(join(releaseFolder, "dist", "index.js"), constants.X_OK);
   assert.deepEqual(readdirSync(join(releaseFolder, "prompts")).sort(), readdirSync(join(devpipeRoot, "prompts")).sort());
-  assert.deepEqual(readdirSync(join(releaseFolder, ".claude", "skills")).sort(), readdirSync(join(devpipeRoot, ".claude", "skills")).sort());
+  assert.deepEqual(
+    readdirSync(join(releaseFolder, ".claude", "skills")).sort(),
+    readdirSync(join(devpipeRoot, ".claude", "skills")).sort(),
+  );
   assert.equal(existsSync(`${releaseFolder}.next`), false);
   assert.equal(existsSync(`${releaseFolder}.previous`), false);
   // Source maps are built only by `npm run test:coverage` (scripts/coverage.mjs), into dist/.

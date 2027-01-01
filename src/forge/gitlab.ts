@@ -1,5 +1,5 @@
-import type { Forge, ForgeIssue, ForgeMergeRequest, ForgeMergeRequestStatus, FormalReviewAction, MergeRequestDocument } from "./forge.js";
 import { rethrowRunInterruption } from "../platform/runInterruption.js";
+import type { Forge, ForgeIssue, ForgeMergeRequest, ForgeMergeRequestStatus, FormalReviewAction, MergeRequestDocument } from "./forge.js";
 import { runForgeCommand } from "./forgeCommand.js";
 
 // glab prints progress lines around the URL of what it created.
@@ -100,7 +100,17 @@ export class GitlabForge implements Forge {
       this.glab(["mr", "update", branchName, "--title", document.title, "--description", document.body]);
       return existingUrl;
     }
-    const createOutput = this.glab(["mr", "create", "--source-branch", branchName, "--title", document.title, "--description", document.body, "--yes"]);
+    const createOutput = this.glab([
+      "mr",
+      "create",
+      "--source-branch",
+      branchName,
+      "--title",
+      document.title,
+      "--description",
+      document.body,
+      "--yes",
+    ]);
     return urlLineOf(createOutput) ?? createOutput;
   }
 

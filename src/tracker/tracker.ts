@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BitbucketForge } from "../forge/bitbucket.js";
+import { type Forge, findProjectForge, forgeNames, projectForgeName } from "../forge/forge.js";
 import { isOneOf, isRecord, parseJsonRecord, stringField } from "../platform/narrowing.js";
-import { findProjectForge, forgeNames, projectForgeName, type Forge } from "../forge/forge.js";
-import { issueExtrasFileName, ticketNoteFileName } from "../specification/specFileNames.js";
 import { devpipeConfigFileName } from "../platform/worktree.js";
+import { issueExtrasFileName, ticketNoteFileName } from "../specification/specFileNames.js";
 import { ForgeIssueTracker } from "./forgeIssueTracker.js";
 import { GithubTracker } from "./github.js";
 import { GitlabTracker } from "./gitlab.js";
@@ -124,9 +124,7 @@ export function readTrackerConfig(repositoryDirectory: string): TrackerConfig {
   }
   const forgeName = projectForgeName(repositoryDirectory);
   if (!forgeName) {
-    throw new Error(
-      'cannot detect tracker: .devpipe.json has no "tracker" key and no forge is detectable for the default',
-    );
+    throw new Error('cannot detect tracker: .devpipe.json has no "tracker" key and no forge is detectable for the default');
   }
   return { trackerType: forgeName };
 }
@@ -247,8 +245,7 @@ export function ticketContextRecord(trackerTicket: TrackerTicket): TicketContext
       truncatedTextCount: 0,
     };
   }
-  const summaryInputCharacterCount =
-    trackerTicketMarkdown(trackerTicket).length + (issueExtrasMarkdown(trackerTicket)?.length ?? 0);
+  const summaryInputCharacterCount = trackerTicketMarkdown(trackerTicket).length + (issueExtrasMarkdown(trackerTicket)?.length ?? 0);
   return {
     summaryTriggered: summaryInputCharacterCount > summaryTriggerCharacterCount,
     omittedCommentCount: ticketContext.omittedCommentCount,
@@ -288,8 +285,7 @@ export function publishMergeRequestTicketNote(
     ? readFileSync(ticketNotePath, "utf8").trim()
     : "A merge request has been opened for this ticket.";
   const mergeRequestUrl = (injected.forge ?? findProjectForge(repositoryDirectory))?.findMergeRequestUrl(runBranchName);
-  const commentBody =
-    ticketNoteBody + (mergeRequestUrl ? `\n\nMR: ${mergeRequestUrl}` : `\n\nBranch: ${runBranchName}`);
+  const commentBody = ticketNoteBody + (mergeRequestUrl ? `\n\nMR: ${mergeRequestUrl}` : `\n\nBranch: ${runBranchName}`);
   const trackerConfig = readTrackerConfig(repositoryDirectory);
   const tracker = injected.tracker ?? trackerOfConfig(trackerConfig, repositoryDirectory);
   tracker.commentOnTicket(ticketReference, commentBody);

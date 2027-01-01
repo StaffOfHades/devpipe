@@ -1,15 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { confirmTddTestsRed } from "../../dist/tdd/tddRedCheck.js";
-import { existingTestFilesChangedByTdd, tddValidationFailures } from "../../dist/tdd/tddRecord.js";
+import { test } from "node:test";
 import { pipelineStages } from "../../dist/stage/stages.js";
+import { existingTestFilesChangedByTdd, tddValidationFailures } from "../../dist/tdd/tddRecord.js";
+import { confirmTddTestsRed } from "../../dist/tdd/tddRedCheck.js";
 
 function gitIn(directory, ...gitArguments) {
-  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...gitArguments], { cwd: directory, stdio: "pipe" }).toString().trim();
+  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...gitArguments], { cwd: directory, stdio: "pipe" })
+    .toString()
+    .trim();
 }
 
 function repositoryWithBaseline(files) {
@@ -43,10 +45,12 @@ function nodeTestSuiteRunner(repositoryDirectory) {
   };
 }
 
-const calculatorTestHeader = 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { divide } from "../src/calculator.js";\n\n';
+const calculatorTestHeader =
+  'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { divide } from "../src/calculator.js";\n\n';
 const quotientTest = 'test("divide returns the quotient", () => {\n  assert.equal(divide(12, 3), 4);\n});\n';
 const throwingTest = '\ntest("divide by zero throws", () => {\n  assert.throws(() => divide(7, 0));\n});\n';
-const markedInfinityTest = '\ntest("divide by zero returns Infinity", { todo: true }, () => {\n  assert.equal(divide(7, 0), Infinity);\n});\n';
+const markedInfinityTest =
+  '\ntest("divide by zero returns Infinity", { todo: true }, () => {\n  assert.equal(divide(7, 0), Infinity);\n});\n';
 
 function calculatorRepository() {
   return repositoryWithBaseline({
@@ -74,14 +78,19 @@ test("an existing test tdd rewrites under the marker is confirmed red, unmarked 
 
 test("tests only added beside existing ones name no existing file as changed", () => {
   const { repositoryDirectory, baseCommitSha } = calculatorRepository();
-  const appendedTest = '\ntest("divide of negatives", { todo: true }, async () => {\n  const { divideAll } = await import("../src/" + "calculator.js");\n  assert.equal(divideAll(-6, 3), -2);\n});\n';
+  const appendedTest =
+    '\ntest("divide of negatives", { todo: true }, async () => {\n  const { divideAll } = await import("../src/" + "calculator.js");\n  assert.equal(divideAll(-6, 3), -2);\n});\n';
   tddCheckpoint(repositoryDirectory, "test/calculator.test.js", calculatorTestHeader + quotientTest + throwingTest + appendedTest);
-  assert.equal(confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["node:test"], nodeTestSuiteRunner(repositoryDirectory)).outcome, "confirmed");
+  assert.equal(
+    confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["node:test"], nodeTestSuiteRunner(repositoryDirectory)).outcome,
+    "confirmed",
+  );
   assert.deepEqual(existingTestFilesChangedByTdd(repositoryDirectory, baseCommitSha), []);
 });
 
 const rspecBaseline = 'RSpec.describe "calculator" do\n  it "adds" do\n    expect(Calculator.add(1, 1)).to eq(2)\n  end\nend\n';
-const rspecChangedExample = 'RSpec.describe "calculator" do\n  it "adds" do\n    pending("devpipe tdd")\n    expect(Calculator.add(1, 1, 1)).to eq(3)\n  end\nend\n';
+const rspecChangedExample =
+  'RSpec.describe "calculator" do\n  it "adds" do\n    pending("devpipe tdd")\n    expect(Calculator.add(1, 1, 1)).to eq(3)\n  end\nend\n';
 
 // Stands in for `bundle exec rspec`: writes the JSON results where SPEC_OPTS points.
 function fakeRspecRunner(examples) {
@@ -93,12 +102,24 @@ function fakeRspecRunner(examples) {
 }
 
 test("RSpec: an existing example changed under the marker is tdd's, though its declaration line is untouched", () => {
-  const { repositoryDirectory, baseCommitSha } = repositoryWithBaseline({ "Gemfile.lock": "GEM\n  specs:\n    rspec-rails (7.0.1)\n", "spec/calculator_spec.rb": rspecBaseline });
+  const { repositoryDirectory, baseCommitSha } = repositoryWithBaseline({
+    "Gemfile.lock": "GEM\n  specs:\n    rspec-rails (7.0.1)\n",
+    "spec/calculator_spec.rb": rspecBaseline,
+  });
   tddCheckpoint(repositoryDirectory, "spec/calculator_spec.rb", rspecChangedExample);
-  const pendingExample = { file_path: "./spec/calculator_spec.rb", line_number: 2, status: "pending", pending_message: "devpipe tdd", full_description: "calculator adds" };
+  const pendingExample = {
+    file_path: "./spec/calculator_spec.rb",
+    line_number: 2,
+    status: "pending",
+    pending_message: "devpipe tdd",
+    full_description: "calculator adds",
+  };
   const outcome = confirmTddTestsRed(repositoryDirectory, baseCommitSha, ["rspec"], fakeRspecRunner([pendingExample]));
   assert.equal(outcome.outcome, "confirmed", JSON.stringify(outcome));
-  assert.equal(readFileSync(join(repositoryDirectory, "spec", "calculator_spec.rb"), "utf8"), rspecChangedExample.replace('    pending("devpipe tdd")\n', ""));
+  assert.equal(
+    readFileSync(join(repositoryDirectory, "spec", "calculator_spec.rb"), "utf8"),
+    rspecChangedExample.replace('    pending("devpipe tdd")\n', ""),
+  );
   assert.deepEqual(existingTestFilesChangedByTdd(repositoryDirectory, baseCommitSha), ["spec/calculator_spec.rb"]);
 });
 
@@ -106,8 +127,13 @@ test("review hears which existing test files tdd changed, and nothing when it ch
   const specDirectory = mkdtempSync(join(tmpdir(), "devpipe-tdd-changed-spec-"));
   writeFileSync(join(specDirectory, "plan.md"), "# Plan\n");
   const reviewStage = pipelineStages.find((stage) => stage.stageName === "review");
-  const promptNaming = reviewStage.buildPrompt(specDirectory, "task", "abc", { existingTestFilesChangedByTdd: ["test/calculator.test.js"] });
+  const promptNaming = reviewStage.buildPrompt(specDirectory, "task", "abc", {
+    existingTestFilesChangedByTdd: ["test/calculator.test.js"],
+  });
   // The fragment opens the existing-tests sentence: the list has to land there, and an empty list adds no such sentence.
   assert.match(promptNaming, /existing lines in these test files: test\/calculator\.test\.js\./);
-  assert.doesNotMatch(reviewStage.buildPrompt(specDirectory, "task", "abc", { existingTestFilesChangedByTdd: [] }), /existing lines in these test files/);
+  assert.doesNotMatch(
+    reviewStage.buildPrompt(specDirectory, "task", "abc", { existingTestFilesChangedByTdd: [] }),
+    /existing lines in these test files/,
+  );
 });

@@ -1,23 +1,25 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fetchMergeRequestStatus } from "../../dist/commands/cleanup.js";
-import { publishMergeRequest } from "../../dist/pipeline/publish.js";
 import { postStandaloneReview } from "../../dist/commands/review.js";
-import { reviewPostBodyFileName } from "../../dist/specification/specFileNames.js";
 import { publishTicketBreakdown } from "../../dist/commands/tickets.js";
-import { publishMergeRequestTicketNote } from "../../dist/tracker/tracker.js";
-import { ForgeIssueTracker } from "../../dist/tracker/forgeIssueTracker.js";
+import { publishMergeRequest } from "../../dist/pipeline/publish.js";
 import { reviewsRootForRepository } from "../../dist/platform/worktree.js";
+import { reviewPostBodyFileName } from "../../dist/specification/specFileNames.js";
+import { ForgeIssueTracker } from "../../dist/tracker/forgeIssueTracker.js";
+import { publishMergeRequestTicketNote } from "../../dist/tracker/tracker.js";
 import { InMemoryForge, InMemoryTracker } from "../helpers/inMemoryContracts.mjs";
 
 const temporaryDirectory = (prefix) => mkdtempSync(join(tmpdir(), prefix));
 
 function gitIn(directory, ...gitArguments) {
-  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...gitArguments], { cwd: directory, stdio: "pipe" }).toString().trim();
+  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...gitArguments], { cwd: directory, stdio: "pipe" })
+    .toString()
+    .trim();
 }
 
 function capturedConsoleLines(testContext) {
@@ -40,20 +42,33 @@ test("publish pushes the branch, then opens the merge request through whatever f
   const firstOutcome = publishMergeRequest(repositoryDirectory, "devpipe/0001-add-average", mergeRequestFilePath, forge);
   assert.deepEqual(firstOutcome, { published: true, branchName: "devpipe/0001-add-average", mergeRequestUrl: "memory://merge-requests/1" });
   assert.equal(gitIn(originDirectory, "rev-parse", "refs/heads/devpipe/0001-add-average"), gitIn(repositoryDirectory, "rev-parse", "HEAD"));
-  assert.equal(publishMergeRequest(repositoryDirectory, "devpipe/0001-add-average", mergeRequestFilePath, forge).mergeRequestUrl, "memory://merge-requests/1");
-  assert.deepEqual(forge.calls[0], ["openOrUpdateMergeRequest", "devpipe/0001-add-average", { title: "Add average", body: "What changed." }]);
+  assert.equal(
+    publishMergeRequest(repositoryDirectory, "devpipe/0001-add-average", mergeRequestFilePath, forge).mergeRequestUrl,
+    "memory://merge-requests/1",
+  );
+  assert.deepEqual(forge.calls[0], [
+    "openOrUpdateMergeRequest",
+    "devpipe/0001-add-average",
+    { title: "Add average", body: "What changed." },
+  ]);
   assert.equal(forge.calls.length, 2);
 
   const refusingForge = new InMemoryForge();
   refusingForge.openOrUpdateMergeRequest = () => {
     throw new Error("forge said no");
   };
-  assert.equal(publishMergeRequest(repositoryDirectory, "devpipe/0001-add-average", mergeRequestFilePath, refusingForge).mergeRequestSkipReason, "forge said no");
+  assert.equal(
+    publishMergeRequest(repositoryDirectory, "devpipe/0001-add-average", mergeRequestFilePath, refusingForge).mergeRequestSkipReason,
+    "forge said no",
+  );
 });
 
 test("the ticket note names the forge's merge request, is posted through the tracker, and the configured transition follows", (testContext) => {
   const repositoryDirectory = temporaryDirectory("devpipe-collaborators-note-");
-  writeFileSync(join(repositoryDirectory, ".devpipe.json"), JSON.stringify({ tracker: { type: "jira", transitions: { onMergeRequestOpened: "In Review" } } }));
+  writeFileSync(
+    join(repositoryDirectory, ".devpipe.json"),
+    JSON.stringify({ tracker: { type: "jira", transitions: { onMergeRequestOpened: "In Review" } } }),
+  );
   const specDirectory = temporaryDirectory("devpipe-collaborators-spec-");
   writeFileSync(join(specDirectory, "ticket-note.md"), "Average is implemented.\n");
   const capturedLines = capturedConsoleLines(testContext);
@@ -70,8 +85,15 @@ test("the ticket note names the forge's merge request, is posted through the tra
   assert.deepEqual(capturedLines, ["ticket: note posted to PLAT-9", 'ticket: PLAT-9 transitioned to "In Review"']);
 
   const trackerWithoutTransition = new InMemoryTracker();
-  publishMergeRequestTicketNote(repositoryDirectory, "PLAT-9", specDirectory, "devpipe/0002-unpublished", { forge, tracker: trackerWithoutTransition });
-  assert.deepEqual(trackerWithoutTransition.calls[0], ["commentOnTicket", "PLAT-9", "Average is implemented.\n\nBranch: devpipe/0002-unpublished"]);
+  publishMergeRequestTicketNote(repositoryDirectory, "PLAT-9", specDirectory, "devpipe/0002-unpublished", {
+    forge,
+    tracker: trackerWithoutTransition,
+  });
+  assert.deepEqual(trackerWithoutTransition.calls[0], [
+    "commentOnTicket",
+    "PLAT-9",
+    "Average is implemented.\n\nBranch: devpipe/0002-unpublished",
+  ]);
   assert.equal(capturedLines.length, 3);
 });
 
@@ -140,11 +162,27 @@ test("a forge's issues as tracker: tickets go through the Forge contract, transi
   const forge = new InMemoryForge();
   const tracker = new ForgeIssueTracker(forge);
   assert.equal(tracker.trackerType, "github");
-  assert.deepEqual(tracker.fetchTicket("13"), { trackerType: "github", ticketReference: "#13", url: "memory://issues/13", title: "Issue 13", body: "" });
-  assert.deepEqual(tracker.createTicket("New", "Body"), { trackerType: "github", ticketReference: "#1", url: "memory://issues/1", title: "New", body: "Body" });
+  assert.deepEqual(tracker.fetchTicket("13"), {
+    trackerType: "github",
+    ticketReference: "#13",
+    url: "memory://issues/13",
+    title: "Issue 13",
+    body: "",
+  });
+  assert.deepEqual(tracker.createTicket("New", "Body"), {
+    trackerType: "github",
+    ticketReference: "#1",
+    url: "memory://issues/1",
+    title: "New",
+    body: "Body",
+  });
   tracker.commentOnTicket("#13", "note");
   assert.equal(tracker.transitionTicket("#13", "In Review"), false);
   tracker.linkTickets("#13", "#12");
-  assert.deepEqual(forge.calls, [["fetchIssue", "13"], ["createIssue", "New", "Body"], ["commentOnIssue", "#13", "note"]]);
+  assert.deepEqual(forge.calls, [
+    ["fetchIssue", "13"],
+    ["createIssue", "New", "Body"],
+    ["commentOnIssue", "#13", "note"],
+  ]);
   assert.deepEqual(capturedLines, ['ticket: github has no workflow transitions — skipping "In Review"']);
 });

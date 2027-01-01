@@ -1,32 +1,31 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { lintSpecFolder } from "../../dist/specification/specLint.js";
-import {
-  parseReviewMapEntries,
-  reviewMapFindings,
-  reviewMapHaltCondition,
-  reviewTierOneEntryCap,
-} from "../../dist/specification/reviewMap.js";
-import { specDocumentLineCap } from "../../dist/specification/specFormat.js";
-import {
-  implementModelAfterPreemptedReviewEdge,
-  implementResumeFlagsAfterPreemptedReviewEdge,
-  reviewGateBeforeVerdictEdge,
-  reviewMapHaltDecision,
-} from "../../dist/pipeline/reviewGate.js";
-import { reviewMapChangedPaths, reviewMapReport } from "../../dist/specification/reviewMapReport.js";
-import { opusModelIdentifier, sonnetModelIdentifier } from "../../dist/routing/router.js";
-import { formatReviewMapReport } from "../../dist/specification/reviewMapReport.js";
+import { test } from "node:test";
 import {
   assembleReviewPostBody,
   noteReviewMapConditionInReview,
   reviewPostBodyCapUtf16CodeUnits,
   reviewPostBodyOverCapMessage,
 } from "../../dist/commands/review.js";
+import {
+  implementModelAfterPreemptedReviewEdge,
+  implementResumeFlagsAfterPreemptedReviewEdge,
+  reviewGateBeforeVerdictEdge,
+  reviewMapHaltDecision,
+} from "../../dist/pipeline/reviewGate.js";
+import { opusModelIdentifier, sonnetModelIdentifier } from "../../dist/routing/router.js";
+import {
+  parseReviewMapEntries,
+  reviewMapFindings,
+  reviewMapHaltCondition,
+  reviewTierOneEntryCap,
+} from "../../dist/specification/reviewMap.js";
+import { formatReviewMapReport, reviewMapChangedPaths, reviewMapReport } from "../../dist/specification/reviewMapReport.js";
+import { specDocumentLineCap } from "../../dist/specification/specFormat.js";
+import { lintSpecFolder } from "../../dist/specification/specLint.js";
 
 const withoutAnsi = (text) => text.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -88,7 +87,10 @@ test("every list style a model writes by habit is an entry; nested items and the
     ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts"],
   );
   const wholeListIndented = "# Tier 1\n\n  - `src/a.ts` one\n  - `src/b.ts` two\n    - `src/c.ts` nested\n";
-  assert.deepEqual(parseReviewMapEntries(wholeListIndented).map((entry) => entry.path), ["src/a.ts", "src/b.ts"]);
+  assert.deepEqual(
+    parseReviewMapEntries(wholeListIndented).map((entry) => entry.path),
+    ["src/a.ts", "src/b.ts"],
+  );
   const itemAfterProse = "- `src/a.ts` one\nprose at column 0\n  - `src/b.ts` an entry again\n";
   assert.equal(parseReviewMapEntries(itemAfterProse).length, 2);
 });
@@ -146,7 +148,13 @@ test("tier 1 written as a table, as per-entry headings or as a blockquoted list 
   for (const tierOneBody of nonListLayouts) {
     assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: tierOneBody }))?.haltReason, tierOneCapReason(5));
   }
-  const fourRowTable = "| `path:range` | Question |\n|---|---|\n" + fiveOf((range) => `| ${range} | q? |`).split("\n").slice(0, 4).join("\n") + "\n";
+  const fourRowTable =
+    "| `path:range` | Question |\n|---|---|\n" +
+    fiveOf((range) => `| ${range} | q? |`)
+      .split("\n")
+      .slice(0, 4)
+      .join("\n") +
+    "\n";
   assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fourRowTable })), undefined);
 });
 
@@ -228,7 +236,8 @@ test("every item nested in a bare file heading is one entry of that file, ranged
     { path: "src/b.ts", lineRange: undefined },
     { path: "src/c.ts", lineRange: undefined },
   ]);
-  const rangedHeadingWithQuestions = "- `src/a.ts:1-50`\n  - is the swap intended?\n  - `12` and this default?\n    - `L40-L44` and this one?\n";
+  const rangedHeadingWithQuestions =
+    "- `src/a.ts:1-50`\n  - is the swap intended?\n  - `12` and this default?\n    - `L40-L44` and this one?\n";
   assert.deepEqual(parseReviewMapEntries(rangedHeadingWithQuestions), [
     { path: "src/a.ts", lineRange: "1-50" },
     { path: "src/a.ts", lineRange: "12" },
@@ -270,16 +279,14 @@ test("tier 1 grouped under category or file bullets still halts at 5 entries, an
     assert.equal(reviewMapHaltCondition(specDirectory)?.haltReason, tierOneCapReason(5));
     assert.deepEqual(reviewMapFindings(changedPaths, specDirectory), noFindings);
   }
-  const fiveRangesInOneFile = "- `src/a.ts`\n" + Array.from({ length: 5 }, (_, index) => `  - \`${index * 10 + 1}-${index * 10 + 9}\` question?`).join("\n") + "\n";
+  const fiveRangesInOneFile =
+    "- `src/a.ts`\n" + Array.from({ length: 5 }, (_, index) => `  - \`${index * 10 + 1}-${index * 10 + 9}\` question?`).join("\n") + "\n";
   assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fiveRangesInOneFile }))?.haltReason, tierOneCapReason(5));
   const fourRangedParentsEachWithANestedRange = Array.from(
     { length: 4 },
     (_, index) => `- \`src/file${index}.ts:1-9\` is the swap intended?\n  - \`:30\` and is this default intended?\n`,
   ).join("");
-  assert.equal(
-    reviewMapHaltCondition(specFolderWithMap({ 1: fourRangedParentsEachWithANestedRange }))?.haltReason,
-    tierOneCapReason(8),
-  );
+  assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fourRangedParentsEachWithANestedRange }))?.haltReason, tierOneCapReason(8));
   const fourFileHeadingsEachOver = (firstQuestion, secondQuestion, range = "") =>
     Array.from({ length: 4 }, (_, index) => `- \`src/file${index}.ts${range}\`\n  - ${firstQuestion}\n  - ${secondQuestion}\n`).join("");
   for (const tierOneBody of [
@@ -303,7 +310,10 @@ test("tier 1 grouped under category or file bullets still halts at 5 entries, an
   assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fourEntriesWithNumericDetail })), undefined);
   const fourGrouped = `- Security\n${nestedEntries(0, 2)}\n- Contracts\n${nestedEntries(2, 2)}\n`;
   assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fourGrouped })), undefined);
-  const fourEntriesWithDetail = Array.from({ length: 4 }, (_, index) => `- \`src/file${index}.ts\` question?\n  - why: \`value\` changes\n  - where: \`caller.ts\`\n`).join("");
+  const fourEntriesWithDetail = Array.from(
+    { length: 4 },
+    (_, index) => `- \`src/file${index}.ts\` question?\n  - why: \`value\` changes\n  - where: \`caller.ts\`\n`,
+  ).join("");
   assert.equal(reviewMapHaltCondition(specFolderWithMap({ 1: fourEntriesWithDetail })), undefined);
 });
 
@@ -374,13 +384,19 @@ test("the changed-file list names a rename by its new path and a deletion by its
   gitHere("rm", "--quiet", "src/gone.js");
   writeFileSync(join(repositoryDirectory, "specs", "0001-x", "requirements.md"), "# R changed\n");
   gitHere("commit", "--quiet", "-am", "change");
-  assert.deepEqual(
-    reviewMapChangedPaths(repositoryDirectory, baseSha, join(repositoryDirectory, "specs", "0001-x")).sort(),
-    ["src/gone.js", "src/new name.js"],
-  );
+  assert.deepEqual(reviewMapChangedPaths(repositoryDirectory, baseSha, join(repositoryDirectory, "specs", "0001-x")).sort(), [
+    "src/gone.js",
+    "src/new name.js",
+  ]);
 
-  const specDirectory = specFolderWithMap({ 1: "- `src/gone.js` irreversible: is nothing importing it?\n", 4: "- `src/new name.js` rename\n" });
-  assert.equal(withoutAnsi(reviewMapReport(specDirectory, () => reviewMapChangedPaths(repositoryDirectory, baseSha))), "review map: in no tier — specs/0001-x/requirements.md");
+  const specDirectory = specFolderWithMap({
+    1: "- `src/gone.js` irreversible: is nothing importing it?\n",
+    4: "- `src/new name.js` rename\n",
+  });
+  assert.equal(
+    withoutAnsi(reviewMapReport(specDirectory, () => reviewMapChangedPaths(repositoryDirectory, baseSha))),
+    "review map: in no tier — specs/0001-x/requirements.md",
+  );
 });
 
 test("the map check never raises: a failure prints as a line", () => {
@@ -464,7 +480,11 @@ test("a map halt that pre-empts the implement edge names the model the edge woul
   const requestChangesSpecDirectory = specFolderWithMap({ 1: tierOneEntries(reviewTierOneEntryCap + 1) });
   writeFileSync(join(requestChangesSpecDirectory, "review.md"), "VERDICT: REQUEST_CHANGES\n");
   const requestChangesGate = printedLinesOf(() =>
-    reviewGateBeforeVerdictEdge(requestChangesSpecDirectory, ` --issue 44 --implement-model ${sonnetModelIdentifier}`, implementResumeFlags),
+    reviewGateBeforeVerdictEdge(
+      requestChangesSpecDirectory,
+      ` --issue 44 --implement-model ${sonnetModelIdentifier}`,
+      implementResumeFlags,
+    ),
   );
   assert.match(
     requestChangesGate.printed,
@@ -505,7 +525,10 @@ test("the implement-resume flags of a map halt keep the issue and name exactly o
       implementResumeFlagsAfterPreemptedReviewEdge("44", sonnetModelIdentifier, sonnetModelIdentifier, false),
     ),
   );
-  assert.match(printed, new RegExp(`devpipe --issue 44 --implement-model ${opusModelIdentifier} --retry-context review\\.md --spec \\S+ --from implement$`));
+  assert.match(
+    printed,
+    new RegExp(`devpipe --issue 44 --implement-model ${opusModelIdentifier} --retry-context review\\.md --spec \\S+ --from implement$`),
+  );
   assert.equal(printed.match(/--implement-model/g).length, 1);
 });
 
@@ -530,14 +553,21 @@ test("a map file over the line cap halts; exactly the cap does not", () => {
   const overCap = specFolderWithMap({ 4: linesOfEntries(specDocumentLineCap + 5) });
   assert.equal(reviewMapHaltCondition(overCap).haltReason, lineCapReason("review-tier-4.md", specDocumentLineCap + 7));
   const both = specFolderWithMap({ 1: tierOneEntries(reviewTierOneEntryCap + 1), 3: linesOfEntries(specDocumentLineCap + 10) });
-  assert.equal(reviewMapHaltCondition(both).haltReason, `${tierOneCapReason(reviewTierOneEntryCap + 1)}; ${lineCapReason("review-tier-3.md", specDocumentLineCap + 12)}`);
+  assert.equal(
+    reviewMapHaltCondition(both).haltReason,
+    `${tierOneCapReason(reviewTierOneEntryCap + 1)}; ${lineCapReason("review-tier-3.md", specDocumentLineCap + 12)}`,
+  );
   assert.equal(reviewMapHaltCondition(both).detailLines.length, 2);
 });
 
 test("map files are cap-linted with the spec folder; an archive without them reports nothing new", () => {
-  const specDirectory = specFolderWithMap({ 3: Array.from({ length: specDocumentLineCap + 10 }, () => "- `a.ts` traced").join("\n") + "\n" });
+  const specDirectory = specFolderWithMap({
+    3: Array.from({ length: specDocumentLineCap + 10 }, () => "- `a.ts` traced").join("\n") + "\n",
+  });
   writeFileSync(join(specDirectory, "requirements.md"), "# R\n");
-  assert.deepEqual(lintSpecFolder(specDirectory), [{ fileName: "review-tier-3.md", finding: `${specDocumentLineCap + 12} lines, cap is ${specDocumentLineCap}` }]);
+  assert.deepEqual(lintSpecFolder(specDirectory), [
+    { fileName: "review-tier-3.md", finding: `${specDocumentLineCap + 12} lines, cap is ${specDocumentLineCap}` },
+  ]);
   const archivedSpecDirectory = temporaryDirectory();
   writeFileSync(join(archivedSpecDirectory, "requirements.md"), "# R\n");
   writeFileSync(join(archivedSpecDirectory, "review.md"), "VERDICT: APPROVE\n");

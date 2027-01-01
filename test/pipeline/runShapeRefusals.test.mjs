@@ -1,12 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
 import { installFakeStageClaude } from "../helpers/fakeStageClaude.mjs";
+import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
 import { InMemoryForge, InMemoryTracker } from "../helpers/inMemoryContracts.mjs";
 
 // specs/0047 requested changes 1, 3, 4: a run whose shape can only end in a no-op, an
@@ -136,7 +136,13 @@ test("--from web-research is refused at the CLI, naming both ways to reach the s
 const mergeRequestGateTables = {
   "an exit row": [
     ...pipelineTransitionTable,
-    { fromNode: "merge-request", phase: "exit", guard: "plan-open-questions", runModes: ["full", "stages"], outcome: { kind: "halt", haltKind: "gate", resumeFlags: "attempt" } },
+    {
+      fromNode: "merge-request",
+      phase: "exit",
+      guard: "plan-open-questions",
+      runModes: ["full", "stages"],
+      outcome: { kind: "halt", haltKind: "gate", resumeFlags: "attempt" },
+    },
   ],
   "a marker row": [
     ...pipelineTransitionTable,
@@ -161,7 +167,10 @@ const mergeRequestGateTables = {
 
 test("every table that moves a row onto merge-request adds at least one row", () => {
   for (const [rowDescription, transitionTable] of Object.entries(mergeRequestGateTables)) {
-    assert.ok(transitionTable.length > pipelineTransitionTable.length, `${rowDescription}: no row was added, so the refusal would go untested`);
+    assert.ok(
+      transitionTable.length > pipelineTransitionTable.length,
+      `${rowDescription}: no row was added, so the refusal would go untested`,
+    );
   }
 });
 
@@ -185,13 +194,21 @@ const misplacedHaltKindTables = {
     refusal: /capHalt is a loop-back-cap halt, not gate/,
   },
   "a routing slot holding an unreadable-record halt": {
-    transitionTable: pipelineTransitionTable.map((row) => (row.routingHalt ? { ...row, routingHalt: { haltKind: "unreadable-record" } } : row)),
+    transitionTable: pipelineTransitionTable.map((row) =>
+      row.routingHalt ? { ...row, routingHalt: { haltKind: "unreadable-record" } } : row,
+    ),
     refusal: /routingHalt is a requirements-routing halt, not unreadable-record/,
   },
   "a row outcome halting with a slot's kind": {
     transitionTable: [
       ...pipelineTransitionTable,
-      { fromNode: "plan", phase: "exit", guard: "plan-open-questions", runModes: ["full"], outcome: { kind: "halt", haltKind: "loop-back-cap" } },
+      {
+        fromNode: "plan",
+        phase: "exit",
+        guard: "plan-open-questions",
+        runModes: ["full"],
+        outcome: { kind: "halt", haltKind: "loop-back-cap" },
+      },
     ],
     refusal: /a row's own outcome halts with one of gate, retry-implement: loop-back-cap/,
   },
@@ -203,7 +220,9 @@ const misplacedHaltKindTables = {
 const regardedRow = (row, guard) => ({ ...row, guard });
 const mispairedGuardTables = {
   "a gate halt on a guard that hands no decision": {
-    transitionTable: pipelineTransitionTable.map((row) => (row.outcome.haltKind === "gate" && row.fromNode === "plan" ? regardedRow(row, "always") : row)),
+    transitionTable: pipelineTransitionTable.map((row) =>
+      row.outcome.haltKind === "gate" && row.fromNode === "plan" ? regardedRow(row, "always") : row,
+    ),
     refusal: /guard always hands a plain match, and this row's outcome reads gate or printed-halt/,
   },
   "a validation loop-back on a guard without a failure report": {
@@ -213,7 +232,9 @@ const mispairedGuardTables = {
     refusal: /guard review-requested-changes hands a trigger match, and this row's outcome reads validation-failure/,
   },
   "a web-research round on a guard without questions": {
-    transitionTable: pipelineTransitionTable.map((row) => (row.traversal === "after-emitter-folds-in" ? regardedRow(row, "validation-failed") : row)),
+    transitionTable: pipelineTransitionTable.map((row) =>
+      row.traversal === "after-emitter-folds-in" ? regardedRow(row, "validation-failed") : row,
+    ),
     refusal: /guard validation-failed hands a validation-failure match, and this row's outcome reads web-questions/,
   },
   "a routing row on a guard without a routing state": {

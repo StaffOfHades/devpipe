@@ -1,6 +1,6 @@
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { gitOutput } from "./git.js";
@@ -47,12 +47,7 @@ function runSequenceNumber(runName: string): number | undefined {
 }
 
 export function existingRunBranchNumbers(repositoryRoot: string): number[] {
-  const branchListOutput = gitOutput(repositoryRoot, [
-    "branch",
-    "--list",
-    `${runBranchPrefix}*`,
-    "--format=%(refname:short)",
-  ]);
+  const branchListOutput = gitOutput(repositoryRoot, ["branch", "--list", `${runBranchPrefix}*`, "--format=%(refname:short)"]);
   return branchListOutput
     .split("\n")
     .map((branchName) => specDirectoryNameFromRunBranch(branchName.trim()))
@@ -82,8 +77,7 @@ export function ensureRunWorktree(repositoryRoot: string, specDirectoryName: str
   mkdirSync(dirname(worktreePath), { recursive: true });
   gitOutput(repositoryRoot, ["worktree", "prune"]);
   const branchName = runBranchName(specDirectoryName);
-  const branchExists =
-    gitOutput(repositoryRoot, ["branch", "--list", branchName, "--format=%(refname:short)"]) !== "";
+  const branchExists = gitOutput(repositoryRoot, ["branch", "--list", branchName, "--format=%(refname:short)"]) !== "";
   if (branchExists) {
     gitOutput(repositoryRoot, ["worktree", "add", worktreePath, branchName]);
   } else {
@@ -104,7 +98,9 @@ export function runWorktreeSetupCommands(worktreePath: string): void {
   // Before any command runs: a list with one bad entry would otherwise set up half a worktree,
   // or none, and the run would pay for its stages before validate met the missing setup.
   if (!isStringArray(setupCommands)) {
-    throw new Error(`worktree setup failed: setupCommands in ${configPath} is ${JSON.stringify(setupCommands)}, not a list of command strings`);
+    throw new Error(
+      `worktree setup failed: setupCommands in ${configPath} is ${JSON.stringify(setupCommands)}, not a list of command strings`,
+    );
   }
   for (const setupCommand of setupCommands) {
     try {
@@ -114,10 +110,7 @@ export function runWorktreeSetupCommands(worktreePath: string): void {
       const interruptSignal = interruptSignalOfChildError(setupError);
       if (interruptSignal !== undefined) throw new RunInterruptedError(interruptSignal, "setup");
       const { standardOutput, standardError } = childFailureOutput(setupError);
-      const outputTail = `${standardOutput}\n${standardError}`
-        .split("\n")
-        .slice(-30)
-        .join("\n");
+      const outputTail = `${standardOutput}\n${standardError}`.split("\n").slice(-30).join("\n");
       throw new Error(`worktree setup failed: ${setupCommand}\n${outputTail}`);
     }
   }

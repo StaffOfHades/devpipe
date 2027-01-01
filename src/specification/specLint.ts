@@ -1,25 +1,25 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { documentLineCount, specDocumentLineCap } from "./specFormat.js";
 import {
+  implementationNotesFileName,
+  mergeRequestFileName,
+  observationsFileName,
   requirementsFileName,
   researchFileName,
-  webResearchFileName,
+  reviewFileName,
+  reviewMapFileNames,
   solutionFileName,
   tddPlanFileName,
-  implementationNotesFileName,
-  reviewFileName,
-  mergeRequestFileName,
-  reviewMapFileNames,
-  observationsFileName,
+  webResearchFileName,
 } from "./specFileNames.js";
+import { documentLineCount, specDocumentLineCap } from "./specFormat.js";
 import {
+  extractUnresolvedMarkerLines,
   lintFindingExcerptCharacterCap,
   markerLinePattern,
-  extractUnresolvedMarkerLines,
+  markerWordOpening,
   startsWrappedLine,
   verdictLines,
-  markerWordOpening,
 } from "./specMarkers.js";
 
 const lintedSpecDocuments = [
@@ -49,7 +49,9 @@ function malformedMarkerFindings(documentText: string): string[] {
     const markerWord = markerWordOpening(line);
     if (markerWord === undefined) continue;
     if (startsWrappedLine(documentLines, lineIndex)) {
-      findings.push(`line ${lineIndex + 1} starts with ${markerWord} inside a wrapped sentence: ${lineStart.slice(0, lintFindingExcerptCharacterCap)}`);
+      findings.push(
+        `line ${lineIndex + 1} starts with ${markerWord} inside a wrapped sentence: ${lineStart.slice(0, lintFindingExcerptCharacterCap)}`,
+      );
     } else if (!markerLinePattern(markerWord).test(lineStart)) {
       findings.push(`malformed marker line: ${lineStart.slice(0, lintFindingExcerptCharacterCap)}`);
     }
@@ -64,7 +66,8 @@ function lintSpecDocument(fileName: string, documentText: string): string[] {
   if (documentText.split("\n").some((line) => line.trimStart().startsWith("```"))) findings.push("contains a fenced code block");
   findings.push(...malformedMarkerFindings(documentText));
   if (fileName === requirementsFileName || fileName === solutionFileName || fileName === tddPlanFileName) {
-    for (const openLine of extractUnresolvedMarkerLines(documentText, "OPEN:")) findings.push(`unresolved ${openLine.slice(0, lintFindingExcerptCharacterCap)}`);
+    for (const openLine of extractUnresolvedMarkerLines(documentText, "OPEN:"))
+      findings.push(`unresolved ${openLine.slice(0, lintFindingExcerptCharacterCap)}`);
   }
   if (fileName === reviewFileName) {
     const verdictCount = verdictLines(documentText).length;
@@ -85,7 +88,12 @@ export function lintSpecFolder(specDirectory: string): SpecFormatFinding[] {
     for (const finding of lintSpecDocument(fileName, readFileSync(documentPath, "utf8"))) findings.push({ fileName, finding });
   }
   const mergeRequestPath = join(specDirectory, mergeRequestFileName);
-  if (existsSync(mergeRequestPath) && !readFileSync(mergeRequestPath, "utf8").split("\n").some((line) => line.startsWith("# "))) {
+  if (
+    existsSync(mergeRequestPath) &&
+    !readFileSync(mergeRequestPath, "utf8")
+      .split("\n")
+      .some((line) => line.startsWith("# "))
+  ) {
     findings.push({ fileName: mergeRequestFileName, finding: "no '# ' title line" });
   }
   return findings;

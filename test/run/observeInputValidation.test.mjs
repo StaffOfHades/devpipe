@@ -1,9 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
@@ -117,7 +117,12 @@ test("a line its stage committed before this attempt started keeps the stage as 
       stageStartedAt: new Date(Date.now() + 5000),
     });
     appendFileSync(observationsFilePath, "implement: this attempt's own line\n");
-    await createGitCheckpointHook("implement", checkoutDirectory, specDirectory, false)({ tool_input: { file_path: observationsFilePath } });
+    await createGitCheckpointHook(
+      "implement",
+      checkoutDirectory,
+      specDirectory,
+      false,
+    )({ tool_input: { file_path: observationsFilePath } });
     harvestObservations({
       workingFolder: specDirectory,
       specName: "0001-add-thing",
@@ -132,7 +137,10 @@ test("a line its stage committed before this attempt started keeps the stage as 
     else process.env.DEVPIPE_OBSERVATIONS_LOG = previousLogPath;
   }
 
-  const loggedLines = readFileSync(observationsLogPath, "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
+  const loggedLines = readFileSync(observationsLogPath, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line));
   assert.deepEqual(
     loggedLines.map((loggedLine) => [loggedLine.text, loggedLine.stage, loggedLine.model]),
     [

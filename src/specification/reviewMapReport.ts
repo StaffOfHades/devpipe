@@ -1,8 +1,8 @@
 import { relative } from "node:path";
 import { gitRawOutput } from "../platform/git.js";
-import { reviewMapFindings, type ReviewMapFindings } from "./reviewMap.js";
-import { canonicalPath } from "./specRepository.js";
 import { paint } from "../platform/terminal.js";
+import { type ReviewMapFindings, reviewMapFindings } from "./reviewMap.js";
+import { canonicalPath } from "./specRepository.js";
 
 // The changed files the map must place: name-only with rename detection lists a renamed file
 // by its new path and a deleted one by its old path, without --stat's truncated names. Paths

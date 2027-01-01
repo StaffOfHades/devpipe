@@ -1,8 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 // specs/0032 router evals: a task may rate a requirements document beside a given first rating.
@@ -74,7 +74,10 @@ test("malformed requirements tasks fail at load naming the file and the problem 
   rejects(requirementsTask({ firstTier: undefined }), /router-bad\.json: .*firstTier/);
   rejects(requirementsTask({ requirementsFile: undefined }), /router-bad\.json: .*requirementsFile/);
   rejects(requirementsTask({ requirementsFile: "requirements/absent.md" }), /router-bad\.json: .*requirementsFile.*not found/);
-  rejects(requirementsTask({ ticket: { title: "Clamp", body: "Add clamp." } }), /router-bad\.json: .*(ticket.*requirementsFile|requirementsFile.*ticket)/);
+  rejects(
+    requirementsTask({ ticket: { title: "Clamp", body: "Add clamp." } }),
+    /router-bad\.json: .*(ticket.*requirementsFile|requirementsFile.*ticket)/,
+  );
 });
 
 test("a downgrade eval fails when the router keeps the first tier; upgrade and hold evals keep the one-over tolerance (AC18a)", async () => {
@@ -93,7 +96,9 @@ test("the committed router evals rate requirements in all three directions: a do
     (definition) => definition.kind === "router" && definition.firstTier !== undefined,
   );
   const directions = new Set(
-    requirementsDefinitions.map((definition) => Math.sign(complexityTiers.indexOf(definition.expectedTier) - complexityTiers.indexOf(definition.firstTier))),
+    requirementsDefinitions.map((definition) =>
+      Math.sign(complexityTiers.indexOf(definition.expectedTier) - complexityTiers.indexOf(definition.firstTier)),
+    ),
   );
   assert.deepEqual([...directions].sort(), [-1, 0, 1]);
 });

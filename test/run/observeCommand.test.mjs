@@ -1,9 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
@@ -55,7 +55,10 @@ function runObserve({ checkoutDirectory, observationsLogPath }, ...observeArgume
 
 function observationsLogLines(observationsLogPath) {
   if (!existsSync(observationsLogPath)) return [];
-  return readFileSync(observationsLogPath, "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
+  return readFileSync(observationsLogPath, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line));
 }
 
 async function liveRunSpecFolder(checkoutDirectory, specDirectoryName) {
@@ -104,9 +107,10 @@ test("observe takes text that starts with a dash after a -- separator", () => {
   const observeResult = runObserve(fixture, "--", "--stages skipped validate silently");
 
   assert.equal(observeResult.exitCode, 0, observeResult.combinedOutput);
-  assert.deepEqual(observationsLogLines(fixture.observationsLogPath).map((loggedLine) => loggedLine.text), [
-    "--stages skipped validate silently",
-  ]);
+  assert.deepEqual(
+    observationsLogLines(fixture.observationsLogPath).map((loggedLine) => loggedLine.text),
+    ["--stages skipped validate silently"],
+  );
 });
 
 test("observe with neither text nor a mode prints its usage and exits non-zero", () => {
@@ -144,9 +148,10 @@ test("observe --spec on a live run appends to its observations.md, commits it as
   assert.equal(git(specDirectory, "log", "-1", "--format=%s"), "devpipe: observe");
   assert.equal(git(specDirectory, "status", "--porcelain"), "");
   const loggedLines = observationsLogLines(fixture.observationsLogPath);
-  assert.deepEqual(loggedLines.map((loggedLine) => [loggedLine.text, loggedLine.stage, loggedLine.spec]), [
-    ["human: plan asked the same question twice", "human", "0001-add-thing"],
-  ]);
+  assert.deepEqual(
+    loggedLines.map((loggedLine) => [loggedLine.text, loggedLine.stage, loggedLine.spec]),
+    [["human: plan asked the same question twice", "human", "0001-add-thing"]],
+  );
 
   assert.equal(collectHumanSpecEdits(specDirectory), undefined, "the observe write is never announced as a human edit");
   const previousLogPath = process.env.DEVPIPE_OBSERVATIONS_LOG;
@@ -164,10 +169,13 @@ test("observe --spec on a live run appends to its observations.md, commits it as
     if (previousLogPath === undefined) delete process.env.DEVPIPE_OBSERVATIONS_LOG;
     else process.env.DEVPIPE_OBSERVATIONS_LOG = previousLogPath;
   }
-  assert.deepEqual(observationsLogLines(fixture.observationsLogPath).map((loggedLine) => [loggedLine.text, loggedLine.stage]), [
-    ["human: plan asked the same question twice", "human"],
-    ["plan: the router read no issue body", "plan"],
-  ]);
+  assert.deepEqual(
+    observationsLogLines(fixture.observationsLogPath).map((loggedLine) => [loggedLine.text, loggedLine.stage]),
+    [
+      ["human: plan asked the same question twice", "human"],
+      ["plan: the router read no issue body", "plan"],
+    ],
+  );
 });
 
 test("observe --spec naming an archived run logs that spec globally and leaves the archive untouched", async () => {
@@ -182,9 +190,10 @@ test("observe --spec naming an archived run logs that spec globally and leaves t
   assert.equal(observeResult.exitCode, 0, observeResult.combinedOutput);
   assert.deepEqual(readdirSync(archivePath), ["requirements.md"]);
   assert.equal(readFileSync(join(archivePath, "requirements.md"), "utf8"), "# old\n");
-  assert.deepEqual(observationsLogLines(fixture.observationsLogPath).map((loggedLine) => [loggedLine.text, loggedLine.spec]), [
-    ["cleanup kept a merged run", "0002-old-run"],
-  ]);
+  assert.deepEqual(
+    observationsLogLines(fixture.observationsLogPath).map((loggedLine) => [loggedLine.text, loggedLine.spec]),
+    [["cleanup kept a merged run", "0002-old-run"]],
+  );
 });
 
 test("observe --spec naming no run exits non-zero, names the spec, and writes nothing", async () => {
@@ -233,7 +242,11 @@ test("observe --filed appends one filed line and leaves every existing line byte
   assert.equal(filedResult.exitCode, 0, filedResult.combinedOutput);
   const logAfterFiling = readFileSync(fixture.observationsLogPath, "utf8");
   assert.ok(logAfterFiling.startsWith(logBeforeFiling));
-  const appendedLines = logAfterFiling.slice(logBeforeFiling.length).split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
+  const appendedLines = logAfterFiling
+    .slice(logBeforeFiling.length)
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line));
   assert.equal(appendedLines.length, 1);
   assert.equal(appendedLines[0].kind, "filed");
   assert.equal(appendedLines[0].id, observationEntry.id);

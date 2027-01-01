@@ -1,13 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-  everyAgentStagePrompt,
   promptDocumentDirectory as documentDirectory,
+  everyAgentStagePrompt,
   promptReviewWorkspace as reviewWorkspace,
   promptSpecDirectory as specDirectory,
 } from "../helpers/stagePrompts.mjs";
@@ -40,7 +40,10 @@ test("the stage-facing observation rules ship as a bundled skill that every run 
 
   const repositoryDirectory = mkdtempSync(join(tmpdir(), "devpipe-observations-skill-"));
   const git = (...gitArguments) =>
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...gitArguments], { cwd: repositoryDirectory, stdio: "pipe" }).toString();
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...gitArguments], {
+      cwd: repositoryDirectory,
+      stdio: "pipe",
+    }).toString();
   git("init", "-q");
   writeFileSync(join(repositoryDirectory, "README.md"), "x\n");
   git("add", "-A");

@@ -1,7 +1,5 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { captureConsoleLines, installFakeTrackerClis, trackerRepository } from "../helpers/fakeTrackerCli.mjs";
-import { summaryTriggerCharacterCount } from "../../dist/tracker/tracker.js";
+import { test } from "node:test";
 import {
   maximumFullChildTickets,
   maximumFullLinkedTickets,
@@ -9,6 +7,8 @@ import {
   maximumRecordedRemoteLinks,
   maximumRecordedTextCharacters,
 } from "../../dist/tracker/ticketContext.js";
+import { summaryTriggerCharacterCount } from "../../dist/tracker/tracker.js";
+import { captureConsoleLines, installFakeTrackerClis, trackerRepository } from "../helpers/fakeTrackerCli.mjs";
 
 // specs/0031: ticketContextRecord(trackerTicket) is the typed carrier index.ts threads into the
 // pipeline — whether the summary runs (AC1, AC1b; size-only since 2026-12-07) and every cap's omitted count (AC6c). Built from
@@ -127,10 +127,15 @@ test("the record counts every cap that omits or truncates: comments, children, l
   const otherIssues = Object.fromEntries(
     [...childReferences, ...linkedReferences].map((reference) => [
       reference,
-      { title: `Ticket ${reference}`, body: reference === "owner/repo#100" ? "c".repeat(maximumRecordedTextCharacters + 500) : "Short body." },
+      {
+        title: `Ticket ${reference}`,
+        body: reference === "owner/repo#100" ? "c".repeat(maximumRecordedTextCharacters + 500) : "Short body.",
+      },
     ]),
   );
-  const urlLines = Array.from({ length: maximumRecordedRemoteLinks + 3 }, (_, index) => `https://body.example.com/doc${index + 1}`).join("\n");
+  const urlLines = Array.from({ length: maximumRecordedRemoteLinks + 3 }, (_, index) => `https://body.example.com/doc${index + 1}`).join(
+    "\n",
+  );
   const comments = Array.from({ length: maximumRecordedComments + 5 }, (_, index) => ({
     id: index + 1,
     author: "ana",
@@ -138,7 +143,12 @@ test("the record counts every cap that omits or truncates: comments, children, l
     body: index === maximumRecordedComments + 4 ? "z".repeat(maximumRecordedTextCharacters + 1000) : `short comment ${index + 1}`,
   }));
   const { trackerTicket } = await fetchGithubTicket(
-    { body: `${urlLines}\n${"y".repeat(maximumRecordedTextCharacters + 2000)}`, comments, subIssues: childReferences, blockedBy: linkedReferences },
+    {
+      body: `${urlLines}\n${"y".repeat(maximumRecordedTextCharacters + 2000)}`,
+      comments,
+      subIssues: childReferences,
+      blockedBy: linkedReferences,
+    },
     otherIssues,
   );
   assert.deepEqual(ticketContextRecord(trackerTicket), {

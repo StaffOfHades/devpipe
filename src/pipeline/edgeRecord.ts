@@ -1,8 +1,8 @@
 import { join } from "node:path";
-import { commitHumanEditOf, readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
-import { edgesFileName } from "../specification/specFileNames.js";
-import { loopBackEdgeNamed, loopBackEdgeOf, type LoopBackEdgeName } from "./nodes.js";
 import { isOneOf } from "../platform/narrowing.js";
+import { edgesFileName } from "../specification/specFileNames.js";
+import { commitHumanEditOf, readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
+import { type LoopBackEdgeName, loopBackEdgeNamed, loopBackEdgeOf } from "./nodes.js";
 
 // edges.md (specs/0046): one line per loop-back event, appended by code and committed on write.
 // Counts are line counts, never the numbers a line stores — those are for the human — so a
@@ -22,7 +22,9 @@ type EdgeRecordReading = { events: EdgeEvent[] } | { malformedLineNumber: number
 
 const timestampPattern = String.raw`(\S+)`;
 const traverseLinePattern = new RegExp(String.raw`^- ${timestampPattern} traverse (\S+) · edge \d+ · run \d+ · model \S+ · trigger \S.*$`);
-const haltLinePattern = new RegExp(String.raw`^- ${timestampPattern} halt (\S+) · tripped (edge\+run|edge|run) · edge \d+/\d+ · run \d+/\d+$`);
+const haltLinePattern = new RegExp(
+  String.raw`^- ${timestampPattern} halt (\S+) · tripped (edge\+run|edge|run) · edge \d+/\d+ · run \d+/\d+$`,
+);
 const grantLinePattern = new RegExp(String.raw`^- ${timestampPattern} grant (\S+) · edge \+(\d+) · run \+(\d+)$`);
 
 // Strict on purpose: a line it cannot read fails closed (a halt naming it), never counts as zero.
@@ -150,7 +152,11 @@ export function loopBackAllowance(specDirectory: string, maximumLoopBacksPerRun:
       `halt ${edgeName} · tripped ${capTripped} · edge ${tally.edgeCount}/${tally.edgeAllowance} · run ${tally.runCount}/${tally.runAllowance}`,
     );
     const capDescription =
-      capTripped === "edge" ? `${edgeName} reached its soft cap` : capTripped === "run" ? "the run reached its loop-back soft cap" : `${edgeName} and the run reached their soft caps`;
+      capTripped === "edge"
+        ? `${edgeName} reached its soft cap`
+        : capTripped === "run"
+          ? "the run reached its loop-back soft cap"
+          : `${edgeName} and the run reached their soft caps`;
     const { edgeGrant, runGrant } = grantFor(edgeName, capTripped, maximumLoopBacksPerRun);
     return {
       taken: false,
@@ -186,7 +192,11 @@ export function recordLoopBackTraversal(
 // AC6: an edge trip grows the edge and the run by the edge's cap; a run trip grows the run by
 // the run cap, and the edge by its own cap only when it was at its allowance too. Either way
 // the traversal that tripped is possible right after, and a runaway halts after each batch.
-function grantFor(edgeName: LoopBackEdgeName, capTripped: CapTripped, maximumLoopBacksPerRun: number): { edgeGrant: number; runGrant: number } {
+function grantFor(
+  edgeName: LoopBackEdgeName,
+  capTripped: CapTripped,
+  maximumLoopBacksPerRun: number,
+): { edgeGrant: number; runGrant: number } {
   const edgeSoftCap = loopBackEdgeOf(edgeName).softCap;
   if (capTripped === "edge") return { edgeGrant: edgeSoftCap, runGrant: edgeSoftCap };
   return { edgeGrant: capTripped === "edge+run" ? edgeSoftCap : 0, runGrant: maximumLoopBacksPerRun };

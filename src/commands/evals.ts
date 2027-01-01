@@ -1,45 +1,34 @@
 import { execSync } from "node:child_process";
-import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { type RunPipelineOptions, runPipeline } from "../pipeline/runPipeline.js";
 import { gitOutput } from "../platform/git.js";
 import { isOneOf, isRecord, isStringArray } from "../platform/narrowing.js";
-import { runPipeline, type RunPipelineOptions } from "../pipeline/runPipeline.js";
 import {
   askRouter,
+  type ComplexityTier,
   complexityTierRungDistance,
   complexityTiers,
   isComplexityTier,
   parseComplexityAnswer,
   requirementsRouterSystemPrompt,
   requirementsRoutingStepName,
-  type ComplexityTier,
 } from "../routing/router.js";
 import {
+  type ContextLevel,
+  type ContextSufficiency,
   composeRouterInput,
   isRouterSelfReportComplete,
   levelOneRouterInput,
   parseRouterSelfReport,
+  type RouterInput,
+  type RoutingSource,
   recordRouterInput,
   requirementsRouterInput,
   routerInputForTicket,
-  type ContextLevel,
-  type ContextSufficiency,
-  type RouterInput,
-  type RoutingSource,
 } from "../routing/routerInput.js";
-import { formatSpecFormatFinding, lintSpecFolder } from "../specification/specLint.js";
-import {
-  issueExtrasFileName,
-  issueFileName,
-  reviewFileName,
-  ticketSummaryFileName,
-} from "../specification/specFileNames.js";
-import { reviewVerdict } from "../specification/specMarkers.js";
-import { specsDirectoryName } from "../specification/specRepository.js";
-import { proposeTicketBreakdown } from "./tickets.js";
-import type { RunLogEntry } from "../run/runLog.js";
 import {
   askTicketSummary,
   ticketSummaryPrompt,
@@ -47,6 +36,12 @@ import {
   ticketSummaryShapeProblems,
   ticketSummaryWithinLimit,
 } from "../routing/ticketSummary.js";
+import type { RunLogEntry } from "../run/runLog.js";
+import { issueExtrasFileName, issueFileName, reviewFileName, ticketSummaryFileName } from "../specification/specFileNames.js";
+import { formatSpecFormatFinding, lintSpecFolder } from "../specification/specLint.js";
+import { reviewVerdict } from "../specification/specMarkers.js";
+import { specsDirectoryName } from "../specification/specRepository.js";
+import { proposeTicketBreakdown } from "./tickets.js";
 
 const devpipeRoot = fileURLToPath(new URL("../..", import.meta.url));
 const evalsRoot = join(devpipeRoot, "evals");
@@ -223,7 +218,16 @@ const stageTaskKeys = [
   "retryContextFile",
   "expectedLintClean",
 ];
-const ticketsTaskKeys = ["kind", "fixture", "notes", "documentFile", "complexityTier", "expectedOutcomePrefix", "checkCommands", "setupCommands"];
+const ticketsTaskKeys = [
+  "kind",
+  "fixture",
+  "notes",
+  "documentFile",
+  "complexityTier",
+  "expectedOutcomePrefix",
+  "checkCommands",
+  "setupCommands",
+];
 const routerTaskKeys = ["expectedTier", "ticket", "ticketSummary", "ticketExtras", "requirementsFile", "firstTier"];
 const summaryTaskKeys = ["kind", "fixture", "notes", "requiredPhrases", "forbiddenPhrases"];
 const ticketKeys = ["title", "body"] as const;
@@ -361,7 +365,8 @@ function validateEvalTask(taskFileName: string, parsedTask: unknown, evalsDirect
   if (manualStages.length !== 1 || manualStages[0] !== "implement") {
     fail(`retryContextFile requires manualStages ["implement"], got ${describe(task.manualStages)}`);
   }
-  if (stageDefinition.specDirectoryName === undefined) fail("retryContextFile requires specDirectoryName: the file is read from that seeded spec folder");
+  if (stageDefinition.specDirectoryName === undefined)
+    fail("retryContextFile requires specDirectoryName: the file is read from that seeded spec folder");
   return { ...stageDefinition, retryContextFile };
 }
 
@@ -373,7 +378,9 @@ export function loadEvalDefinitions(
   selection: EvalSelection = {},
   fixturesDirectory: string = join(dirname(tasksDirectory), "fixtures"),
 ): EvalDefinition[] {
-  const taskFileNames = readdirSync(tasksDirectory).filter((entry) => entry.endsWith(".json")).sort();
+  const taskFileNames = readdirSync(tasksDirectory)
+    .filter((entry) => entry.endsWith(".json"))
+    .sort();
   const availableEvalNames = taskFileNames.map((fileName) => basename(fileName, ".json"));
   let candidateFileNames = taskFileNames;
   if (selection.onlyEvalName !== undefined) {
@@ -453,10 +460,7 @@ export function seedEvalRepository(evalDefinition: PipelineEvalDefinition, evals
 }
 
 // Null when the eval sets no expectation, so a result records the lint only where it is scored.
-export function lintExpectationFindings(
-  specDirectory: string | undefined,
-  expectedLintClean: boolean | undefined,
-): string[] | null {
+export function lintExpectationFindings(specDirectory: string | undefined, expectedLintClean: boolean | undefined): string[] | null {
   if (!expectedLintClean) return null;
   if (specDirectory === undefined) return ["no run log — the spec folder to lint is unknown"];
   return lintSpecFolder(specDirectory).map(formatSpecFormatFinding);
@@ -506,8 +510,7 @@ async function runPipelineEval(
   }
 
   const runLog = readCapturedRunLogEntry(runLogCapturePath);
-  const outcomeMatched =
-    runLog !== null && runLog.outcome.startsWith(evalDefinition.expectedOutcomePrefix);
+  const outcomeMatched = runLog !== null && runLog.outcome.startsWith(evalDefinition.expectedOutcomePrefix);
 
   const expectedVerdict = evalDefinition.kind === "stage" ? evalDefinition.expectedVerdict : undefined;
   let verdictMatched: boolean | null = null;
@@ -679,9 +682,7 @@ export function scoreTicketSummary(
 ): TicketSummaryScore {
   const lowercaseSummary = summaryText.toLowerCase();
   const missingPhrases = expectations.requiredPhrases.filter((phrase) => !lowercaseSummary.includes(phrase.toLowerCase()));
-  const forbiddenPhrasesFound = (expectations.forbiddenPhrases ?? []).filter((phrase) =>
-    lowercaseSummary.includes(phrase.toLowerCase()),
-  );
+  const forbiddenPhrasesFound = (expectations.forbiddenPhrases ?? []).filter((phrase) => lowercaseSummary.includes(phrase.toLowerCase()));
   const shapeProblems = ticketSummaryShapeProblems(summaryText);
   return {
     passed:
@@ -935,10 +936,7 @@ export async function runEvalHarness(selection: EvalSelection = {}): Promise<boo
             ? await runSummaryEval(evalDefinition, harnessRunId, harnessDevpipeVersion)
             : await runPipelineEval(evalDefinition, harnessRunId, harnessDevpipeVersion);
       appendFileSync(resultsFilePath, `${JSON.stringify(evalResult)}\n`);
-      reportEvalResult(
-        evalResult,
-        selectComparisonResults(previousResults, evalResult.evalName, evalResultTier(evalResult)),
-      );
+      reportEvalResult(evalResult, selectComparisonResults(previousResults, evalResult.evalName, evalResultTier(evalResult)));
       if (evalResult.kind === "router") currentRouterResults.push(evalResult);
       allPassed = allPassed && evalResult.passed;
       totalHarnessCostUsd += evalResultCostUsd(evalResult);

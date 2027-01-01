@@ -1,11 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { PipelineStageDefinition } from "../stage/stages.js";
-import { confirmTddTestsRed } from "../tdd/tddRedCheck.js";
-import { detectTestFrameworks } from "../tdd/testFrameworks.js";
-import { readTddRecord } from "../tdd/tddRecord.js";
 import { paint } from "../platform/terminal.js";
-import { readSpecArtifact } from "../specification/specRepository.js";
 import {
   complexityFileName,
   implementationNotesFileName,
@@ -14,13 +9,14 @@ import {
   solutionFileName,
   tddPlanFileName,
 } from "../specification/specFileNames.js";
-import {
-  extractMarkerLines,
-  extractUnresolvedMarkerLines,
-  formatUnresolvedMarkerLines,
-} from "../specification/specMarkers.js";
-import type { PipelineNodeName } from "./nodes.js";
+import { extractMarkerLines, extractUnresolvedMarkerLines, formatUnresolvedMarkerLines } from "../specification/specMarkers.js";
+import { readSpecArtifact } from "../specification/specRepository.js";
+import type { PipelineStageDefinition } from "../stage/stages.js";
+import { readTddRecord } from "../tdd/tddRecord.js";
+import { confirmTddTestsRed } from "../tdd/tddRedCheck.js";
+import { detectTestFrameworks } from "../tdd/testFrameworks.js";
 import { tddBaseCommitSha } from "./baseCommit.js";
+import type { PipelineNodeName } from "./nodes.js";
 import { readValidationConfig, runValidationCommands } from "./validation.js";
 
 // Gates read files, so a stage that wrote nothing must not reach its gate: a review that
@@ -45,9 +41,7 @@ export function stageOutputHaltReason(
 }
 
 function solutionIsDecided(solutionDocument: string): boolean {
-  return extractMarkerLines(solutionDocument, "DECIDED:").some((decidedLine) =>
-    decidedLine.toLowerCase().includes("solution"),
-  );
+  return extractMarkerLines(solutionDocument, "DECIDED:").some((decidedLine) => decidedLine.toLowerCase().includes("solution"));
 }
 
 export interface NodeHaltDecision {
@@ -120,13 +114,18 @@ export function tddExitHaltDecision(workingDirectory: string, specDirectory: str
 // resumed --from implement is checked too. After the unmark commit it is a no-op.
 export function implementEntryHaltDecision(workingDirectory: string, specDirectory: string): NodeHaltDecision | undefined {
   const baseCommitSha = tddBaseCommitSha(specDirectory, workingDirectory);
-  const redCheck = confirmTddTestsRed(workingDirectory, baseCommitSha, detectTestFrameworks(workingDirectory), (extraEnvironment, runLabel, expectedResult) => {
-    const validationConfig = readValidationConfig(workingDirectory, baseCommitSha);
-    if (validationConfig.validationCommands.length === 0) {
-      return { passed: false, failureReport: "no validationCommands in .devpipe.json — the tdd tests cannot be run" };
-    }
-    return runValidationCommands(workingDirectory, validationConfig, extraEnvironment, runLabel, expectedResult);
-  });
+  const redCheck = confirmTddTestsRed(
+    workingDirectory,
+    baseCommitSha,
+    detectTestFrameworks(workingDirectory),
+    (extraEnvironment, runLabel, expectedResult) => {
+      const validationConfig = readValidationConfig(workingDirectory, baseCommitSha);
+      if (validationConfig.validationCommands.length === 0) {
+        return { passed: false, failureReport: "no validationCommands in .devpipe.json — the tdd tests cannot be run" };
+      }
+      return runValidationCommands(workingDirectory, validationConfig, extraEnvironment, runLabel, expectedResult);
+    },
+  );
   if (redCheck.outcome === "confirmed") console.log(paint(redCheck.summaryLine, "dim"));
   if (redCheck.outcome !== "halt") return undefined;
   return {
@@ -143,7 +142,11 @@ export function implementEntryHaltDecision(workingDirectory: string, specDirecto
 // improvises one when blocked (a refused write, a missing tool). Any unanswered question halts,
 // tdd run or not: on a trivial run validate would otherwise fail and retry into the same block.
 export function implementExitHaltDecision(specDirectory: string): NodeHaltDecision | undefined {
-  const openNoteLines = formatUnresolvedMarkerLines(implementationNotesFileName, readSpecArtifact(specDirectory, implementationNotesFileName), "OPEN:");
+  const openNoteLines = formatUnresolvedMarkerLines(
+    implementationNotesFileName,
+    readSpecArtifact(specDirectory, implementationNotesFileName),
+    "OPEN:",
+  );
   if (openNoteLines.length === 0) return undefined;
   return {
     haltReason: "implement left open questions in implementation-notes.md",
@@ -156,7 +159,11 @@ export function implementExitHaltDecision(specDirectory: string): NodeHaltDecisi
 }
 
 export function planExitHaltDecision(specDirectory: string): NodeHaltDecision | undefined {
-  const openQuestionLines = formatUnresolvedMarkerLines(requirementsFileName, readSpecArtifact(specDirectory, requirementsFileName), "OPEN:");
+  const openQuestionLines = formatUnresolvedMarkerLines(
+    requirementsFileName,
+    readSpecArtifact(specDirectory, requirementsFileName),
+    "OPEN:",
+  );
   if (openQuestionLines.length === 0) return undefined;
   return { haltReason: "open questions in requirements.md", detailLines: openQuestionLines, resumeNode: "research" };
 }

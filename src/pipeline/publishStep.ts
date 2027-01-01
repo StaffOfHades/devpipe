@@ -1,13 +1,13 @@
 import { basename, join } from "node:path";
-import { gitOutput } from "../platform/git.js";
 import type { Forge } from "../forge/forge.js";
-import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
-import { finalizeKnowledgeBundle } from "../specification/knowledgeBundle.js";
-import { archiveSpecFolder, readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
+import { gitOutput } from "../platform/git.js";
 import { rethrowRunInterruption } from "../platform/runInterruption.js";
-import { issueFileName, mergeRequestFileName, publishRecordFileName } from "../specification/specFileNames.js";
-import { publishMergeRequestTicketNote, readTrackerConfig, type RunCollaborators } from "../tracker/tracker.js";
 import { runBranchName } from "../platform/worktree.js";
+import { finalizeKnowledgeBundle } from "../specification/knowledgeBundle.js";
+import { issueFileName, mergeRequestFileName, publishRecordFileName } from "../specification/specFileNames.js";
+import { archiveSpecFolder, readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
+import { publishMergeRequestTicketNote, type RunCollaborators, readTrackerConfig } from "../tracker/tracker.js";
+import { publishMergeRequest, publishOutcomeMarkdown } from "./publish.js";
 
 // The issue reference is recovered from issue.md rather than threaded through every
 // caller: the manual --stages path has no other record of it.
@@ -41,11 +41,7 @@ export function publishAfterMergeRequest(
   publishArchivePath: string | undefined,
   forge?: Forge,
 ): void {
-  const bundleOutcome = finalizeKnowledgeBundle(
-    executionDirectory,
-    basename(specDirectory),
-    issueReferenceFromSpec(specDirectory),
-  );
+  const bundleOutcome = finalizeKnowledgeBundle(executionDirectory, basename(specDirectory), issueReferenceFromSpec(specDirectory));
   console.log(
     bundleOutcome.committed
       ? `specs: summary frontmatter stamped, specs/index.md refreshed`
@@ -91,8 +87,7 @@ export function publishOrDeferTicketNote(
 ): void {
   let publishTicketDecision = false;
   try {
-    publishTicketDecision =
-      publishTicketOverride ?? readTrackerConfig(executionDirectory).publishOnMergeRequest ?? false;
+    publishTicketDecision = publishTicketOverride ?? readTrackerConfig(executionDirectory).publishOnMergeRequest ?? false;
   } catch {}
   const manualPublishCommand = `devpipe ticket-note ${issueReference} --spec ${specDirectoryName}`;
   if (!publishTicketDecision) {
@@ -100,13 +95,7 @@ export function publishOrDeferTicketNote(
     return;
   }
   try {
-    publishMergeRequestTicketNote(
-      executionDirectory,
-      issueReference,
-      specDirectory,
-      runBranchName(specDirectoryName),
-      collaborators,
-    );
+    publishMergeRequestTicketNote(executionDirectory, issueReference, specDirectory, runBranchName(specDirectoryName), collaborators);
   } catch (ticketError) {
     rethrowRunInterruption(ticketError, "ticket note");
     const failureMessage = ticketError instanceof Error ? ticketError.message : String(ticketError);

@@ -11,7 +11,13 @@ export class InMemoryForge {
 
   fetchIssue(issueReference) {
     this.calls.push(["fetchIssue", issueReference]);
-    return { forgeName: this.forgeName, issueReference: `#${issueReference}`, url: `memory://issues/${issueReference}`, title: `Issue ${issueReference}`, body: "" };
+    return {
+      forgeName: this.forgeName,
+      issueReference: `#${issueReference}`,
+      url: `memory://issues/${issueReference}`,
+      title: `Issue ${issueReference}`,
+      body: "",
+    };
   }
 
   createIssue(title, body) {
@@ -25,7 +31,17 @@ export class InMemoryForge {
 
   fetchMergeRequest(mergeRequestNumber) {
     this.calls.push(["fetchMergeRequest", mergeRequestNumber]);
-    return { forgeName: this.forgeName, mergeRequestNumber, url: `memory://merge-requests/${mergeRequestNumber}`, title: "T", body: "", authorLogin: "ana", baseRefName: "main", headRefName: "f", headSha: "abc" };
+    return {
+      forgeName: this.forgeName,
+      mergeRequestNumber,
+      url: `memory://merge-requests/${mergeRequestNumber}`,
+      title: "T",
+      body: "",
+      authorLogin: "ana",
+      baseRefName: "main",
+      headRefName: "f",
+      headSha: "abc",
+    };
   }
 
   fetchMergeRequestStatus(mergeRequestNumber) {
@@ -39,7 +55,8 @@ export class InMemoryForge {
 
   openOrUpdateMergeRequest(branchName, document) {
     this.calls.push(["openOrUpdateMergeRequest", branchName, document]);
-    if (!this.mergeRequestUrlByBranch.has(branchName)) this.mergeRequestUrlByBranch.set(branchName, `memory://merge-requests/${this.mergeRequestUrlByBranch.size + 1}`);
+    if (!this.mergeRequestUrlByBranch.has(branchName))
+      this.mergeRequestUrlByBranch.set(branchName, `memory://merge-requests/${this.mergeRequestUrlByBranch.size + 1}`);
     return this.mergeRequestUrlByBranch.get(branchName);
   }
 
@@ -61,7 +78,13 @@ export class InMemoryTracker {
 
   fetchTicket(ticketReference) {
     this.calls.push(["fetchTicket", ticketReference]);
-    return { trackerType: this.trackerType, ticketReference, url: `memory://tickets/${ticketReference}`, title: `Ticket ${ticketReference}`, body: "" };
+    return {
+      trackerType: this.trackerType,
+      ticketReference,
+      url: `memory://tickets/${ticketReference}`,
+      title: `Ticket ${ticketReference}`,
+      body: "",
+    };
   }
 
   createTicket(title, body) {

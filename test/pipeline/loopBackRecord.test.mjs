@@ -1,11 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
+import { test } from "node:test";
 import { installFakeStageClaude } from "../helpers/fakeStageClaude.mjs";
+import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
 
 // specs/0046: loop-backs are rows of one table, every traversal is a line of edges.md in the
 // spec folder, and the soft caps count from that record — so they hold across resumes. Runs go
@@ -131,10 +131,14 @@ async function runDevpipe({
   });
   const specsDirectory = join(checkoutDirectory, "specs");
   const specDirectoryName =
-    resumeSpecDirectoryName ?? (existsSync(specsDirectory) ? readdirSync(specsDirectory).find((entry) => /^\d{4}-/.test(entry)) : undefined);
+    resumeSpecDirectoryName ??
+    (existsSync(specsDirectory) ? readdirSync(specsDirectory).find((entry) => /^\d{4}-/.test(entry)) : undefined);
   const specDirectory = specDirectoryName ? join(specsDirectory, specDirectoryName) : undefined;
   const runLogLines = existsSync(runLogPath)
-    ? readFileSync(runLogPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line))
+    ? readFileSync(runLogPath, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
     : [];
   return {
     checkoutDirectory,
@@ -349,7 +353,10 @@ test("the run cap comes from the base commit's .devpipe.json; a run-cap grant gr
   assert.match(haltText(runCapHalt), /run 1\/1/, describeRun(runCapHalt));
   assert.match(haltText(runCapHalt), /validate→implement/);
   // A later commit raising the cap is not the run's base: the run keeps the cap it started with.
-  writeFileSync(join(checkoutDirectory, ".devpipe.json"), JSON.stringify({ validationCommands: [validationCommand], maximumLoopBacksPerRun: 9 }));
+  writeFileSync(
+    join(checkoutDirectory, ".devpipe.json"),
+    JSON.stringify({ validationCommands: [validationCommand], maximumLoopBacksPerRun: 9 }),
+  );
   git(checkoutDirectory, "commit", "-q", "-am", "raise the run cap");
   const bothCapsHalt = await runDevpipe(resumeOf(runCapHalt, "implement", { ...fable, retryContextFileName: "validation.md" }));
   const runCapAgain = await runDevpipe(resumeOf(runCapHalt, "implement", { ...fable, retryContextFileName: "validation.md" }));
@@ -366,7 +373,9 @@ test("a present but invalid maximumLoopBacksPerRun halts naming the key and valu
   for (const invalidRunCap of [0, "3"]) {
     const validationCommand = validationScript(failsEveryTime);
     const run = await runDevpipe({
-      checkoutDirectory: committedCheckout(devpipeConfig({ validationCommands: [validationCommand], maximumLoopBacksPerRun: invalidRunCap })),
+      checkoutDirectory: committedCheckout(
+        devpipeConfig({ validationCommands: [validationCommand], maximumLoopBacksPerRun: invalidRunCap }),
+      ),
     });
     assert.match(run.outcome, /^halt: /, describeRun(run));
     assert.match(haltText(run), /maximumLoopBacksPerRun/);
@@ -377,7 +386,11 @@ test("a present but invalid maximumLoopBacksPerRun halts naming the key and valu
 
 test("a committed validationCommands that is not a list of strings halts at run start, before routing or any stage, naming the base commit's copy", async () => {
   const run = await runDevpipe({ checkoutDirectory: committedCheckout(devpipeConfig({ validationCommands: "npm test" })) });
-  assert.match(run.outcome, /^halt: validationCommands in \.devpipe\.json at the run's base commit [0-9a-f]{8} is "npm test"/, describeRun(run));
+  assert.match(
+    run.outcome,
+    /^halt: validationCommands in \.devpipe\.json at the run's base commit [0-9a-f]{8} is "npm test"/,
+    describeRun(run),
+  );
   assert.match(haltText(run), /fix validationCommands there \(commit it/);
   assert.doesNotMatch(haltText(run), /--from validate/);
   assert.deepEqual(stageModels(run, "plan"), [], describeRun(run));
@@ -414,7 +427,10 @@ test("a malformed edges.md halts naming the file, never read as zero (AC9)", asy
   const validationCommand = validationScript(failsOnAttempts([2]));
   const halted = await runDevpipe({ checkoutDirectory: committedCheckout(devpipeConfig({ validationCommands: [validationCommand] })) });
   assert.match(halted.outcome, reviewHaltPattern, describeRun(halted));
-  writeFileSync(join(halted.specDirectory, "edges.md"), "# Loop-back record (code-written; a hand edit binds)\n\n- three loops happened, trust me\n");
+  writeFileSync(
+    join(halted.specDirectory, "edges.md"),
+    "# Loop-back record (code-written; a hand edit binds)\n\n- three loops happened, trust me\n",
+  );
   const resumed = await runDevpipe(resumeOf(halted, "validate"));
   assert.match(resumed.outcome, /^halt: /, describeRun(resumed));
   assert.match(haltText(resumed), /edges\.md/);
@@ -432,7 +448,10 @@ test("a hand-deleted edges.md resets the counts, commits as a human edit and is 
   assert.doesNotMatch(firstImplementCall.userPrompt, /edges\.md/);
   assert.doesNotMatch(firstImplementCall.userPrompt, /The human edited these spec files/);
   assert.deepEqual(eventKinds(resumed), ["traverse", "traverse", "halt"], edgesRecord(resumed));
-  assert.deepEqual(traversals(resumed).map(({ edgeCount, runCount }) => `${edgeCount}/${runCount}`), ["1/1", "2/2"]);
+  assert.deepEqual(
+    traversals(resumed).map(({ edgeCount, runCount }) => `${edgeCount}/${runCount}`),
+    ["1/1", "2/2"],
+  );
 });
 
 test("review → implement → review → implement through the fake CLI halts at the cap with the VERDICT lines and --retry-context review.md (AC4, AC9)", async () => {
@@ -455,10 +474,10 @@ test("review → implement → review → implement through the fake CLI halts a
     resumeLines(run).join("\n"),
   );
   const recorded = traversals(run);
-  assert.deepEqual(recorded.map(({ edgeName, edgeCount, runCount }) => `${edgeName} ${edgeCount}/${runCount}`), [
-    "review→implement 1/1",
-    "review→implement 2/2",
-  ]);
+  assert.deepEqual(
+    recorded.map(({ edgeName, edgeCount, runCount }) => `${edgeName} ${edgeCount}/${runCount}`),
+    ["review→implement 1/1", "review→implement 2/2"],
+  );
   for (const { trigger } of recorded) assert.match(trigger, /VERDICT: REQUEST_CHANGES/);
   assert.deepEqual(halts(run), ["review→implement edge 2/2 2/5"]);
 });
@@ -488,9 +507,15 @@ test("plan → web-research is recorded once, and a second NEEDS-WEB round halts
   assert.match(run.outcome, /^halt: /);
   assert.match(haltText(run), /plan→web-research/);
   assert.ok(haltText(run).includes(webQuestionLine), haltText(run));
-  assert.ok(resumeLines(run).some((line) => line.includes("--from plan")), resumeLines(run).join("\n"));
+  assert.ok(
+    resumeLines(run).some((line) => line.includes("--from plan")),
+    resumeLines(run).join("\n"),
+  );
   const recorded = traversals(run);
-  assert.deepEqual(recorded.map(({ edgeName, edgeCount, runCount }) => `${edgeName} ${edgeCount}/${runCount}`), ["plan→web-research 1/1"]);
+  assert.deepEqual(
+    recorded.map(({ edgeName, edgeCount, runCount }) => `${edgeName} ${edgeCount}/${runCount}`),
+    ["plan→web-research 1/1"],
+  );
   assert.ok(recorded[0].trigger.includes(webQuestionLine), recorded[0].trigger);
   assert.deepEqual(halts(run), ["plan→web-research edge 1/1 1/5"]);
   assert.match(bannerLines(run, "web-research")[0] ?? "", /plan→web-research 1\/1 · run 1\/5/);
@@ -526,6 +551,9 @@ test("a --stages run records its NEEDS-WEB round and the next --stages run count
   assert.match(secondRound.outcome, /^halt: /);
   assert.match(haltText(secondRound), /plan→web-research/);
   assert.ok(haltText(secondRound).includes(webQuestionLine));
-  assert.ok(resumeLines(secondRound).some((line) => line.includes("--stages plan")), resumeLines(secondRound).join("\n"));
+  assert.ok(
+    resumeLines(secondRound).some((line) => line.includes("--stages plan")),
+    resumeLines(secondRound).join("\n"),
+  );
   assert.deepEqual(eventKinds(secondRound), ["traverse", "halt"]);
 });

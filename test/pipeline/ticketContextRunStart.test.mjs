@@ -1,9 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { installFakeTrackerClis } from "../helpers/fakeTrackerCli.mjs";
 
@@ -19,8 +19,10 @@ process.env.DEVPIPE_CLAUDE_BINARY = fakeClaudeBinaryPath;
 const pipelineModulePath = "../../dist/pipeline/runPipeline.js";
 const devpipeEntryPath = fileURLToPath(new URL("../../dist/index.js", import.meta.url));
 
-const issueMarkdownText = "# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\nExtras: issue-extras.md\n\nBody.\n";
-const issueExtrasText = "# Linked and child tickets of #27\n\n## child #32 — Child task\n\nURL: https://github.com/owner/repo/issues/32\n\nBody of 32.\n";
+const issueMarkdownText =
+  "# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\nExtras: issue-extras.md\n\nBody.\n";
+const issueExtrasText =
+  "# Linked and child tickets of #27\n\n## child #32 — Child task\n\nURL: https://github.com/owner/repo/issues/32\n\nBody of 32.\n";
 
 function git(directory, ...gitArguments) {
   return execFileSync("git", gitArguments, { cwd: directory, stdio: "pipe" }).toString().trim();
@@ -61,7 +63,11 @@ async function runThroughSummaryStep(runOptions) {
       ticketContextRecord: summaryTriggeredRecord,
       ...runOptions,
       askTicketSummary: async (summaryPrompt, workingDirectory) => {
-        const specDirectory = join(workingDirectory, "specs", readdirSync(join(workingDirectory, "specs")).find((entry) => /^\d{4}-/.test(entry)));
+        const specDirectory = join(
+          workingDirectory,
+          "specs",
+          readdirSync(join(workingDirectory, "specs")).find((entry) => /^\d{4}-/.test(entry)),
+        );
         summaryStepCalls.push({
           specDirectory,
           issueWritten: existsSync(join(specDirectory, "issue.md")),

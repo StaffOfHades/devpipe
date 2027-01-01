@@ -1,9 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
@@ -126,7 +126,10 @@ async function runDevpipe(
 
 function observationsLogLines(observationsLogPath) {
   if (!existsSync(observationsLogPath)) return [];
-  return readFileSync(observationsLogPath, "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
+  return readFileSync(observationsLogPath, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line));
 }
 
 const freshObservationsLogPath = () => join(mkdtempSync(join(tmpdir(), "devpipe-harvest-log-")), "observations.jsonl");
@@ -255,7 +258,10 @@ test("a tickets run harvests its document folder's observations as the tickets s
   assert.equal(loggedLines[0].spec, "roadmap");
   assert.equal(loggedLines[0].repository, repositoryDirectory);
 
-  const runLogLines = readFileSync(runLogPath, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  const runLogLines = readFileSync(runLogPath, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
   assert.equal(runLogLines.length, 1, "a standalone stage run writes one run log line, failed or not");
   assert.deepEqual(runLogLines[0].manualStages, ["tickets"]);
   assert.equal(runLogLines[0].specDirectoryName, "roadmap");

@@ -1,9 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { captureConsoleLines, installFakeTrackerClis } from "../helpers/fakeTrackerCli.mjs";
 
 // specs/0031: the summary step runs in runPipeline after startRun and before routing, fresh
@@ -33,7 +33,8 @@ const specRepositoryModulePath = "../../dist/specification/specRepository.js";
 const taskText = "Implement github ticket #27: Fetch ticket context. The full ticket text is in the spec directory's issue.md.";
 const issueHeader = "# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\n\n";
 const issueMarkdownText = `${issueHeader}Body: decide the cap. See https://example.com/design.\n`;
-const issueExtrasText = "# Linked and child tickets of #27\n\n## child #32 — Child task\n\nURL: https://github.com/owner/repo/issues/32\n\nBody of 32.\n";
+const issueExtrasText =
+  "# Linked and child tickets of #27\n\n## child #32 — Child task\n\nURL: https://github.com/owner/repo/issues/32\n\nBody of 32.\n";
 
 const triggeredRecord = {
   summaryTriggered: true,
@@ -49,7 +50,9 @@ function issueMarkdownOfLength(characterCount) {
   return issueHeader + "b".repeat(characterCount - issueHeader.length - 1) + "\n";
 }
 
-const answer = (summaryText, extra = {}) => async () => ({ summaryText, costUsd: 0.0123, durationMs: 42, ...extra });
+const answer =
+  (summaryText, extra = {}) =>
+  async () => ({ summaryText, costUsd: 0.0123, durationMs: 42, ...extra });
 
 function git(directory, ...gitArguments) {
   return execFileSync("git", gitArguments, { cwd: directory, stdio: "pipe" }).toString().trim();
@@ -111,7 +114,10 @@ async function runIssuePipeline({
   const specsDirectory = join(checkoutDirectory, "specs");
   const specDirectoryName = readdirSync(specsDirectory).find((entry) => /^\d{4}-/.test(entry));
   const runLogLines = existsSync(runLogPath)
-    ? readFileSync(runLogPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line))
+    ? readFileSync(runLogPath, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
     : [];
   assert.equal(runLogLines.length, 1, `one run-log line: ${JSON.stringify(runLogLines)}`);
   return {
@@ -220,10 +226,16 @@ test("a usage limit during the summary call halts with a --from plan resume, bef
   });
   assert.ok(run.settled.result, `the run halts rather than throwing: ${run.settled.error}`);
   assert.match(run.runLogLine.outcome, /^halt: usage limit reached during issue-summary/);
-  assert.ok(run.consoleLines.some((line) => line.includes(`--issue #27 --spec ${run.specDirectoryName} --from plan`)), run.consoleLines.join("\n"));
+  assert.ok(
+    run.consoleLines.some((line) => line.includes(`--issue #27 --spec ${run.specDirectoryName} --from plan`)),
+    run.consoleLines.join("\n"),
+  );
   assert.equal(run.claudeCalls, 0, "the router never ran");
   assert.ok(!existsSync(join(run.specDirectory, "issue-summary.md")));
-  assert.deepEqual(summaryStatusLines(run.consoleLines).filter((line) => /continuing/.test(line)), []);
+  assert.deepEqual(
+    summaryStatusLines(run.consoleLines).filter((line) => /continuing/.test(line)),
+    [],
+  );
   assert.equal(summaryStageEntry(run.runLogLine).costUsd, 0.0042);
   assert.equal(run.runLogLine.ticketContext.summaryOutcome, "usage-limit");
 });
@@ -238,7 +250,10 @@ test("an interrupt during the summary call is rethrown, never continued, and log
   assert.ok(run.settled.error instanceof RunInterruptedError, `rejected with ${run.settled.error}`);
   assert.equal(run.runLogLine.outcome, "error: interrupted by SIGINT during issue-summary");
   assert.equal(run.runLogLine.ticketContext.summaryOutcome, "interrupted");
-  assert.deepEqual(summaryStatusLines(run.consoleLines).filter((line) => /continuing/.test(line)), []);
+  assert.deepEqual(
+    summaryStatusLines(run.consoleLines).filter((line) => /continuing/.test(line)),
+    [],
+  );
   assert.equal(run.claudeCalls, 0, "the router never ran");
 });
 
@@ -252,7 +267,10 @@ test("a summary over 66% of its input is written and committed, then the run hal
   assert.match(git(run.specDirectory, "log", "--format=%s"), /^devpipe: write issue-summary\.md$/m);
   assert.match(run.runLogLine.outcome, /^halt: /);
   const consoleText = run.consoleLines.join("\n");
-  assert.ok(run.consoleLines.some((line) => line.includes("issue-summary.md") && line.includes("90.0%")), consoleText);
+  assert.ok(
+    run.consoleLines.some((line) => line.includes("issue-summary.md") && line.includes("90.0%")),
+    consoleText,
+  );
   assert.match(consoleText, /trim/i);
   assert.ok(consoleText.includes(`--issue #27 --spec ${run.specDirectoryName} --from plan`), consoleText);
   assert.equal(run.claudeCalls, 0, "the halt comes before routing");
@@ -280,7 +298,10 @@ test("the percent limit is inclusive and counts issue-extras.md: exactly at it o
   });
   assert.equal(overLimit.claudeCalls, 0, "one character over halts");
   assert.match(overLimit.runLogLine.outcome, /^halt: /);
-  assert.ok(overLimit.consoleLines.some((line) => line.includes(`${ticketSummaryPercentLimit}.1%`)), overLimit.consoleLines.join("\n"));
+  assert.ok(
+    overLimit.consoleLines.some((line) => line.includes(`${ticketSummaryPercentLimit}.1%`)),
+    overLimit.consoleLines.join("\n"),
+  );
 });
 
 test("the run log records the cap counts, the summary's outcome and ratio, and its stage entry, schema 1 (AC6c, AC2b)", async () => {
@@ -345,7 +366,9 @@ test("askTicketSummary makes one query() on the summary model with no tools and 
   writeFileSync(claudeArgumentLogPath, "");
   const workingDirectory = mkdtempSync(join(tmpdir(), "devpipe-summary-ask-"));
   await assert.rejects(askTicketSummary(`${issueMarkdownText}`, workingDirectory));
-  const invocations = readFileSync(claudeArgumentLogPath, "utf8").split("---\n").filter((block) => block.trim() !== "");
+  const invocations = readFileSync(claudeArgumentLogPath, "utf8")
+    .split("---\n")
+    .filter((block) => block.trim() !== "");
   assert.equal(invocations.length, 1, "one CLI session");
   const cliArguments = invocations[0].split("\n").filter(Boolean);
   assert.ok(cliArguments.includes(`--model=${ticketSummaryModelIdentifier}`), cliArguments.join(" "));

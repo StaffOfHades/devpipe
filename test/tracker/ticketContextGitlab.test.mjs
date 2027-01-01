@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+import { maximumFullChildTickets } from "../../dist/tracker/ticketContext.js";
 import {
   captureConsoleLines,
   countOccurrences,
@@ -8,7 +9,6 @@ import {
   markdownSection,
   trackerRepository,
 } from "../helpers/fakeTrackerCli.mjs";
-import { maximumFullChildTickets } from "../../dist/tracker/ticketContext.js";
 
 const trackerModulePath = "../../dist/tracker/tracker.js";
 const projectUrl = "https://gitlab.com/group/project";
@@ -46,7 +46,11 @@ function richGitlabFixture() {
           notes: [
             { author: "ana", createdAt: "2026-11-01T10:00:00.000Z", body: "First note." },
             { author: "ben", createdAt: "2026-11-01T11:00:00.000Z", body: "changed the description", system: true },
-            { author: "cleo", createdAt: "2026-11-02T09:00:00.000Z", body: "Second note, see https://gitlab.example.com/wiki/design again." },
+            {
+              author: "cleo",
+              createdAt: "2026-11-02T09:00:00.000Z",
+              body: "Second note, see https://gitlab.example.com/wiki/design again.",
+            },
           ],
           links: [
             { iid: "31", linkType: "blocks" },
@@ -137,7 +141,13 @@ test("gitlab: issue links keep their link type, closing MRs read `closed by`, ch
   const expectedLinkedTickets = [
     { relation: /blocks/, reference: "#31", title: "Blocked downstream", url: `${projectUrl}/-/issues/31`, body: "Body of 31." },
     { relation: /relates[_ ]to/, reference: "#32", title: "Related work", url: `${projectUrl}/-/issues/32`, body: "Body of 32." },
-    { relation: /closed by/, reference: "!12", title: "Implement ticket context", url: `${projectUrl}/-/merge_requests/12`, body: "Body of MR 12." },
+    {
+      relation: /closed by/,
+      reference: "!12",
+      title: "Implement ticket context",
+      url: `${projectUrl}/-/merge_requests/12`,
+      body: "Body of MR 12.",
+    },
     { relation: /child/, reference: "#41", title: "Child task", url: `${projectUrl}/-/issues/41`, body: "Body of child 41." },
     { relation: /mentioned/, reference: "#33", title: "Mentioned sibling", url: `${projectUrl}/-/issues/33`, body: "Body of 33." },
   ];
@@ -158,14 +168,23 @@ test("gitlab: a URL in the description and a note is recorded once and never req
   const remoteLinksSection = markdownSection(issueText, "Remote links");
   assert.ok(remoteLinksSection, issueText);
   assert.equal(countOccurrences(remoteLinksSection, "https://gitlab.example.com/wiki/design"), 1);
-  assert.deepEqual(calls.filter(({ args }) => args.some((argument) => argument.includes("gitlab.example.com"))), []);
+  assert.deepEqual(
+    calls.filter(({ args }) => args.some((argument) => argument.includes("gitlab.example.com"))),
+    [],
+  );
 });
 
 test("gitlab: an instance without a hierarchy parent or children records none, silently (AC4, R7)", async () => {
   const fixture = {
     gitlab: {
       projectPath: "group/project",
-      issues: { 27: { title: "Fetch ticket context", description: "Free tier body.", notes: [{ author: "ana", createdAt: "2026-11-01T10:00:00.000Z", body: "Only note." }] } },
+      issues: {
+        27: {
+          title: "Fetch ticket context",
+          description: "Free tier body.",
+          notes: [{ author: "ana", createdAt: "2026-11-01T10:00:00.000Z", body: "Only note." }],
+        },
+      },
       mergeRequests: {},
       graphql: hierarchyResponse(null, []),
     },

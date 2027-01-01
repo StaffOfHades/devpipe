@@ -1,16 +1,16 @@
 import { runForgeCommand } from "../forge/forgeCommand.js";
-import type { Tracker, TrackerConfig, TrackerTicket } from "./tracker.js";
 import {
   childTicketRelation,
+  type FetchedComment,
   maximumRecordedComments,
+  type RelatedTicketCandidate,
   readContextPart,
   readTrackerWithRetry,
   runTrackerRead,
-  ticketWithContext,
   TrackerReadAbsentError,
-  type FetchedComment,
-  type RelatedTicketCandidate,
+  ticketWithContext,
 } from "./ticketContext.js";
+import type { Tracker, TrackerConfig, TrackerTicket } from "./tracker.js";
 
 export class JiraTracker implements Tracker {
   readonly trackerType = "jira";
@@ -150,7 +150,10 @@ function jiraContextRead<Response>(apiPath: string): Response {
 
 // The embedded comment page may be capped; the comment endpoint is paged from its true total
 // so the newest 50 arrive even behind a small page size.
-function jiraComments(issueKey: string, embeddedCommentPage: JiraCommentPageJson | undefined): { fetchedComments: FetchedComment[]; commentTotal: number } {
+function jiraComments(
+  issueKey: string,
+  embeddedCommentPage: JiraCommentPageJson | undefined,
+): { fetchedComments: FetchedComment[]; commentTotal: number } {
   const commentTotal = Number(embeddedCommentPage?.total ?? 0);
   const commentOf = (comment: JiraCommentJson): FetchedComment => ({
     author: comment.author?.displayName ?? "",
@@ -163,8 +166,9 @@ function jiraComments(issueKey: string, embeddedCommentPage: JiraCommentPageJson
   const fetchedComments: FetchedComment[] = [];
   for (let startAt = Math.max(0, commentTotal - maximumRecordedComments); startAt < commentTotal; ) {
     const pageComments =
-      jiraContextRead<JiraCommentPageJson>(`/rest/api/2/issue/${issueKey}/comment?startAt=${startAt}&maxResults=${maximumRecordedComments}&orderBy=created`)
-        .comments ?? [];
+      jiraContextRead<JiraCommentPageJson>(
+        `/rest/api/2/issue/${issueKey}/comment?startAt=${startAt}&maxResults=${maximumRecordedComments}&orderBy=created`,
+      ).comments ?? [];
     if (pageComments.length === 0) break;
     fetchedComments.push(...pageComments.map(commentOf));
     startAt += pageComments.length;
@@ -193,7 +197,9 @@ const jiraKeyPattern = /(?<![\w-])([A-Z][A-Z0-9_]+-\d+)(?![\w-])/g;
 function fetchJiraTicket(ticketReference: string): TrackerTicket {
   const { jiraBaseUrl, jiraCredentials } = jiraConnection();
   const issueApiUrl = `${jiraBaseUrl}/rest/api/2/issue/${ticketReference}?fields=summary,description,comment,issuelinks,parent,subtasks`;
-  const issueJson = readTrackerWithRetry((): JiraIssueJson => JSON.parse(runTrackerRead("curl", ["-sf", "-u", jiraCredentials, issueApiUrl])));
+  const issueJson = readTrackerWithRetry(
+    (): JiraIssueJson => JSON.parse(runTrackerRead("curl", ["-sf", "-u", jiraCredentials, issueApiUrl])),
+  );
   const ticketKey = issueJson.key;
   const issueFields = issueJson.fields ?? {};
   const baseTicket: TrackerTicket = {
@@ -209,7 +215,8 @@ function fetchJiraTicket(ticketReference: string): TrackerTicket {
     commentTotal: 0,
   };
   const childSearch = readContextPart("child tickets", () => jiraChildSearch(ticketKey));
-  const remoteLinks = readContextPart("remote links", () => jiraContextRead<JiraRemoteLinkJson[]>(`/rest/api/2/issue/${ticketKey}/remotelink`)) ?? [];
+  const remoteLinks =
+    readContextPart("remote links", () => jiraContextRead<JiraRemoteLinkJson[]>(`/rest/api/2/issue/${ticketKey}/remotelink`)) ?? [];
 
   const candidateOf = (relation: string, issueKey: string, title?: string, body?: string): RelatedTicketCandidate => ({
     relation,

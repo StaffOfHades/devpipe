@@ -1,7 +1,15 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { childFailureOutput, isOneOf, isRecord, isStringArray, keysOf, parseJsonRecord, stringField } from "../../dist/platform/narrowing.js";
+import { test } from "node:test";
+import {
+  childFailureOutput,
+  isOneOf,
+  isRecord,
+  isStringArray,
+  keysOf,
+  parseJsonRecord,
+  stringField,
+} from "../../dist/platform/narrowing.js";
 
 test("isRecord accepts plain objects only: arrays, null and primitives are refused", () => {
   assert.equal(isRecord({ key: 1 }), true);

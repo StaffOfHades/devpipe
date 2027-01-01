@@ -1,19 +1,19 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
+import { fetchMergeRequestStatus } from "../../dist/commands/cleanup.js";
 import {
   detectForge,
   forgeNamed,
   parseMergeRequestNumber,
   projectForgeName,
-  recordProjectForge,
   recordedForgeName,
+  recordProjectForge,
   requireProjectForge,
 } from "../../dist/forge/forge.js";
-import { fetchMergeRequestStatus } from "../../dist/commands/cleanup.js";
 
 function gitIn(directory, ...gitArguments) {
   return execFileSync("git", gitArguments, { cwd: directory, stdio: "pipe" }).toString().trim();
@@ -53,28 +53,55 @@ test("the forge is detected once, recorded in the repository's git config, and r
 
 test("run initialization detects again: a moved repository gets a new record, an undetectable one keeps its record", () => {
   const repositoryDirectory = repositoryWithRemote("https://github.com/owner/project.git");
-  assert.deepEqual(recordProjectForge(repositoryDirectory), { forgeName: "github", previousForgeName: undefined, recordKeptForUnrecognizedOrigin: false });
+  assert.deepEqual(recordProjectForge(repositoryDirectory), {
+    forgeName: "github",
+    previousForgeName: undefined,
+    recordKeptForUnrecognizedOrigin: false,
+  });
   gitIn(repositoryDirectory, "remote", "set-url", "origin", "https://gitlab.example.com/owner/project.git");
   assert.equal(projectForgeName(repositoryDirectory), "github");
-  assert.deepEqual(recordProjectForge(repositoryDirectory), { forgeName: "gitlab", previousForgeName: "github", recordKeptForUnrecognizedOrigin: false });
+  assert.deepEqual(recordProjectForge(repositoryDirectory), {
+    forgeName: "gitlab",
+    previousForgeName: "github",
+    recordKeptForUnrecognizedOrigin: false,
+  });
   assert.equal(projectForgeName(repositoryDirectory), "gitlab");
   assert.equal(recordedForgeName(repositoryDirectory), "gitlab");
 
   gitIn(repositoryDirectory, "remote", "remove", "origin");
   assert.equal(detectForge(repositoryDirectory), undefined);
-  assert.deepEqual(recordProjectForge(repositoryDirectory), { forgeName: "gitlab", previousForgeName: "gitlab", recordKeptForUnrecognizedOrigin: false });
+  assert.deepEqual(recordProjectForge(repositoryDirectory), {
+    forgeName: "gitlab",
+    previousForgeName: "gitlab",
+    recordKeptForUnrecognizedOrigin: false,
+  });
 
   // An origin whose host names no forge keeps the record too, and says the record answered alone.
   gitIn(repositoryDirectory, "remote", "add", "origin", "https://git.company.example/owner/project.git");
-  assert.deepEqual(recordProjectForge(repositoryDirectory), { forgeName: "gitlab", previousForgeName: "gitlab", recordKeptForUnrecognizedOrigin: true });
+  assert.deepEqual(recordProjectForge(repositoryDirectory), {
+    forgeName: "gitlab",
+    previousForgeName: "gitlab",
+    recordKeptForUnrecognizedOrigin: true,
+  });
   writeFileSync(join(repositoryDirectory, ".devpipe.json"), JSON.stringify({ forge: "gitlab" }));
-  assert.deepEqual(recordProjectForge(repositoryDirectory), { forgeName: "gitlab", previousForgeName: "gitlab", recordKeptForUnrecognizedOrigin: false });
+  assert.deepEqual(recordProjectForge(repositoryDirectory), {
+    forgeName: "gitlab",
+    previousForgeName: "gitlab",
+    recordKeptForUnrecognizedOrigin: false,
+  });
 
   const remotelessRepository = repositoryWithRemote(undefined);
-  assert.deepEqual(recordProjectForge(remotelessRepository), { forgeName: undefined, previousForgeName: undefined, recordKeptForUnrecognizedOrigin: false });
+  assert.deepEqual(recordProjectForge(remotelessRepository), {
+    forgeName: undefined,
+    previousForgeName: undefined,
+    recordKeptForUnrecognizedOrigin: false,
+  });
   assert.equal(projectForgeName(remotelessRepository), undefined);
   assert.throws(() => requireProjectForge(remotelessRepository), /cannot detect forge/);
-  assert.deepEqual(fetchMergeRequestStatus(remotelessRepository, "https://example.com/pull/3"), { url: "https://example.com/pull/3", state: "unknown" });
+  assert.deepEqual(fetchMergeRequestStatus(remotelessRepository, "https://example.com/pull/3"), {
+    url: "https://example.com/pull/3",
+    state: "unknown",
+  });
 });
 
 test("a worktree reads the record its repository holds", () => {
@@ -108,7 +135,11 @@ test("forge and tracker commands run with colour off, whatever the shell forces:
   const { runTrackerRead } = await import("../../dist/tracker/ticketContext.js");
   const forcedColour = { CLICOLOR_FORCE: "1", GH_FORCE_TTY: "100", FORCE_COLOR: "1" };
 
-  assert.deepEqual(plainOutputEnvironment({ PATH: "/usr/bin", GH_TOKEN: "kept", ...forcedColour }), { PATH: "/usr/bin", GH_TOKEN: "kept", NO_COLOR: "1" });
+  assert.deepEqual(plainOutputEnvironment({ PATH: "/usr/bin", GH_TOKEN: "kept", ...forcedColour }), {
+    PATH: "/usr/bin",
+    GH_TOKEN: "kept",
+    NO_COLOR: "1",
+  });
 
   const inheritedValues = Object.fromEntries(Object.keys(forcedColour).map((name) => [name, process.env[name]]));
   Object.assign(process.env, forcedColour);

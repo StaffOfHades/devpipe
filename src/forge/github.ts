@@ -1,5 +1,5 @@
-import type { Forge, ForgeIssue, ForgeMergeRequest, ForgeMergeRequestStatus, FormalReviewAction, MergeRequestDocument } from "./forge.js";
 import { rethrowRunInterruption } from "../platform/runInterruption.js";
+import type { Forge, ForgeIssue, ForgeMergeRequest, ForgeMergeRequestStatus, FormalReviewAction, MergeRequestDocument } from "./forge.js";
 import { runForgeCommand } from "./forgeCommand.js";
 
 // What `gh … --json <fields>` answers, as far as it is read: the requested fields are gh's

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { documentLineCount, specDocumentLineCap } from "./specFormat.js";
 import { reviewMapFileNames, reviewTierFileNames, reviewTierOneFileName } from "./specFileNames.js";
+import { documentLineCount, specDocumentLineCap } from "./specFormat.js";
 import { listItemPattern } from "./specMarkers.js";
 
 export interface ReviewMapEntry {

@@ -1,6 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
 
 // specs/0047: one interpreter runs the transition table for full and --stages runs. These read
 // the source itself: the shape AC2 and AC12 ask for is the absence of per-node and per-site code.

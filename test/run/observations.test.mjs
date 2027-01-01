@@ -1,9 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
@@ -28,7 +28,10 @@ function freshObservationsLogPath() {
 
 function observationsLogLines(observationsLogPath) {
   if (!existsSync(observationsLogPath)) return [];
-  return readFileSync(observationsLogPath, "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
+  return readFileSync(observationsLogPath, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line));
 }
 
 function plainWorkingFolder() {
@@ -156,7 +159,10 @@ test("a later harvest appends only the lines added since, never one already logg
   harvestAs("tickets");
 
   const loggedLines = observationsLogLines(observationsLogPath);
-  assert.deepEqual(loggedLines.map((loggedLine) => loggedLine.text), ["first friction", "second friction"]);
+  assert.deepEqual(
+    loggedLines.map((loggedLine) => loggedLine.text),
+    ["first friction", "second friction"],
+  );
 });
 
 test("a resumed run's harvest, in a new process, skips every line an earlier process logged", async () => {
@@ -189,10 +195,13 @@ test("a resumed run's harvest, in a new process, skips every line an earlier pro
   harvestObservations({ ...harvestOptions, stageName: "solution" });
 
   const loggedLines = observationsLogLines(observationsLogPath);
-  assert.deepEqual(loggedLines.map((loggedLine) => [loggedLine.text, loggedLine.stage]), [
-    ["logged before the halt", "research"],
-    ["written after the resume", "solution"],
-  ]);
+  assert.deepEqual(
+    loggedLines.map((loggedLine) => [loggedLine.text, loggedLine.stage]),
+    [
+      ["logged before the halt", "research"],
+      ["written after the resume", "solution"],
+    ],
+  );
 });
 
 test("identical lines are separate entries, each logged exactly once", async () => {
@@ -286,13 +295,25 @@ test("a log that cannot be written prints a warning and never throws", async (te
   );
 
   const printedLines = consoleLogMock.mock.calls.map((call) => call.arguments.join(" "));
-  assert.ok(printedLines.some((printedLine) => /^observations: failed to append/.test(printedLine)), printedLines.join("\n"));
+  assert.ok(
+    printedLines.some((printedLine) => /^observations: failed to append/.test(printedLine)),
+    printedLines.join("\n"),
+  );
 });
 
 test("the reader folds filed marks over entries: unfiled entries carry no issue-ref, the newest mark wins", async () => {
   const { readObservations } = await import(observationsModulePath);
   const observationsLogPath = freshObservationsLogPath();
-  const entry = (id, text) => ({ kind: "observation", id, date: "2026-12-01T10:00:00.000Z", spec: null, stage: "human", model: null, repository: "/repo", text });
+  const entry = (id, text) => ({
+    kind: "observation",
+    id,
+    date: "2026-12-01T10:00:00.000Z",
+    spec: null,
+    stage: "human",
+    model: null,
+    repository: "/repo",
+    text,
+  });
   const filedMark = (id, issueRef) => ({ kind: "filed", id, issueRef, date: "2026-12-02T10:00:00.000Z" });
   writeFileSync(
     observationsLogPath,
@@ -315,7 +336,16 @@ test("the reader folds filed marks over entries: unfiled entries carry no issue-
 test("the reader skips a log line that is no object, of another kind, or missing a field, and keeps every other entry", async () => {
   const { readObservations } = await import(observationsModulePath);
   const observationsLogPath = freshObservationsLogPath();
-  const entry = { kind: "observation", id: "aaaaaaaaaa", date: "2026-12-01T10:00:00.000Z", spec: null, stage: "human", model: null, repository: "/repo", text: "kept" };
+  const entry = {
+    kind: "observation",
+    id: "aaaaaaaaaa",
+    date: "2026-12-01T10:00:00.000Z",
+    spec: null,
+    stage: "human",
+    model: null,
+    repository: "/repo",
+    text: "kept",
+  };
   const { id: droppedId, ...entryWithoutId } = entry;
   writeFileSync(
     observationsLogPath,
@@ -345,7 +375,10 @@ test("observations.md is linted like any working spec document: over the line ca
   const findings = lintSpecFolder(specDirectory);
 
   assert.ok(
-    findings.some((finding) => finding.fileName === "observations.md" && finding.finding === `${specDocumentLineCap + 1} lines, cap is ${specDocumentLineCap}`),
+    findings.some(
+      (finding) =>
+        finding.fileName === "observations.md" && finding.finding === `${specDocumentLineCap + 1} lines, cap is ${specDocumentLineCap}`,
+    ),
     JSON.stringify(findings),
   );
 });

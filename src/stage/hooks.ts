@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative } from "node:path";
 import type { HookCallbackMatcher } from "@anthropic-ai/claude-agent-sdk";
+import { stringField } from "../platform/narrowing.js";
 import {
   canonicalPath,
   checkpointCommitSubject,
@@ -11,7 +12,6 @@ import {
   isInsideDirectory,
 } from "../specification/specRepository.js";
 import { createGuardrailHook, guardrailToolMatcher, toolUseOfHookInput, type WriteScope } from "./guardrails.js";
-import { stringField } from "../platform/narrowing.js";
 import type { StageName } from "./stages.js";
 
 function currentTimestamp(): string {
@@ -37,12 +37,7 @@ export function createAuditLogHook(auditLogPath: string, workingDirectory: strin
 // checkpoint, so its Bash-made changes ride along. Every other stage commits just the file
 // it wrote: a sweep there would ship whatever an earlier stage left behind — a reviewer's
 // probe files — under the merge-request stage's name, reviewed by no one.
-export function createGitCheckpointHook(
-  stageName: StageName,
-  workingDirectory: string,
-  specDirectory: string,
-  sweepWorkingTree = true,
-) {
+export function createGitCheckpointHook(stageName: StageName, workingDirectory: string, specDirectory: string, sweepWorkingTree = true) {
   return async (hookInput: unknown) => {
     const writtenFilePath = stringField(toolUseOfHookInput(hookInput).toolInput, "file_path");
     const absoluteFilePath = writtenFilePath
@@ -70,11 +65,7 @@ export function createGitCheckpointHook(
     // write left nothing staged (e.g. rewriting identical content).
     try {
       execFileSync("git", ["add", "-A"], { cwd: workingDirectory });
-      execFileSync(
-        "git",
-        ["commit", "-m", checkpointCommitSubject(stageName, modifiedFilePath), "--no-verify"],
-        { cwd: workingDirectory },
-      );
+      execFileSync("git", ["commit", "-m", checkpointCommitSubject(stageName, modifiedFilePath), "--no-verify"], { cwd: workingDirectory });
     } catch {
       return {};
     }
@@ -105,9 +96,7 @@ export function buildStageHooks(
 ): Record<string, HookCallbackMatcher[]> {
   const postToolUseHooks = [createAuditLogHook(join(specDirectory, "audit.log"), workingDirectory)];
   if (gitCheckpointEnabled) {
-    postToolUseHooks.push(
-      createGitCheckpointHook(stageName, workingDirectory, specDirectory, writeScope === "repository"),
-    );
+    postToolUseHooks.push(createGitCheckpointHook(stageName, workingDirectory, specDirectory, writeScope === "repository"));
   }
   return {
     PreToolUse: [
@@ -121,9 +110,7 @@ export function buildStageHooks(
         matcher: "Edit|Write",
         hooks: postToolUseHooks,
       },
-      ...(gitCheckpointEnabled
-        ? [{ matcher: "Bash", hooks: [createBashSpecCheckpointHook(stageName, specDirectory)] }]
-        : []),
+      ...(gitCheckpointEnabled ? [{ matcher: "Bash", hooks: [createBashSpecCheckpointHook(stageName, specDirectory)] }] : []),
     ],
   };
 }

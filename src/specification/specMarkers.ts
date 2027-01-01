@@ -57,8 +57,7 @@ export function locateUnresolvedMarkerLines(documentText: string, marker: SpecMa
     while (scanIndex < documentLines.length && documentLines[scanIndex].trim() === "") {
       scanIndex += 1;
     }
-    const resolvedByDecidedLine =
-      scanIndex < documentLines.length && decidedLinePattern.test(documentLines[scanIndex].trimStart());
+    const resolvedByDecidedLine = scanIndex < documentLines.length && decidedLinePattern.test(documentLines[scanIndex].trimStart());
     if (!resolvedByDecidedLine) {
       unresolvedQuestions.push({
         lineNumber: lineIndex + 1,

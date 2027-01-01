@@ -1,10 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { installStageSkillsAnnounced } from "../stage/stageSkills.js";
+import {
+  archivedRunNumbers,
+  archiveRootForRepository,
+  ensureRunWorktree,
+  existingRunBranchNumbers,
+  runBranchName,
+  runWorktreeSetupCommands,
+} from "../platform/worktree.js";
 import type { ComplexityTier, requirementsRoutingStepName } from "../routing/router.js";
+import type { RoutingDecision } from "../routing/routerInput.js";
 import type { ticketSummaryStepName } from "../routing/ticketSummary.js";
-import type { StageRunResult } from "../stage/stageSession.js";
+import { type RunLogEntry, type RunLogTicketContext, runLogRatedRouting, runLogStageEntries } from "../run/runLog.js";
+import { issueExtrasFileName, issueFileName, taskFileName } from "../specification/specFileNames.js";
 import {
   ensureSpecRepository,
   migrateLegacySpecLayout,
@@ -13,19 +22,10 @@ import {
   specsDirectoryName,
   writeSpecFile,
 } from "../specification/specRepository.js";
-import { runLogRatedRouting, runLogStageEntries, type RunLogEntry, type RunLogTicketContext } from "../run/runLog.js";
-import type { RoutingDecision } from "../routing/routerInput.js";
-import { issueExtrasFileName, issueFileName, taskFileName } from "../specification/specFileNames.js";
-import {
-  ensureRunWorktree,
-  archiveRootForRepository,
-  archivedRunNumbers,
-  existingRunBranchNumbers,
-  runBranchName,
-  runWorktreeSetupCommands,
-} from "../platform/worktree.js";
-import type { PipelineNodeName } from "./nodes.js";
+import type { StageRunResult } from "../stage/stageSession.js";
+import { installStageSkillsAnnounced } from "../stage/stageSkills.js";
 import { recordBaseCommit } from "./baseCommit.js";
+import type { PipelineNodeName } from "./nodes.js";
 
 // The task is part of the run's memory like every other input: recorded once, read back on
 // resume. Resume commands therefore carry no task text — pasted back into a shell, a task
@@ -129,9 +129,7 @@ export function startRun(
   }
   runStepTracker.currentStep = "skills";
   installStageSkillsAnnounced(executionDirectory);
-  const publishArchivePath = worktreeEnabled
-    ? join(archiveRootForRepository(workingDirectory), specDirectoryName)
-    : undefined;
+  const publishArchivePath = worktreeEnabled ? join(archiveRootForRepository(workingDirectory), specDirectoryName) : undefined;
 
   // Working specs live next to the change they describe, in the run worktree, excluded
   // from the project and versioned in their own repository: they never reach the branch

@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { installStageSkillsAnnounced } from "../stage/stageSkills.js";
-import { runStandaloneStage } from "./standaloneStage.js";
-import { ticketsFileName } from "../specification/specFileNames.js";
-import { projectTracker, type Tracker } from "../tracker/tracker.js";
 import type { ComplexityTier } from "../routing/router.js";
+import { ticketsFileName } from "../specification/specFileNames.js";
+import { installStageSkillsAnnounced } from "../stage/stageSkills.js";
+import { projectTracker, type Tracker } from "../tracker/tracker.js";
+import { runStandaloneStage } from "./standaloneStage.js";
 
 interface TicketProposalSection {
   title: string;
@@ -52,14 +52,11 @@ function normalizedTitle(title: string): string {
 }
 
 export function publishTicketBreakdown(repositoryDirectory: string, documentPathArgument: string, injectedTracker?: Tracker): void {
-  const documentPath = isAbsolute(documentPathArgument)
-    ? documentPathArgument
-    : resolve(repositoryDirectory, documentPathArgument);
+  const documentPath = isAbsolute(documentPathArgument) ? documentPathArgument : resolve(repositoryDirectory, documentPathArgument);
   const ticketsFilePath = join(dirname(documentPath), ticketsFileName);
   if (!existsSync(ticketsFilePath)) {
     throw new Error(
-      `no proposal found at ${ticketsFilePath} — run devpipe tickets ${documentPathArgument} first, ` +
-        `read the result, then --post`,
+      `no proposal found at ${ticketsFilePath} — run devpipe tickets ${documentPathArgument} first, ` + `read the result, then --post`,
     );
   }
   const tracker = injectedTracker ?? projectTracker(repositoryDirectory);
@@ -79,8 +76,7 @@ export function publishTicketBreakdown(repositoryDirectory: string, documentPath
       createdReferenceByTitle.set(normalizedTitle(section.title), section.createdReference.split(" ")[0]);
     }
   }
-  const resolveReference = (reference: string): string =>
-    createdReferenceByTitle.get(normalizedTitle(reference)) ?? reference;
+  const resolveReference = (reference: string): string => createdReferenceByTitle.get(normalizedTitle(reference)) ?? reference;
 
   const createdLineInsertions: Array<{ afterLineIndex: number; createdLine: string }> = [];
   let createdCount = 0;
@@ -95,8 +91,7 @@ export function publishTicketBreakdown(repositoryDirectory: string, documentPath
     if (section.relatesReferences.length > 0) {
       referenceLines.push(`Relates: ${section.relatesReferences.map(resolveReference).join(", ")}`);
     }
-    const ticketBody =
-      section.bodyLines.join("\n").trim() + (referenceLines.length > 0 ? `\n\n${referenceLines.join("\n")}` : "");
+    const ticketBody = section.bodyLines.join("\n").trim() + (referenceLines.length > 0 ? `\n\n${referenceLines.join("\n")}` : "");
 
     const createdTicket = tracker.createTicket(section.title, ticketBody);
     createdCount += 1;
@@ -124,15 +119,10 @@ export function publishTicketBreakdown(repositoryDirectory: string, documentPath
     documentLines.splice(insertion.afterLineIndex + 1, 0, insertion.createdLine);
   }
   writeFileSync(ticketsFilePath, documentLines.join("\n"));
-  console.log(
-    `tickets: ${createdCount} created, ${skippedCount} already created (skipped) — references recorded in ${ticketsFilePath}`,
-  );
+  console.log(`tickets: ${createdCount} created, ${skippedCount} already created (skipped) — references recorded in ${ticketsFilePath}`);
 }
 
-export async function runTicketBreakdown(
-  repositoryDirectory: string,
-  documentPathArgument: string,
-): Promise<void> {
+export async function runTicketBreakdown(repositoryDirectory: string, documentPathArgument: string): Promise<void> {
   existingDocumentPath(repositoryDirectory, documentPathArgument);
   // Fails here, before any model is paid, when no tracker can be told.
   projectTracker(repositoryDirectory);
@@ -140,9 +130,7 @@ export async function runTicketBreakdown(
 }
 
 function existingDocumentPath(repositoryDirectory: string, documentPathArgument: string): string {
-  const documentPath = isAbsolute(documentPathArgument)
-    ? documentPathArgument
-    : resolve(repositoryDirectory, documentPathArgument);
+  const documentPath = isAbsolute(documentPathArgument) ? documentPathArgument : resolve(repositoryDirectory, documentPathArgument);
   if (!existsSync(documentPath)) throw new Error(`document not found: ${documentPath}`);
   return documentPath;
 }
@@ -181,9 +169,7 @@ export async function proposeTicketBreakdown(
         : ticketsStageDefinition.buildPrompt(documentDirectory, documentPath),
     reportOutcome: () => {
       const ticketsFilePath = join(documentDirectory, ticketsFileName);
-      const proposedSections = existsSync(ticketsFilePath)
-        ? parseTicketsDocument(readFileSync(ticketsFilePath, "utf8"))
-        : [];
+      const proposedSections = existsSync(ticketsFilePath) ? parseTicketsDocument(readFileSync(ticketsFilePath, "utf8")) : [];
       console.log(`\nProposal written to ${ticketsFilePath} (${proposedSections.length} tickets)`);
       console.log(`Read (and edit) it, then create the tickets with:\n  devpipe tickets ${documentPathArgument} --post`);
       return `tickets: proposed ${proposedSections.length}`;

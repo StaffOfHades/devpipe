@@ -1,5 +1,5 @@
-import { formatSpecFormatFinding, type SpecFormatFinding } from "./specLint.js";
 import { paint } from "../platform/terminal.js";
+import { formatSpecFormatFinding, type SpecFormatFinding } from "./specLint.js";
 
 // The folder is cumulative, so drift a previous stage left reprints after every later one:
 // it stays one condensed line, and only what this stage wrote is spelled out.

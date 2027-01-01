@@ -1,9 +1,9 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ContextLevel, ContextSufficiency, RatedFileName, RoutingDecision, RoutingSource } from "../routing/routerInput.js";
 import type { StageTokenUsage } from "../agent/agentSession.js";
 import type { ComplexityTier } from "../routing/router.js";
+import type { ContextLevel, ContextSufficiency, RatedFileName, RoutingDecision, RoutingSource } from "../routing/routerInput.js";
 
 export interface RunLogStageEntry {
   stageName: string;
@@ -74,22 +74,18 @@ export interface RunLogEntry {
 
 // The one mapping from a stage result to its log line, shared by every run-log writer.
 export function runLogStageEntries(
-  stageResults: Array<
-    Omit<RunLogStageEntry, "endedEarly" | "tokenUsage"> & { endedEarlySubtype?: string; tokenUsage?: StageTokenUsage }
-  >,
+  stageResults: Array<Omit<RunLogStageEntry, "endedEarly" | "tokenUsage"> & { endedEarlySubtype?: string; tokenUsage?: StageTokenUsage }>,
 ): RunLogStageEntry[] {
-  return stageResults.map(
-    ({ stageName, modelIdentifier, interactive, costUsd, durationMs, numTurns, endedEarlySubtype, tokenUsage }) => ({
-      stageName,
-      modelIdentifier,
-      interactive,
-      costUsd,
-      durationMs,
-      numTurns,
-      endedEarly: endedEarlySubtype ?? null,
-      tokenUsage: tokenUsage ?? null,
-    }),
-  );
+  return stageResults.map(({ stageName, modelIdentifier, interactive, costUsd, durationMs, numTurns, endedEarlySubtype, tokenUsage }) => ({
+    stageName,
+    modelIdentifier,
+    interactive,
+    costUsd,
+    durationMs,
+    numTurns,
+    endedEarly: endedEarlySubtype ?? null,
+    tokenUsage: tokenUsage ?? null,
+  }));
 }
 
 // The one mapping from a routing decision to its log fields, shared by every run-log writer.

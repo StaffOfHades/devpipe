@@ -1,7 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { captureConsoleLines, installFakeTrackerClis, markdownSection, trackerRepository } from "../helpers/fakeTrackerCli.mjs";
+import { test } from "node:test";
 import { maximumRecordedComments, maximumRecordedRemoteLinks } from "../../dist/tracker/ticketContext.js";
+import { captureConsoleLines, installFakeTrackerClis, markdownSection, trackerRepository } from "../helpers/fakeTrackerCli.mjs";
 
 // specs/0031 AC6, AC6b: issue.md records at most maximumRecordedRemoteLinks after deduplication,
 // ranked tracker-stored, body, recorded comments newest first, comments the comment cap dropped.
@@ -78,7 +78,12 @@ test("remote links: 3 over the cap after deduplication keep the first up to it a
 const githubCommentsWithUrls = (repeatedBodyUrl) => [
   { id: 1, author: "ana", createdAt: "2026-11-01T10:00:00Z", body: "Older: https://comments.example.com/older" },
   { id: 2, author: "ben", createdAt: "2026-11-02T10:00:00Z", body: `Middle, repeats the body: ${repeatedBodyUrl}` },
-  { id: 3, author: "cleo", createdAt: "2026-11-03T10:00:00Z", body: "Newest: https://comments.example.com/newest and https://comments.example.com/older" },
+  {
+    id: 3,
+    author: "cleo",
+    createdAt: "2026-11-03T10:00:00Z",
+    body: "Newest: https://comments.example.com/newest and https://comments.example.com/older",
+  },
 ];
 
 test("github: under the cap, body and comment URLs render in today's order, comments as fetched (AC6b)", async () => {

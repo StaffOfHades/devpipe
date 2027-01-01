@@ -1,13 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { lintExpectationFindings } from "../../dist/commands/evals.js";
 import { stageEndFormatLintReport } from "../../dist/pipeline/agentNode.js";
-import { changedSpecDocuments, lintSpecFolder, snapshotSpecDocuments } from "../../dist/specification/specLint.js";
 import { specDocumentLineCap } from "../../dist/specification/specFormat.js";
+import { changedSpecDocuments, lintSpecFolder, snapshotSpecDocuments } from "../../dist/specification/specLint.js";
 import { formatStageLintReport } from "../../dist/specification/specLintReport.js";
 
 const withoutAnsi = (text) => text.replace(/\x1b\[[0-9;]*m/g, "");

@@ -1,7 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import { test } from "node:test";
 
 // Lowest first: a folder imports from itself and from the folders before it, type imports
 // included. A folder missing from this list fails the test, so a new one has to be placed.
@@ -34,7 +34,10 @@ const folderOf = (sourceFilePath) => (sourceFilePath.includes("/") ? sourceFileP
 test("every source folder is placed in the layer order, and the only files outside a folder are the entry and the flag parser", () => {
   const foldersFound = new Set(sourceFilePaths.map(folderOf).filter((folderName) => folderName !== undefined));
   assert.deepEqual([...foldersFound].sort(), [...sourceFoldersLowestFirst].sort());
-  assert.deepEqual(sourceFilePaths.filter((sourceFilePath) => folderOf(sourceFilePath) === undefined).sort(), ["commandLine.ts", "index.ts"]);
+  assert.deepEqual(sourceFilePaths.filter((sourceFilePath) => folderOf(sourceFilePath) === undefined).sort(), [
+    "commandLine.ts",
+    "index.ts",
+  ]);
 });
 
 test("no source folder imports from a folder above it", () => {
@@ -44,7 +47,10 @@ test("no source folder imports from a folder above it", () => {
     if (importerFolder === undefined) continue;
     for (const importedPath of importedSourcePaths(sourceFilePath)) {
       const importedFolder = folderOf(importedPath);
-      if (importedFolder === undefined || sourceFoldersLowestFirst.indexOf(importedFolder) > sourceFoldersLowestFirst.indexOf(importerFolder)) {
+      if (
+        importedFolder === undefined ||
+        sourceFoldersLowestFirst.indexOf(importedFolder) > sourceFoldersLowestFirst.indexOf(importerFolder)
+      ) {
         upwardImports.push(`${sourceFilePath} imports ${importedPath}`);
       }
     }

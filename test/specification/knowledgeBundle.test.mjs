@@ -1,9 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import {
   finalizeKnowledgeBundle,
   renderSpecsIndex,
@@ -30,10 +30,15 @@ test("stamp adds type, title from the heading, provenance and sources to a bare 
 });
 
 test("stamp keeps the model's frontmatter verbatim and only appends what is missing", () => {
-  const authored = "---\ntype: feature-summary\ntitle: \"Clamp: v2\"\ndescription: one line\ntags: [math, api]\n---\n# Clamp\n";
+  const authored = '---\ntype: feature-summary\ntitle: "Clamp: v2"\ndescription: one line\ntags: [math, api]\n---\n# Clamp\n';
   const stamped = stampSummaryFrontmatter(authored, { generatedAt: stamp.generatedAt });
   const { frontmatterLines } = splitFrontmatter(stamped);
-  assert.deepEqual(frontmatterLines.slice(0, 4), ["type: feature-summary", 'title: "Clamp: v2"', "description: one line", "tags: [math, api]"]);
+  assert.deepEqual(frontmatterLines.slice(0, 4), [
+    "type: feature-summary",
+    'title: "Clamp: v2"',
+    "description: one line",
+    "tags: [math, api]",
+  ]);
   assert.ok(frontmatterLines.includes("generated:"));
   assert.ok(!frontmatterLines.some((line) => line.startsWith("sources")));
   assert.equal(stampSummaryFrontmatter(stamped, { generatedAt: "later" }), stamped);
@@ -46,7 +51,10 @@ test("index entries read title and description from frontmatter, falling back to
     description: "does a",
   });
   assert.deepEqual(summaryIndexEntry("0002-b.md", "# B heading\n"), { fileName: "0002-b.md", title: "B heading", description: undefined });
-  assert.match(renderSpecsIndex([summaryIndexEntry("0002-b.md", "# B\n"), summaryIndexEntry("0001-a.md", "# A\n")]), /okf_version: "0\.2"[\s\S]*- \[A\]\(\.\/0001-a\.md\)\n- \[B\]\(\.\/0002-b\.md\)/);
+  assert.match(
+    renderSpecsIndex([summaryIndexEntry("0002-b.md", "# B\n"), summaryIndexEntry("0001-a.md", "# A\n")]),
+    /okf_version: "0\.2"[\s\S]*- \[A\]\(\.\/0001-a\.md\)\n- \[B\]\(\.\/0002-b\.md\)/,
+  );
 });
 
 test("finalize stamps the summary, writes the index, and commits both to the project repo", () => {
@@ -61,7 +69,7 @@ test("finalize stamps the summary, writes the index, and commits both to the pro
 
   const outcome = finalizeKnowledgeBundle(repository, "0003-clamp", "#7", stamp.generatedAt);
   assert.deepEqual(outcome, { summaryStamped: true, indexRefreshed: true, committed: true });
-  assert.match(readFileSync(join(repository, "specs", "0003-clamp.md"), "utf8"), /title: "Clamp values"[\s\S]*sources:\n  - "#7"/);
+  assert.match(readFileSync(join(repository, "specs", "0003-clamp.md"), "utf8"), /title: "Clamp values"[\s\S]*sources:\n {2}- "#7"/);
   assert.match(readFileSync(join(repository, "specs", "index.md"), "utf8"), /- \[Clamp values\]\(\.\/0003-clamp\.md\) — clamps/);
   assert.equal(git("status", "--porcelain").trim(), "");
   assert.match(git("log", "-1", "--format=%s"), /stamp summary frontmatter/);

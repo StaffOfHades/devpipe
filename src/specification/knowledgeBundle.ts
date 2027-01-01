@@ -36,9 +36,7 @@ export function splitFrontmatter(documentText: string): { frontmatterLines: stri
 }
 
 function frontmatterKeys(frontmatterLines: string[]): Set<string> {
-  return new Set(
-    frontmatterLines.map((line) => topLevelKeyPattern.exec(line)?.[1]).filter((key): key is string => key !== undefined),
-  );
+  return new Set(frontmatterLines.map((line) => topLevelKeyPattern.exec(line)?.[1]).filter((key): key is string => key !== undefined));
 }
 
 function firstHeading(body: string): string | undefined {
@@ -83,9 +81,7 @@ function unquote(value: string): string {
 export function summaryIndexEntry(fileName: string, summaryText: string): SpecsIndexEntry {
   const { frontmatterLines, body } = splitFrontmatter(summaryText);
   const scalar = (key: string) =>
-    frontmatterLines
-      ?.map((line) => new RegExp(`^${key}:\\s*(.+)$`).exec(line)?.[1])
-      .find((value): value is string => value !== undefined);
+    frontmatterLines?.map((line) => new RegExp(`^${key}:\\s*(.+)$`).exec(line)?.[1]).find((value): value is string => value !== undefined);
   const title = scalar("title");
   const description = scalar("description");
   return {

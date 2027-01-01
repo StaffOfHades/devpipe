@@ -1,35 +1,22 @@
 import { UsageLimitReachedError } from "../agent/claudeCli.js";
 import {
-  classifyRequirementsComplexity,
-  classifyTaskComplexity,
-  isComplexityTier,
-  type ComplexityTier,
-} from "../routing/router.js";
-import type { StageRunResult } from "../stage/stageSession.js";
-import { readSpecArtifact } from "../specification/specRepository.js";
-import { appendRunLogEntry, type RunLogTicketContext } from "../run/runLog.js";
-import {
   installRunInterruptListeners,
-  interruptedRunOutcome,
   interruptExitCode,
+  interruptedRunOutcome,
   letPendingSignalArrive,
   RunInterruptedError,
 } from "../platform/runInterruption.js";
-import { recordedFirstRatingTier, routerInputForRun, type RoutingDecision } from "../routing/routerInput.js";
-import { complexityFileName } from "../specification/specFileNames.js";
-import type { RunCollaborators, TicketContextRecord } from "../tracker/tracker.js";
+import { type ComplexityTier, classifyRequirementsComplexity, classifyTaskComplexity, isComplexityTier } from "../routing/router.js";
+import { type RoutingDecision, recordedFirstRatingTier, routerInputForRun } from "../routing/routerInput.js";
 import { askTicketSummary as askTicketSummaryModel, ticketSummaryStepName } from "../routing/ticketSummary.js";
-import type { PipelineNodeName } from "./nodes.js";
-import { grantAfterCapHalt } from "./edgeRecord.js";
+import { applyApprovedRouteTier, resolveComplexityTier } from "../routing/tierResolution.js";
+import { appendRunLogEntry, type RunLogTicketContext } from "../run/runLog.js";
+import { complexityFileName } from "../specification/specFileNames.js";
+import { readSpecArtifact } from "../specification/specRepository.js";
+import type { StageRunResult } from "../stage/stageSession.js";
+import type { RunCollaborators, TicketContextRecord } from "../tracker/tracker.js";
 import { recordedBaseCommitSha } from "./baseCommit.js";
-import {
-  nextSpecDirectoryName,
-  type RunStepTracker,
-  type RunStartContext,
-  startRun,
-  runLogLineFor,
-} from "./runStart.js";
-import { invalidValidationCommands, readLoopBackRunCap } from "./validation.js";
+import { grantAfterCapHalt } from "./edgeRecord.js";
 import {
   haltManualStagesOnUsageLimit,
   haltPipeline,
@@ -38,10 +25,18 @@ import {
   resumeCommand,
   usageLimitHaltDetail,
 } from "./halt.js";
+import type { PipelineNodeName } from "./nodes.js";
+import { nextSpecDirectoryName, type RunStartContext, type RunStepTracker, runLogLineFor, startRun } from "./runStart.js";
 import { runTicketSummaryStep } from "./ticketSummaryStep.js";
-import { resolveComplexityTier, applyApprovedRouteTier } from "../routing/tierResolution.js";
-import { listedRunHonorsRetryContext, listedStagesRefusal, pipelineTransitionTable, startNodeRefusal, type UncheckedTransitionRow } from "./transitionTable.js";
 import { type RunContext, runTransitionTable } from "./transitionInterpreter.js";
+import {
+  listedRunHonorsRetryContext,
+  listedStagesRefusal,
+  pipelineTransitionTable,
+  startNodeRefusal,
+  type UncheckedTransitionRow,
+} from "./transitionTable.js";
+import { invalidValidationCommands, readLoopBackRunCap } from "./validation.js";
 
 // What the command line asks of a run: each one a flag.
 export interface RunInvocationOptions {
@@ -122,7 +117,9 @@ export async function runPipeline(
   // Printed only where the run honors it, so every resume command this invocation prints
   // before its first session is one the CLI accepts and that reads the same failure report.
   const invocationRetryContextFlag =
-    resumeRetryContextFileName && (!onlyStages || listedRunHonorsRetryContext(onlyStages)) ? ` --retry-context ${resumeRetryContextFileName}` : "";
+    resumeRetryContextFileName && (!onlyStages || listedRunHonorsRetryContext(onlyStages))
+      ? ` --retry-context ${resumeRetryContextFileName}`
+      : "";
   const stageResults: StageRunResult[] = [];
   const escalationEvents: string[] = [];
   let runStart: RunStartContext | undefined;
@@ -137,7 +134,10 @@ export async function runPipeline(
   let pipelineOutcome = "error: unknown";
   // A usage limit in the first routing pass resumes where this invocation started; the
   // interpreter moves it to each node it runs.
-  const usageLimitResume = { resumeNode: startNode ?? ("plan" satisfies PipelineNodeName), resumeFlags: persistentResumeFlags + invocationRetryContextFlag };
+  const usageLimitResume = {
+    resumeNode: startNode ?? ("plan" satisfies PipelineNodeName),
+    resumeFlags: persistentResumeFlags + invocationRetryContextFlag,
+  };
 
   // One line per run invocation (specs/0005): the `finally` and the signal listener both
   // end here, and whichever comes first writes it.

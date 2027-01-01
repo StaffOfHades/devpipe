@@ -1,13 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { ticketSummaryPercentLimit } from "../../dist/routing/ticketSummary.js";
 import { reviewTierOneEntryCap } from "../../dist/specification/reviewMap.js";
 import { specDocumentLineCap } from "../../dist/specification/specFormat.js";
-import { ticketSummaryPercentLimit } from "../../dist/routing/ticketSummary.js";
-import { summaryTriggerCharacterCount } from "../../dist/tracker/tracker.js";
 import { maximumRecordedRemoteLinks } from "../../dist/tracker/ticketContext.js";
+import { summaryTriggerCharacterCount } from "../../dist/tracker/tracker.js";
 
 // Markdown cannot import a constant, so the sentences that restate one are checked against it:
 // a cap changed in code fails here until every document that names it says the same number.

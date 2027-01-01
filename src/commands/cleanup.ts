@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { findProjectForge, parseMergeRequestNumber, type Forge, type ForgeMergeRequestState } from "../forge/forge.js";
+import { type Forge, type ForgeMergeRequestState, findProjectForge, parseMergeRequestNumber } from "../forge/forge.js";
 import { gitOutput } from "../platform/git.js";
+import { archiveRootForRepository, specDirectoryNameFromRunBranch, worktreesRootForRepository } from "../platform/worktree.js";
 import { baseCommitFileName, cleanupRecordFileName, publishRecordFileName } from "../specification/specFileNames.js";
 import { devpipeCommit, parseSpecFormatVersion } from "../specification/specFormat.js";
 import { formatSpecFormatFinding, lintSpecFolder, type SpecFormatFinding } from "../specification/specLint.js";
 import { archiveSpecFolder, canonicalPath, specDirectoryPath, writeSpecFile } from "../specification/specRepository.js";
-import { archiveRootForRepository, specDirectoryNameFromRunBranch, worktreesRootForRepository } from "../platform/worktree.js";
 
 export type MergeRequestState = ForgeMergeRequestState | "unknown";
 
@@ -116,9 +116,7 @@ function keepReason(
 // Pre-0019 runs wrote no stamp; "unknown" tells the reader to fall back to inspection.
 function recordedSpecFormatVersion(specDirectory: string): string {
   const baseCommitPath = join(specDirectory, baseCommitFileName);
-  const recordedVersion = existsSync(baseCommitPath)
-    ? parseSpecFormatVersion(readFileSync(baseCommitPath, "utf8"))
-    : undefined;
+  const recordedVersion = existsSync(baseCommitPath) ? parseSpecFormatVersion(readFileSync(baseCommitPath, "utf8")) : undefined;
   return recordedVersion === undefined ? "unknown" : String(recordedVersion);
 }
 
@@ -243,11 +241,8 @@ export function cleanupRuns(repositoryDirectory: string, cleanupOptions: Cleanup
     // An interrupted cleanup leaves no spec folder; the archive's publish.md is then the
     // run's only record that it published and which MR to check.
     const publishRecordPath = join(existsSync(specDirectory) ? specDirectory : archivePath, publishRecordFileName);
-    const mergeRequestUrl = existsSync(publishRecordPath)
-      ? mergeRequestUrlFromPublish(readFileSync(publishRecordPath, "utf8"))
-      : undefined;
-    const mergeRequestStatus =
-      mergeRequestUrl === undefined ? undefined : mergeRequestStatusLookup(repositoryDirectory, mergeRequestUrl);
+    const mergeRequestUrl = existsSync(publishRecordPath) ? mergeRequestUrlFromPublish(readFileSync(publishRecordPath, "utf8")) : undefined;
+    const mergeRequestStatus = mergeRequestUrl === undefined ? undefined : mergeRequestStatusLookup(repositoryDirectory, mergeRequestUrl);
     const runRecordPresence = { specFolder: existsSync(specDirectory), archiveFolder: existsSync(archivePath) };
     const reasonToKeep = force ? undefined : keepReason(workspace, runRecordPresence, publishRecordPath, mergeRequestStatus);
     if (reasonToKeep !== undefined) {

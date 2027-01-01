@@ -1,5 +1,5 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import { extractUnresolvedMarkerLines, reviewVerdict } from "../../dist/specification/specMarkers.js";
 
 const unresolvedCount = (documentText) => extractUnresolvedMarkerLines(documentText, "OPEN:").length;
@@ -31,8 +31,7 @@ test("multi-line OPEN resolved across a blank gap", () => {
 });
 
 test("DECIDED elsewhere in the document does not resolve", () => {
-  const documentText =
-    "OPEN: question one spanning\ntwo lines.\n\nUnrelated paragraph here.\n\nDECIDED: something else entirely.\n";
+  const documentText = "OPEN: question one spanning\ntwo lines.\n\nUnrelated paragraph here.\n\nDECIDED: something else entirely.\n";
   assert.equal(unresolvedCount(documentText), 1);
 });
 
@@ -50,10 +49,7 @@ test("numbered marker suffix is tolerated", () => {
 
 test("NEEDS-WEB markers use the same resolution convention", () => {
   assert.equal(extractUnresolvedMarkerLines("NEEDS-WEB: current SDK version?\n", "NEEDS-WEB:").length, 1);
-  assert.equal(
-    extractUnresolvedMarkerLines("NEEDS-WEB: current SDK version?\nDECIDED: 0.3.207 per npm.\n", "NEEDS-WEB:").length,
-    0,
-  );
+  assert.equal(extractUnresolvedMarkerLines("NEEDS-WEB: current SDK version?\nDECIDED: 0.3.207 per npm.\n", "NEEDS-WEB:").length, 0);
 });
 
 test("reviewVerdict reads APPROVE and REQUEST_CHANGES, missing otherwise", () => {
@@ -75,7 +71,14 @@ test("reviewVerdict counts only lines that start with the marker, decoration tol
 
 test("format 2: decorated markers gate like bare ones", async () => {
   const { extractMarkerLines } = await import("../../dist/specification/specMarkers.js");
-  for (const openLine of ["- OPEN: which db?", "  * OPEN: which db?", "6. OPEN: which db?", "**OPEN:** which db?", "**OPEN**: which db?", "> - OPEN-2: which db?"]) {
+  for (const openLine of [
+    "- OPEN: which db?",
+    "  * OPEN: which db?",
+    "6. OPEN: which db?",
+    "**OPEN:** which db?",
+    "**OPEN**: which db?",
+    "> - OPEN-2: which db?",
+  ]) {
     assert.equal(unresolvedCount(`${openLine}\n`), 1, openLine);
   }
   assert.equal(unresolvedCount("- OPEN: which db?\n- DECIDED: postgres — already deployed.\n"), 0);

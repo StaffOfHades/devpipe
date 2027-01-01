@@ -1,9 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { installFakeTrackerClis } from "../helpers/fakeTrackerCli.mjs";
 
@@ -59,7 +59,10 @@ function failingFakeClaude() {
 
 function runLogLines(runLogPath) {
   if (!existsSync(runLogPath)) return [];
-  return readFileSync(runLogPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  return readFileSync(runLogPath, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
 }
 
 function runDevpipeIssue(ticketFields) {
@@ -139,7 +142,9 @@ test("Ctrl+C during the summary call exits through the interrupt path with one r
   const callStartedPath = join(scratchDirectory, "call-started");
   const fakeClaudePidPath = join(scratchDirectory, "claude.pid");
   const fakeClaudePath = join(scratchDirectory, "claude");
-  writeFileSync(fakeClaudePath, `#!/bin/sh\necho $$ > "${fakeClaudePidPath}"\ntouch "${callStartedPath}"\nexec sleep 30\n`, { mode: 0o755 });
+  writeFileSync(fakeClaudePath, `#!/bin/sh\necho $$ > "${fakeClaudePidPath}"\ntouch "${callStartedPath}"\nexec sleep 30\n`, {
+    mode: 0o755,
+  });
   const runLogPath = join(scratchDirectory, "runs.jsonl");
   const checkoutDirectory = githubCheckout();
   const devpipeEnvironment = { ...process.env, DEVPIPE_CLAUDE_BINARY: fakeClaudePath, DEVPIPE_RUN_LOG: runLogPath };

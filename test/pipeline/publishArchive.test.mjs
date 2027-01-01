@@ -1,17 +1,17 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ensureSpecRepository, specDirectoryPath, writeSpecFile } from "../../dist/specification/specRepository.js";
+import { test } from "node:test";
 import {
-  archiveRootForRepository,
   archivedRunNumbers,
+  archiveRootForRepository,
   ensureRunWorktree,
   existingRunBranchNumbers,
   runBranchName,
 } from "../../dist/platform/worktree.js";
+import { ensureSpecRepository, specDirectoryPath, writeSpecFile } from "../../dist/specification/specRepository.js";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 
@@ -83,7 +83,10 @@ test("publish after a successful push archives the spec folder with its history,
 
   publishAfterMergeRequest(specDirectory, worktreePath, archivePath);
 
-  assert.match(readFileSync(join(archivePath, "publish.md"), "utf8"), new RegExp(`^PUSHED: ${runBranchName(specDirectoryName)} to origin$`, "m"));
+  assert.match(
+    readFileSync(join(archivePath, "publish.md"), "utf8"),
+    new RegExp(`^PUSHED: ${runBranchName(specDirectoryName)} to origin$`, "m"),
+  );
   assert.ok(existsSync(join(archivePath, ".git")));
   assert.ok(existsSync(join(archivePath, "ticket-note.md")));
   assert.match(readFileSync(join(archivePath, "requirements.md"), "utf8"), /human note/);
