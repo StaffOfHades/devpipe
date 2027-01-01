@@ -29,7 +29,7 @@ import {
   startRun,
   runLogLineFor,
 } from "./runStart.js";
-import { readLoopBackRunCap } from "./validation.js";
+import { invalidValidationCommands, readLoopBackRunCap } from "./validation.js";
 import {
   haltManualStagesOnUsageLimit,
   haltPipeline,
@@ -233,6 +233,16 @@ export async function runPipeline(
           "An invalid run cap is never skipped. The run reads .devpipe.json from its base commit when that copy parses: " +
             "fix maximumLoopBacksPerRun there (commit it, then point base-commit.md at that commit or start a new run).",
         ],
+        specDirectory,
+        invocationResumeCommand,
+      );
+      return stageResults;
+    }
+    const invalidCommands = invalidValidationCommands(executionDirectory, recordedBaseCommitSha(specDirectory));
+    if (invalidCommands) {
+      pipelineOutcome = haltWithResumeCommand(
+        invalidCommands.invalidReason,
+        [`A validationCommands value that is not a list of strings is never read as an empty gate. ${invalidCommands.fixAdvice}`],
         specDirectory,
         invocationResumeCommand,
       );

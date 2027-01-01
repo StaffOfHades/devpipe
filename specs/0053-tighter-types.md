@@ -38,8 +38,9 @@ DECIDED: kept nullable — the second pass's unparseable tier and the strict ans
 ## Behavior that shifted
 
 - `.devpipe.json` tracker config: a non-string `projectKey` or `issueType`, a non-boolean `publishOnMergeRequest` and a non-string transition name are dropped, where they passed through unread before.
-- `validationCommands` that is present and not a list of strings is an error naming the value; a non-array used to read as no commands (a skipped gate) and a non-string entry reached the shell.
-- A `.devpipe.json` holding `null`, an array or a primitive: the worktree copy is the not-valid-JSON error, the base-commit copy falls back to the worktree's; both used to crash on a property read. `setupCommands` with a non-string entry runs nothing.
+- `validationCommands` that is present and not a list of strings halts at run start, beside the run cap, before routing or any stage, resuming as the invocation was started; a non-array used to read as no commands (a skipped gate) and a non-string entry reached the shell. The reason names the copy in force — the base commit's when it parses — and no resume node; the gates throw the same wording if the config changes under the run.
+- `setupCommands` that is present and not a list of strings fails worktree setup naming the value, before any command runs; a non-string entry used to fail only when reached, a non-array ran nothing.
+- A `.devpipe.json` holding `null`, an array or a primitive: the worktree copy is the not-valid-JSON error, the base-commit copy falls back to the worktree's; both used to crash on a property read.
 - Observations log: a line missing a field its kind requires is skipped like a torn line.
 - A custom table pairing a row with a guard that never hands the part its outcome reads is refused at resolution; it used to run and print a gate halt without a decision, or record an empty trigger or failure report.
 - Eval loader: a missing `requirementsFile` is reported before a missing fixture; summary and tickets definitions carry no `taskDescription`.
@@ -54,11 +55,11 @@ DECIDED: kept nullable — the second pass's unparseable tier and the strict ans
 - `src/pipeline/halt.ts`, `transitionTable.ts`, `transitionInterpreter.ts` — halt kinds, row union, validator checks, direct halt calls.
 - `src/pipeline/nodes.ts`, `edgeRecord.ts`, `runStart.ts`, `runPipeline.ts`, `src/run/runLog.ts`, `src/routing/*.ts` — `isPipelineNodeName`, `loopBackEdgeOf`, `RunStep`, options split, `ComplexityTier` on the run log line.
 - `src/pipeline/validation.ts`, `src/platform/worktree.ts`, `src/run/observations.ts` — checked config and log reads; `src/routing/routerInput.ts`, `tierResolution.ts` — the decision union; `src/stage/hooks.ts`, `guardrails.ts`, `interactive.ts`, `src/pipeline/tierSkip.ts`, `stagePrompt.ts` — typed stage and node names.
-- `test/platform/narrowing.test.mjs` (seven tests), `test/pipeline/runShapeRefusals.test.mjs` (seven: misplaced halt kinds, mispaired guards), `test/pipeline/stageGates.test.mjs` (two: config shapes), `test/run/observations.test.mjs` (one: malformed lines).
+- `test/platform/narrowing.test.mjs` (seven tests), `test/pipeline/runShapeRefusals.test.mjs` (seven: misplaced halt kinds, mispaired guards), `test/pipeline/stageGates.test.mjs` (three: config shapes, copy in force), `test/pipeline/loopBackRecord.test.mjs` (one: run-start halt), `test/pipeline/runStartLog.test.mjs` (one: setup list shape), `test/run/observations.test.mjs` (one: malformed lines).
 
 ## Verification
 
-- 2026-12-31, unit: `npm run test:coverage` green, 583 tests (566 before, seventeen new); the suite was green after each slice.
+- 2026-12-31, unit: `npm run test:coverage` green, 586 tests (566 before, twenty new); the suite was green after each slice.
 - 2026-12-31, compile: `tsc` clean, also under `--noUnusedLocals`; `src/` holds no `any`, no non-null assertion and one `as` cast.
 - 2026-12-31, data: all 230 lines of `evals/results.jsonl` fit the result union — every router line has its evaluation, every summary line its own, none of either carries a tier.
 

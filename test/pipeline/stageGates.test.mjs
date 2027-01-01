@@ -67,9 +67,30 @@ test("validationCommands that is not a list of strings is an error, never an emp
   for (const validationCommands of ["npm test", [["npm", "test"]], [7], null]) {
     assert.throws(
       () => runValidationNode(repositoryWithConfig(JSON.stringify({ validationCommands }))),
-      /validationCommands in \.devpipe\.json is .*not a list of command strings/,
+      /validationCommands in .*\.devpipe\.json is .*not a list of command strings\. Fix it in that file\.$/,
     );
   }
+});
+
+test("a malformed validationCommands is reported by the copy in force, with no resume node: the base commit's when it parses", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { invalidValidationCommands, readValidationConfig } = await import("../../dist/pipeline/validation.js");
+  const workingDirectory = repositoryWithConfig(JSON.stringify({ validationCommands: "npm test" }));
+  const git = (...gitArguments) => execFileSync("git", gitArguments, { cwd: workingDirectory, stdio: "pipe" }).toString().trim();
+  git("init", "-q", "-b", "main");
+  git("-c", "user.name=devpipe-test", "-c", "user.email=devpipe-test@example.com", "commit", "-q", "--allow-empty", "-m", "empty");
+  git("add", "-A");
+  git("-c", "user.name=devpipe-test", "-c", "user.email=devpipe-test@example.com", "commit", "-q", "-m", "base");
+  const baseCommitSha = git("rev-parse", "HEAD");
+  // The worktree's copy is fixed; the base commit's is still the one in force.
+  writeFileSync(join(workingDirectory, ".devpipe.json"), JSON.stringify({ validationCommands: ["npm test"] }));
+
+  const baseProblem = invalidValidationCommands(workingDirectory, baseCommitSha);
+  assert.match(baseProblem.invalidReason, new RegExp(`at the run's base commit ${baseCommitSha.slice(0, 8)} is "npm test", not a list of command strings`));
+  assert.match(baseProblem.fixAdvice, /fix validationCommands there \(commit it/);
+  assert.throws(() => readValidationConfig(workingDirectory, baseCommitSha), (error) => !/resume --from/.test(error.message) && /base commit/.test(error.message));
+  assert.equal(invalidValidationCommands(workingDirectory), undefined, "without a base commit the fixed worktree copy is read");
+  assert.equal(invalidValidationCommands(repositoryWithConfig("{ not json")), undefined, "unreadable JSON is the run cap reading's halt");
 });
 
 test("the task is recorded once in task.md, read back on resume, and the file wins", async () => {

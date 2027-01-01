@@ -48,9 +48,49 @@ function baseCommitDevpipeConfig(
   }
 }
 
+export interface InvalidValidationCommands {
+  invalidReason: string;
+  fixAdvice: string;
+}
+
+// Worded by the copy that was read: editing the worktree's file changes nothing when the base
+// commit's copy is the one in force.
+function invalidCommandList(validationCommands: unknown, baseCommitShaRead: string | undefined, configPath: string): InvalidValidationCommands {
+  const valueText = `${JSON.stringify(validationCommands)}, not a list of command strings`;
+  return baseCommitShaRead === undefined
+    ? { invalidReason: `validationCommands in ${configPath} is ${valueText}`, fixAdvice: "Fix it in that file." }
+    : {
+        invalidReason: `validationCommands in ${devpipeConfigFileName} at the run's base commit ${baseCommitShaRead.slice(0, 8)} is ${valueText}`,
+        fixAdvice:
+          "The run reads .devpipe.json from its base commit when that copy parses: fix validationCommands there " +
+          "(commit it, then point base-commit.md at that commit or start a new run).",
+      };
+}
+
+// A present list that is not command strings is never read as empty (a skipped gate) and never
+// reaches the shell. Checked at run start, beside the run cap, so the halt comes before any
+// stage is paid and resumes as the invocation was started. An unreadable worktree copy is the
+// run cap reading's halt, not this one's.
+export function invalidValidationCommands(workingDirectory: string, baseCommitSha?: string): InvalidValidationCommands | undefined {
+  const configPath = join(workingDirectory, devpipeConfigFileName);
+  let parsedConfig = baseCommitDevpipeConfig(workingDirectory, baseCommitSha, false);
+  const usesBaseCommitCopy = parsedConfig !== undefined;
+  if (parsedConfig === undefined) {
+    if (!existsSync(configPath)) return undefined;
+    try {
+      parsedConfig = parseJsonRecord(readFileSync(configPath, "utf8"));
+    } catch {
+      return undefined;
+    }
+  }
+  const { validationCommands = [] } = parsedConfig;
+  return isStringArray(validationCommands) ? undefined : invalidCommandList(validationCommands, usesBaseCommitCopy ? baseCommitSha : undefined, configPath);
+}
+
 export function readValidationConfig(workingDirectory: string, baseCommitSha?: string): ValidationConfig {
   const configPath = join(workingDirectory, devpipeConfigFileName);
   let parsedConfig = baseCommitDevpipeConfig(workingDirectory, baseCommitSha);
+  const usesBaseCommitCopy = parsedConfig !== undefined;
   if (parsedConfig === undefined) {
     if (!existsSync(configPath)) return { validationCommands: [], timeoutSeconds: defaultValidationTimeoutSeconds };
     try {
@@ -60,12 +100,12 @@ export function readValidationConfig(workingDirectory: string, baseCommitSha?: s
     }
   }
   const { validationCommands = [], validationTimeoutSeconds: configuredTimeoutSeconds } = parsedConfig;
-  // A present list that is not command strings is an error like unreadable JSON: read as empty
-  // it would skip the gate, and a non-string entry would reach the shell.
+  // The run start halts on this shape (invalidValidationCommands) before any stage is paid, so
+  // reaching it here means the config changed under the run. No resume node is named: tdd's
+  // entry and implement's red check read through here too.
   if (!isStringArray(validationCommands)) {
-    throw new Error(
-      `validate: validationCommands in ${devpipeConfigFileName} is ${JSON.stringify(validationCommands)}, not a list of command strings — fix it, then resume --from validate`,
-    );
+    const { invalidReason, fixAdvice } = invalidCommandList(validationCommands, usesBaseCommitCopy ? baseCommitSha : undefined, configPath);
+    throw new Error(`validate: ${invalidReason}. ${fixAdvice}`);
   }
   return {
     validationCommands,

@@ -95,12 +95,16 @@ export function ensureRunWorktree(repositoryRoot: string, specDirectoryName: str
 export function runWorktreeSetupCommands(worktreePath: string): void {
   const configPath = join(worktreePath, devpipeConfigFileName);
   if (!existsSync(configPath)) return;
-  let setupCommands: string[] = [];
+  let setupCommands: unknown;
   try {
-    const configuredCommands = parseJsonRecord(readFileSync(configPath, "utf8")).setupCommands;
-    if (isStringArray(configuredCommands)) setupCommands = configuredCommands;
+    ({ setupCommands = [] } = parseJsonRecord(readFileSync(configPath, "utf8")));
   } catch {
     return;
+  }
+  // Before any command runs: a list with one bad entry would otherwise set up half a worktree,
+  // or none, and the run would pay for its stages before validate met the missing setup.
+  if (!isStringArray(setupCommands)) {
+    throw new Error(`worktree setup failed: setupCommands in ${configPath} is ${JSON.stringify(setupCommands)}, not a list of command strings`);
   }
   for (const setupCommand of setupCommands) {
     try {
