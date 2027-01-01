@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { gitOutput } from "./git.js";
-import { childFailureOutput } from "./narrowing.js";
+import { childFailureOutput, isStringArray, parseJsonRecord } from "./narrowing.js";
 import { interruptSignalOfChildError, RunInterruptedError } from "./runInterruption.js";
 
 const runBranchPrefix = "devpipe/";
@@ -97,8 +97,8 @@ export function runWorktreeSetupCommands(worktreePath: string): void {
   if (!existsSync(configPath)) return;
   let setupCommands: string[] = [];
   try {
-    const parsedConfig: { setupCommands?: unknown } = JSON.parse(readFileSync(configPath, "utf8"));
-    setupCommands = Array.isArray(parsedConfig.setupCommands) ? parsedConfig.setupCommands : [];
+    const configuredCommands = parseJsonRecord(readFileSync(configPath, "utf8")).setupCommands;
+    if (isStringArray(configuredCommands)) setupCommands = configuredCommands;
   } catch {
     return;
   }

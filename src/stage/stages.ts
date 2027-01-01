@@ -397,7 +397,7 @@ export const pipelineStages: PipelineStageDefinition[] = [
 // reasoning less. The router keeps the model default — a one-line rating.
 export const stageEffortLevel: EffortLevel = "high";
 
-export function stageDefinitionByName(stageName: string): PipelineStageDefinition {
+export function stageDefinitionByName(stageName: StageName): PipelineStageDefinition {
   const stageDefinition = pipelineStages.find((candidate) => candidate.stageName === stageName);
   if (!stageDefinition) throw new Error(`unknown stage: ${stageName}`);
   return stageDefinition;

@@ -312,6 +312,28 @@ test("the reader folds filed marks over entries: unfiled entries carry no issue-
   );
 });
 
+test("the reader skips a log line that is no object, of another kind, or missing a field, and keeps every other entry", async () => {
+  const { readObservations } = await import(observationsModulePath);
+  const observationsLogPath = freshObservationsLogPath();
+  const entry = { kind: "observation", id: "aaaaaaaaaa", date: "2026-12-01T10:00:00.000Z", spec: null, stage: "human", model: null, repository: "/repo", text: "kept" };
+  const { id: droppedId, ...entryWithoutId } = entry;
+  writeFileSync(
+    observationsLogPath,
+    [
+      "null",
+      "[1]",
+      "{ torn",
+      JSON.stringify({ kind: "note", id: "cccccccccc", date: entry.date }),
+      JSON.stringify(entryWithoutId),
+      JSON.stringify({ ...entry, id: "bbbbbbbbbb", text: 7 }),
+      JSON.stringify({ kind: "filed", id: droppedId, date: "2026-12-02T10:00:00.000Z" }),
+      JSON.stringify(entry),
+    ].join("\n") + "\n",
+  );
+
+  assert.deepEqual(readObservations(), [{ ...entry, filedIssueRef: null }]);
+});
+
 test("observations.md is linted like any working spec document: over the line cap is a finding", async () => {
   const { lintSpecFolder } = await import(specLintModulePath);
   const { specDocumentLineCap } = await import(specFormatModulePath);

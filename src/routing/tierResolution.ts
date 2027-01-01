@@ -21,7 +21,9 @@ import {
   requirementsRouterInput,
   twoRatingRecordText,
   type RouterInput,
+  type RatedRoutingDecision,
   type RoutingDecision,
+  type UnratedRoutingDecision,
 } from "./routerInput.js";
 import { complexityFileName, requirementsFileName } from "../specification/specFileNames.js";
 
@@ -37,7 +39,7 @@ export async function resolveComplexityTier(
   // The pin beats a recorded complexity.md, or a stale file in a resumed spec folder
   // would silently defeat it; complexity.md is rewritten so the folder tells the truth.
   if (pinnedComplexityTier !== undefined) {
-    const pinnedDecision: RoutingDecision = {
+    const pinnedDecision: UnratedRoutingDecision = {
       complexityTier: pinnedComplexityTier,
       source: "pinned",
       givenContextLevel: null,
@@ -54,7 +56,7 @@ export async function resolveComplexityTier(
     return { complexityTier: recordedTier, source: "recorded", givenContextLevel: null, ratedFileName: null, selfReport: null };
   }
   const classification = await classifyTask(routerInput, workingDirectory);
-  const routedDecision: RoutingDecision = {
+  const routedDecision: RatedRoutingDecision = {
     complexityTier: classification.complexityTier,
     source: "routed",
     givenContextLevel: routerInput.givenContextLevel,
@@ -75,7 +77,7 @@ export async function resolveComplexityTier(
     numTurns: 1,
     resultText: classification.complexityTier,
   });
-  const judgedContextLevel = routedDecision.selfReport?.judgedContextLevel;
+  const judgedContextLevel = routedDecision.selfReport.judgedContextLevel;
   console.log(
     `route: ${classification.complexityTier} (router $${classification.costUsd.toFixed(4)}, ` +
       `${(classification.durationMs / 1000).toFixed(0)}s; context level ${routerInput.givenContextLevel} given, ` +
@@ -85,7 +87,7 @@ export async function resolveComplexityTier(
 }
 
 export type RequirementsRouting =
-  | { routing: "applied" | "held"; decision: RoutingDecision }
+  | { routing: "applied" | "held"; decision: RatedRoutingDecision }
   | { routing: "failed"; haltReason: string };
 
 // The record is the idempotence check (AC13): a second rating applied or held, or a pin, means
@@ -147,7 +149,7 @@ export async function resolveRequirementsTier(
   if (secondTier === null) {
     return { routing: "failed", haltReason: "second routing pass answered without one valid COMPLEXITY line" };
   }
-  const decision: RoutingDecision = {
+  const decision: RatedRoutingDecision = {
     complexityTier: secondTier,
     source: "routed",
     givenContextLevel: routerInput.givenContextLevel,
@@ -163,7 +165,7 @@ export async function resolveRequirementsTier(
   console.log(
     `route (second pass, requirements.md): ${secondTier} (router $${classification.costUsd.toFixed(4)}, ` +
       `${(classification.durationMs / 1000).toFixed(0)}s; context level 3 given, ` +
-      `${decision.selfReport?.judgedContextLevel ?? "unreported"} judged; first ${firstTier}` +
+      `${decision.selfReport.judgedContextLevel ?? "unreported"} judged; first ${firstTier}` +
       `${held ? " — held: two rungs" : ""})`,
   );
   return { routing: held ? "held" : "applied", decision };

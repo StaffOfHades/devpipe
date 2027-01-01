@@ -7,13 +7,14 @@ import { canonicalPath, summaryFileRelativePath } from "../specification/specRep
 import { implementationNotesFileName, observationsFileName, tddPlanFileName } from "../specification/specFileNames.js";
 import { devpipeConfigFileName } from "../platform/worktree.js";
 import { isTddWritablePath, tddStubToken } from "../tdd/tddPaths.js";
+import type { StageName } from "./stages.js";
 
 // What a stage may write with Write/Edit. Bash writes are bounded only by the
 // command deny list below — the shell cannot be path-scoped reliably.
 export type WriteScope = "spec-folder" | "spec-folder-and-summary" | "spec-folder-and-tests" | "repository";
 
 export interface GuardrailContext {
-  stageName: string;
+  stageName: StageName;
   workingDirectory: string;
   specDirectory: string;
   writeScope: WriteScope;
@@ -292,12 +293,12 @@ export function guardrailDenialReason(
   context: GuardrailContext,
 ): string | undefined {
   if (toolName === "Bash") {
-    return typeof toolInput.command === "string" ? bashDenialReason(toolInput.command, context) : undefined;
+    const command = stringField(toolInput, "command");
+    return command === undefined ? undefined : bashDenialReason(command, context);
   }
   if (!fileWritingTools.has(toolName)) return undefined;
-  const targetPath = toolInput.file_path ?? toolInput.notebook_path;
-  if (typeof targetPath !== "string") return undefined;
-  return fileWriteDenialReason(targetPath, context);
+  const targetPath = stringField(toolInput, "file_path") ?? stringField(toolInput, "notebook_path");
+  return targetPath === undefined ? undefined : fileWriteDenialReason(targetPath, context);
 }
 
 // A tool hook's input as far as devpipe reads it: the SDK types tool_input as unknown, and a

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { childFailureOutput, isOneOf, isRecord, isStringArray, keysOf, stringField } from "../../dist/platform/narrowing.js";
+import { childFailureOutput, isOneOf, isRecord, isStringArray, keysOf, parseJsonRecord, stringField } from "../../dist/platform/narrowing.js";
 
 test("isRecord accepts plain objects only: arrays, null and primitives are refused", () => {
   assert.equal(isRecord({ key: 1 }), true);
@@ -42,4 +42,9 @@ test("childFailureOutput reads a failed child's streams and reads any other thro
   assert.deepEqual(childFailureOutput(childError), { standardOutput: "out", standardError: "err" });
   assert.deepEqual(childFailureOutput("not an error object"), { standardOutput: "", standardError: "" });
   assert.deepEqual(childFailureOutput(new Error("plain")), { standardOutput: "", standardError: "" });
+});
+
+test("parseJsonRecord returns a top-level object and throws on a syntax error or any other top-level value", () => {
+  assert.deepEqual(parseJsonRecord('{"forge": "github"}'), { forge: "github" });
+  for (const refusedText of ["{ not json", "null", "[]", "7", '"text"']) assert.throws(() => parseJsonRecord(refusedText));
 });

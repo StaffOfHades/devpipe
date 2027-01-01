@@ -1,5 +1,5 @@
 import { isOneOf } from "../platform/narrowing.js";
-import type { StageName } from "../stage/stages.js";
+import { stageDefinitionByName, type PipelineStageDefinition, type StageName } from "../stage/stages.js";
 
 export type PipelineNodeName = Exclude<StageName, "tickets"> | "validate";
 
@@ -13,6 +13,12 @@ export const pipelineNodeNames: PipelineNodeName[] = [
   "review",
   "merge-request",
 ];
+
+// Every node but validate is a stage; validate is code and has no definition to run.
+export function stageDefinitionOfNode(nodeName: PipelineNodeName): PipelineStageDefinition {
+  if (nodeName === "validate") throw new Error("validate is a code gate, not a stage: it has no stage definition");
+  return stageDefinitionByName(nodeName);
+}
 
 export type LoopBackEdgeName = "validate→implement" | "review→implement" | "plan→web-research" | "research→web-research";
 

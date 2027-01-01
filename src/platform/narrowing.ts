@@ -22,6 +22,14 @@ export function stringField(record: UnknownRecord, fieldName: string): string | 
   return typeof fieldValue === "string" ? fieldValue : undefined;
 }
 
+// JSON text whose top level has to be an object (a config file, a log line): throws on a syntax
+// error and on any other top-level value, so a caller's one catch covers both.
+export function parseJsonRecord(jsonText: string): UnknownRecord {
+  const parsedValue: unknown = JSON.parse(jsonText);
+  if (!isRecord(parsedValue)) throw new Error("the JSON holds no object at its top level");
+  return parsedValue;
+}
+
 export function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }

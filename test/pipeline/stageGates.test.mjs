@@ -57,6 +57,21 @@ test("an unparseable .devpipe.json is an error, never a skipped gate", () => {
   assert.throws(() => runValidationNode(repositoryWithConfig("{ not json")), /not valid JSON/);
 });
 
+test("a .devpipe.json that holds no object is the same error, never a crash on a property read", () => {
+  for (const configText of ["null", "[]", '"text"']) {
+    assert.throws(() => runValidationNode(repositoryWithConfig(configText)), /not valid JSON holding an object/);
+  }
+});
+
+test("validationCommands that is not a list of strings is an error, never an empty gate or a non-string handed to the shell", () => {
+  for (const validationCommands of ["npm test", [["npm", "test"]], [7], null]) {
+    assert.throws(
+      () => runValidationNode(repositoryWithConfig(JSON.stringify({ validationCommands }))),
+      /validationCommands in \.devpipe\.json is .*not a list of command strings/,
+    );
+  }
+});
+
 test("the task is recorded once in task.md, read back on resume, and the file wins", async () => {
   const { execFileSync } = await import("node:child_process");
   const { readFileSync } = await import("node:fs");

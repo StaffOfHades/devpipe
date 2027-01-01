@@ -12,6 +12,7 @@ import {
 } from "../specification/specRepository.js";
 import { createGuardrailHook, guardrailToolMatcher, toolUseOfHookInput, type WriteScope } from "./guardrails.js";
 import { stringField } from "../platform/narrowing.js";
+import type { StageName } from "./stages.js";
 
 function currentTimestamp(): string {
   return new Date().toISOString();
@@ -37,7 +38,7 @@ export function createAuditLogHook(auditLogPath: string, workingDirectory: strin
 // it wrote: a sweep there would ship whatever an earlier stage left behind — a reviewer's
 // probe files — under the merge-request stage's name, reviewed by no one.
 export function createGitCheckpointHook(
-  stageName: string,
+  stageName: StageName,
   workingDirectory: string,
   specDirectory: string,
   sweepWorkingTree = true,
@@ -85,7 +86,7 @@ export function createGitCheckpointHook(
 // checkpoint never sees; uncommitted, those writes would read as human edits. Only a
 // command naming this run's spec folder commits, so an unrelated Bash call cannot sweep
 // a human edit made at the same moment into an agent checkpoint.
-export function createBashSpecCheckpointHook(stageName: string, specDirectory: string) {
+export function createBashSpecCheckpointHook(stageName: StageName, specDirectory: string) {
   return async (hookInput: unknown) => {
     const bashCommand = stringField(toolUseOfHookInput(hookInput).toolInput, "command") ?? "";
     if (bashCommand.includes(basename(specDirectory))) {
@@ -96,7 +97,7 @@ export function createBashSpecCheckpointHook(stageName: string, specDirectory: s
 }
 
 export function buildStageHooks(
-  stageName: string,
+  stageName: StageName,
   workingDirectory: string,
   specDirectory: string,
   writeScope: WriteScope,

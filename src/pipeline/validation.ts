@@ -8,6 +8,7 @@ import { gitRawOutput } from "../platform/git.js";
 import { paint } from "../platform/terminal.js";
 import { interruptSignalOfChildError, RunInterruptedError } from "../platform/runInterruption.js";
 import { devpipeConfigFileName } from "../platform/worktree.js";
+import { isStringArray, parseJsonRecord, type UnknownRecord } from "../platform/narrowing.js";
 import { defaultMaximumLoopBacksPerRun } from "./nodes.js";
 
 // The default 1 MB output buffer ends a passing but chatty suite with ENOBUFS, which
@@ -22,8 +23,6 @@ interface ValidationConfig {
 
 // An unreadable config is an error, never an empty command list: skipping the gate would
 // pass a change nothing checked.
-type ParsedDevpipeConfig = { validationCommands?: unknown; validationTimeoutSeconds?: unknown; maximumLoopBacksPerRun?: unknown };
-
 // The gate's commands come from the commit the run started from when it has a readable
 // .devpipe.json: the stage under test can rewrite the worktree's copy through Bash, and a
 // gate must not be defined by what it gates. A repository without one at the base (or
@@ -32,11 +31,11 @@ function baseCommitDevpipeConfig(
   workingDirectory: string,
   baseCommitSha: string | undefined,
   announceChangedConfig = true,
-): ParsedDevpipeConfig | undefined {
+): UnknownRecord | undefined {
   if (baseCommitSha === undefined) return undefined;
   try {
     const baseConfigText = gitRawOutput(workingDirectory, ["show", `${baseCommitSha}:./.devpipe.json`]);
-    const baseConfig = JSON.parse(baseConfigText);
+    const baseConfig = parseJsonRecord(baseConfigText);
     const configPath = join(workingDirectory, devpipeConfigFileName);
     if (announceChangedConfig && (!existsSync(configPath) || readFileSync(configPath, "utf8") !== baseConfigText)) {
       console.log(
@@ -55,15 +54,21 @@ export function readValidationConfig(workingDirectory: string, baseCommitSha?: s
   if (parsedConfig === undefined) {
     if (!existsSync(configPath)) return { validationCommands: [], timeoutSeconds: defaultValidationTimeoutSeconds };
     try {
-      const worktreeConfig: ParsedDevpipeConfig = JSON.parse(readFileSync(configPath, "utf8"));
-      parsedConfig = worktreeConfig;
+      parsedConfig = parseJsonRecord(readFileSync(configPath, "utf8"));
     } catch {
-      throw new Error(`validate: ${configPath} is not valid JSON — fix it, then resume --from validate`);
+      throw new Error(`validate: ${configPath} is not valid JSON holding an object — fix it, then resume --from validate`);
     }
   }
-  const configuredTimeoutSeconds = parsedConfig.validationTimeoutSeconds;
+  const { validationCommands = [], validationTimeoutSeconds: configuredTimeoutSeconds } = parsedConfig;
+  // A present list that is not command strings is an error like unreadable JSON: read as empty
+  // it would skip the gate, and a non-string entry would reach the shell.
+  if (!isStringArray(validationCommands)) {
+    throw new Error(
+      `validate: validationCommands in ${devpipeConfigFileName} is ${JSON.stringify(validationCommands)}, not a list of command strings — fix it, then resume --from validate`,
+    );
+  }
   return {
-    validationCommands: Array.isArray(parsedConfig.validationCommands) ? parsedConfig.validationCommands : [],
+    validationCommands,
     timeoutSeconds:
       typeof configuredTimeoutSeconds === "number" && configuredTimeoutSeconds > 0
         ? configuredTimeoutSeconds
@@ -82,10 +87,9 @@ export function readLoopBackRunCap(workingDirectory: string, baseCommitSha?: str
   if (parsedConfig === undefined) {
     if (!existsSync(configPath)) return { maximumLoopBacksPerRun: defaultMaximumLoopBacksPerRun };
     try {
-      const worktreeConfig: ParsedDevpipeConfig = JSON.parse(readFileSync(configPath, "utf8"));
-      parsedConfig = worktreeConfig;
+      parsedConfig = parseJsonRecord(readFileSync(configPath, "utf8"));
     } catch {
-      return { invalidRunCapReason: `${configPath} is not valid JSON, so maximumLoopBacksPerRun cannot be read` };
+      return { invalidRunCapReason: `${configPath} is not valid JSON holding an object, so maximumLoopBacksPerRun cannot be read` };
     }
   }
   const configuredRunCap = parsedConfig.maximumLoopBacksPerRun;

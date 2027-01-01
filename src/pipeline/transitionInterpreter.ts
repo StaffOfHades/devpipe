@@ -1,5 +1,4 @@
 import { basename } from "node:path";
-import { stageDefinitionByName } from "../stage/stages.js";
 import type { StageRunResult } from "../stage/stageSession.js";
 import { formatStageBanner, type StagePosition } from "../platform/terminal.js";
 import {
@@ -15,7 +14,7 @@ import { resolveRequirementsTier } from "../routing/tierResolution.js";
 import { readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
 import { complexityFileName, validationFileName } from "../specification/specFileNames.js";
 import type { RunCollaborators } from "../tracker/tracker.js";
-import { type LoopBackEdge, type PipelineNodeName, loopBackEdgeNamed, pipelineNodeNames } from "./nodes.js";
+import { type LoopBackEdge, type PipelineNodeName, loopBackEdgeNamed, pipelineNodeNames, stageDefinitionOfNode } from "./nodes.js";
 import { loopBackAllowance, loopBackDecision, recordLoopBackTraversal, type LoopBackDecision } from "./edgeRecord.js";
 import { isOneOf } from "../platform/narrowing.js";
 import { recordedBaseCommitSha } from "./baseCommit.js";
@@ -312,7 +311,7 @@ export async function runTransitionTable(
     row.traversalModel === "implement-routed" ? routedImplementModel() : implementModelIdentifier;
 
   const runWebResearchSession = (webResearchEdge: LoopBackEdge, webQuestions: string[], bannerNote: string): Promise<string | undefined> => {
-    const webResearchDefinition = stageDefinitionByName(webResearchEdge.toNode);
+    const webResearchDefinition = stageDefinitionOfNode(webResearchEdge.toNode);
     runStepTracker.currentStep = webResearchEdge.toNode;
     return runAgentNode(
       webResearchEdge.toNode,
@@ -419,7 +418,7 @@ export async function runTransitionTable(
     }
 
     if (row.traversal === "after-inline-retry") {
-      const emitterDefinition = stageDefinitionByName(node);
+      const emitterDefinition = stageDefinitionOfNode(node);
       if (!emitterDefinition.buildRetryPrompt) throw new Error(`${node} emits a web-research round but has no retry prompt`);
       // The emitter's exit gate does not look at NEEDS-WEB, so the lines are read again after
       // every round; at the edge's allowance that re-read is the cap halt.
@@ -552,7 +551,7 @@ export async function runTransitionTable(
 
   const runAgentSession = async (node: PipelineNodeName): Promise<NodeStep | undefined> => {
     const nodeRecord = transitionNodes[node];
-    const stageDefinition = stageDefinitionByName(node);
+    const stageDefinition = stageDefinitionOfNode(node);
     const runInteractively = retryContextFileName === undefined && stageRunsInteractively(stageDefinition, interactiveEnabled);
     const stagePrompt = stageSessionPrompt(stageDefinition, specDirectory, taskDescription, executionDirectory, runInteractively, retryContextFileName);
     const onImplementLadder = profile.implementLadder && nodeRecord.model === "implement-ladder";

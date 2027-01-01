@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BitbucketForge } from "../forge/bitbucket.js";
-import { isOneOf, isRecord, stringField } from "../platform/narrowing.js";
+import { isOneOf, isRecord, parseJsonRecord, stringField } from "../platform/narrowing.js";
 import { findProjectForge, forgeNames, projectForgeName, type Forge } from "../forge/forge.js";
 import { issueExtrasFileName, ticketNoteFileName } from "../specification/specFileNames.js";
 import { devpipeConfigFileName } from "../platform/worktree.js";
@@ -106,8 +106,7 @@ export function readTrackerConfig(repositoryDirectory: string): TrackerConfig {
   const configPath = join(repositoryDirectory, devpipeConfigFileName);
   if (existsSync(configPath)) {
     try {
-      const parsedConfig: { tracker?: unknown } = JSON.parse(readFileSync(configPath, "utf8"));
-      const configuredTracker = parsedConfig.tracker;
+      const configuredTracker = parseJsonRecord(readFileSync(configPath, "utf8")).tracker;
       if (isOneOf(trackerTypes, configuredTracker)) return { trackerType: configuredTracker };
       if (isRecord(configuredTracker) && isOneOf(trackerTypes, configuredTracker.type)) {
         const { transitions, publishOnMergeRequest } = configuredTracker;

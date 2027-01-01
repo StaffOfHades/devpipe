@@ -348,7 +348,8 @@ or corrects it) — `tracker`
 falls back to the forge's native issues (a bare string like `"jira"` also
 works), unset `publishOnMergeRequest` means manual publish. `maximumLoopBacksPerRun`
 is read from the run's base commit like `validationCommands`; a value that
-is not a positive integer halts the run. Jira needs
+is not a positive integer halts the run, and a `validationCommands` that
+is not a list of strings is an error, never an empty gate. Jira needs
 `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` in the environment;
 Bitbucket uses `BITBUCKET_USERNAME`/`BITBUCKET_APP_PASSWORD`.
 
