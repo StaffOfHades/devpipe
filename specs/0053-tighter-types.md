@@ -7,8 +7,7 @@ generated:
   by: claude-code
   at: "2026-12-31T00:00:00.000Z"
 sources:
-  - "src/platform/narrowing.ts"
-  - "src/pipeline/halt.ts"
+  - "https://github.com/StaffOfHades/devpipe/pull/93"
 ---
 
 # Tighter types — unions by kind, guards at the boundaries, halt kinds typed per slot
