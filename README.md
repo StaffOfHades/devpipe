@@ -282,7 +282,8 @@ npm run test:coverage   # the same suite under Node's built-in coverage, with
 npm run lint     # Biome over src/, test/ and scripts/: lint rules, format
             # and import order, writing nothing, failing on a warning too;
             # CI runs it first
-npm run format   # the same check, writing the format and the safe fixes
+npm run format   # the same check, writing the format and the safe fixes;
+            # exits non-zero while a finding it cannot fix is left
 ```
 
 The global `devpipe` that `npm link` installs runs `release/`, not `dist/`:

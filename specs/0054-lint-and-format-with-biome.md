@@ -23,8 +23,9 @@ DECIDED: Biome, one exact-pinned dev dependency with no transitive packages, doe
 DECIDED: scope is `src/`, `test/` and `scripts/`. Markdown, JSON, prompts, skills and eval fixtures stay as written — prompt text is behavior, fixtures are eval input.
 DECIDED: line width 140, spaces, double quotes — the owner's choice from a measurement on the tree. Lines added and removed: 11600 and 3100 at 100, 5900 and 1800 at 120, 2800 and 1300 at 140, 1600 and 1700 at 160; from 160 up the formatter joins hand-wrapped code.
 DECIDED: the recommended rule preset, three rules off — `noControlCharactersInRegex` (ANSI stripping is the point of those patterns), `noAssignInExpressions` (`??=` initialisation on a read is an idiom here), `useTemplate` (concatenation is a style choice).
-DECIDED: `npm run lint` is `biome ci --error-on-warnings` — writes nothing; `npm run format` is `biome check --write`. CI runs lint first. Warnings fail: unused imports, variables and parameters are warnings in the recommended preset, and `biome ci` alone exits 0 on them.
+DECIDED: `npm run lint` is `biome ci --error-on-warnings` — writes nothing; `npm run format` is `biome check --write --error-on-warnings`, so its exit code agrees with lint's: a finding with no safe fix (an unused import) fails both. CI runs lint first. Warnings fail: unused imports, variables and parameters are warnings in the recommended preset, and `biome ci` alone exits 0 on them.
 DECIDED: `npm run lint` is not one of `.devpipe.json` `validationCommands` (review of #96, 2027-01-01). The tdd red check at implement's entry runs every validation command: tdd's test files are not formatter output and its Bash-made changes are set aside, so the marked run would halt; at 140 columns Biome moves a long declaration's `{ todo: true }` off the declaration line, where the marker parser does not count it; and the unmarked rerun would read a format failure as red. Lint joins the gate with #95.
+DECIDED: until #95, implement formats and, where the formatter rewrote a tdd-written test file, records one DECIDED line naming the files as reformatted only (AGENTS.md). Review's prompt lists every tdd file implement changed and treats one without a DECIDED line as a finding; without the line a whitespace change could cost a loop-back.
 DECIDED: `.githooks/pre-commit`, opt-in by copy like post-merge, refuses a commit whose staged files fail the check. No husky or lefthook: both run hook definitions from the checked-out tree, which the post-merge hook already rules out, and a shell file needs no dependency.
 DECIDED: the hook checks and never rewrites — a formatting hook restages whole files, unstaged hunks included. Biome reads staged files from disk, so a staged file with unstaged changes is refused: what is checked is what is committed.
 DECIDED: the hook does not cover devpipe runs. Checkpoint commits pass `--no-verify` so a target repository's hooks cannot break the audit trail; for a run's change CI is the check until #95.
@@ -52,4 +53,4 @@ DECIDED: the reformat is its own commit, listed in `.git-blame-ignore-revs`.
 
 ## Untested
 
-- 2027-01-01: no devpipe run has been made on the reformatted tree.
+- 2027-01-01: no devpipe run has been made on the reformatted tree; whether review accepts a "reformatted only" DECIDED line for a tdd file is unobserved.
