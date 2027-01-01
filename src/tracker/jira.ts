@@ -35,7 +35,7 @@ export class JiraTracker implements Tracker {
     if (!this.trackerConfig.projectKey) {
       throw new Error("Jira tracker requires a projectKey in .devpipe.json tracker config");
     }
-    const createdJson = JSON.parse(
+    const createdJson: JiraIssueJson = JSON.parse(
       this.request("/rest/api/2/issue", "POST", {
         fields: {
           project: { key: this.trackerConfig.projectKey },
@@ -53,9 +53,11 @@ export class JiraTracker implements Tracker {
   }
 
   transitionTicket(ticketReference: string, transitionName: string): boolean {
-    const transitionsJson = JSON.parse(this.request(`/rest/api/2/issue/${ticketReference}/transitions`, "GET"));
+    const transitionsJson: { transitions?: { id: string; name: string }[] } = JSON.parse(
+      this.request(`/rest/api/2/issue/${ticketReference}/transitions`, "GET"),
+    );
     const matchedTransition = (transitionsJson.transitions ?? []).find(
-      (candidate: { id: string; name: string }) => candidate.name.toLowerCase() === transitionName.toLowerCase(),
+      (candidate) => candidate.name.toLowerCase() === transitionName.toLowerCase(),
     );
     if (!matchedTransition) {
       console.log(`ticket: no transition named "${transitionName}" available on ${ticketReference} — skipping`);
@@ -91,11 +93,52 @@ function jiraBrowseUrl(ticketKey: string): string {
   return `${(process.env.JIRA_BASE_URL ?? "").replace(/\/$/, "")}/browse/${ticketKey}`;
 }
 
+// Jira REST v2 objects, as far as they are read. An issue object always names its key.
+interface JiraIssueJson {
+  key: string;
+  fields?: {
+    summary?: string;
+    description?: string | null;
+    comment?: JiraCommentPageJson;
+    issuelinks?: JiraIssueLinkJson[];
+    parent?: JiraIssueJson;
+    subtasks?: JiraIssueJson[];
+  };
+}
+
+interface JiraCommentJson {
+  id?: string;
+  author?: { displayName?: string };
+  created?: string;
+  body?: string;
+}
+
+interface JiraCommentPageJson {
+  total?: number;
+  comments?: JiraCommentJson[];
+}
+
+interface JiraIssueLinkJson {
+  type?: { name?: string; inward?: string; outward?: string };
+  inwardIssue?: Partial<JiraIssueJson>;
+  outwardIssue?: Partial<JiraIssueJson>;
+}
+
+interface JiraSearchJson {
+  issues?: JiraIssueJson[];
+  total?: number;
+}
+
+interface JiraRemoteLinkJson {
+  object?: { url?: string; title?: string };
+}
+
 // Status-aware twin of JiraTracker.request for the context reads (solution hybrid): `-f` folds a 404
 // (absent: no remote links, a key-shaped word that names no issue) and a 5xx into one exit code.
-function jiraContextRead(apiPath: string): any {
+// Response: as for readTrackerJson, the caller's unchecked declaration of the answer.
+function jiraContextRead<Response>(apiPath: string): Response {
   const { jiraBaseUrl, jiraCredentials } = jiraConnection();
-  return readTrackerWithRetry(() => {
+  return readTrackerWithRetry((): Response => {
     const curlOutput = runTrackerRead("curl", ["-s", "-u", jiraCredentials, "-w", "\n%{http_code}", `${jiraBaseUrl}${apiPath}`]);
     const statusSeparatorIndex = curlOutput.lastIndexOf("\n");
     const statusCode = Number(curlOutput.slice(statusSeparatorIndex + 1).trim());
@@ -107,20 +150,20 @@ function jiraContextRead(apiPath: string): any {
 
 // The embedded comment page may be capped; the comment endpoint is paged from its true total
 // so the newest 50 arrive even behind a small page size.
-function jiraComments(issueKey: string, embeddedCommentPage: any): { fetchedComments: FetchedComment[]; commentTotal: number } {
+function jiraComments(issueKey: string, embeddedCommentPage: JiraCommentPageJson | undefined): { fetchedComments: FetchedComment[]; commentTotal: number } {
   const commentTotal = Number(embeddedCommentPage?.total ?? 0);
-  const commentOf = (comment: any): FetchedComment => ({
+  const commentOf = (comment: JiraCommentJson): FetchedComment => ({
     author: comment.author?.displayName ?? "",
     createdAt: comment.created ?? "",
     body: comment.body ?? "",
     url: `${jiraBrowseUrl(issueKey)}?focusedCommentId=${comment.id}`,
   });
-  const embeddedComments: any[] = embeddedCommentPage?.comments ?? [];
+  const embeddedComments = embeddedCommentPage?.comments ?? [];
   if (embeddedComments.length >= commentTotal) return { fetchedComments: embeddedComments.map(commentOf), commentTotal };
   const fetchedComments: FetchedComment[] = [];
   for (let startAt = Math.max(0, commentTotal - maximumRecordedComments); startAt < commentTotal; ) {
-    const pageComments: any[] =
-      jiraContextRead(`/rest/api/2/issue/${issueKey}/comment?startAt=${startAt}&maxResults=${maximumRecordedComments}&orderBy=created`)
+    const pageComments =
+      jiraContextRead<JiraCommentPageJson>(`/rest/api/2/issue/${issueKey}/comment?startAt=${startAt}&maxResults=${maximumRecordedComments}&orderBy=created`)
         .comments ?? [];
     if (pageComments.length === 0) break;
     fetchedComments.push(...pageComments.map(commentOf));
@@ -130,16 +173,16 @@ function jiraComments(issueKey: string, embeddedCommentPage: any): { fetchedComm
 }
 
 // Jira Cloud moved JQL search to /search/jql; Server and Data Center keep /search.
-function jiraChildSearch(issueKey: string): { issues: any[]; total: number } {
+function jiraChildSearch(issueKey: string): { issues: JiraIssueJson[]; total: number } {
   const searchQuery = `jql=${encodeURIComponent(`parent = ${issueKey}`)}&fields=summary,description&maxResults=100`;
-  let searchResponse: any;
+  let searchResponse: JiraSearchJson;
   try {
     searchResponse = jiraContextRead(`/rest/api/2/search/jql?${searchQuery}`);
   } catch (searchError) {
     if (!(searchError instanceof TrackerReadAbsentError)) throw searchError;
     searchResponse = jiraContextRead(`/rest/api/2/search?${searchQuery}`);
   }
-  const issues: any[] = searchResponse.issues ?? [];
+  const issues = searchResponse.issues ?? [];
   return { issues, total: Number(searchResponse.total ?? issues.length) };
 }
 
@@ -150,8 +193,8 @@ const jiraKeyPattern = /(?<![\w-])([A-Z][A-Z0-9_]+-\d+)(?![\w-])/g;
 function fetchJiraTicket(ticketReference: string): TrackerTicket {
   const { jiraBaseUrl, jiraCredentials } = jiraConnection();
   const issueApiUrl = `${jiraBaseUrl}/rest/api/2/issue/${ticketReference}?fields=summary,description,comment,issuelinks,parent,subtasks`;
-  const issueJson = readTrackerWithRetry(() => JSON.parse(runTrackerRead("curl", ["-sf", "-u", jiraCredentials, issueApiUrl])));
-  const ticketKey: string = issueJson.key;
+  const issueJson = readTrackerWithRetry((): JiraIssueJson => JSON.parse(runTrackerRead("curl", ["-sf", "-u", jiraCredentials, issueApiUrl])));
+  const ticketKey = issueJson.key;
   const issueFields = issueJson.fields ?? {};
   const baseTicket: TrackerTicket = {
     trackerType: "jira",
@@ -166,7 +209,7 @@ function fetchJiraTicket(ticketReference: string): TrackerTicket {
     commentTotal: 0,
   };
   const childSearch = readContextPart("child tickets", () => jiraChildSearch(ticketKey));
-  const remoteLinks: any[] = readContextPart("remote links", () => jiraContextRead(`/rest/api/2/issue/${ticketKey}/remotelink`)) ?? [];
+  const remoteLinks = readContextPart("remote links", () => jiraContextRead<JiraRemoteLinkJson[]>(`/rest/api/2/issue/${ticketKey}/remotelink`)) ?? [];
 
   const candidateOf = (relation: string, issueKey: string, title?: string, body?: string): RelatedTicketCandidate => ({
     relation,
@@ -176,8 +219,8 @@ function fetchJiraTicket(ticketReference: string): TrackerTicket {
     title,
     body,
   });
-  const searchedChildren = new Map<string, any>((childSearch?.issues ?? []).map((childIssue) => [childIssue.key, childIssue]));
-  const subtaskKeys: string[] = (issueFields.subtasks ?? []).map((subtask: any) => subtask.key);
+  const searchedChildren = new Map((childSearch?.issues ?? []).map((childIssue) => [childIssue.key, childIssue]));
+  const subtaskKeys = (issueFields.subtasks ?? []).map((subtask) => subtask.key);
   const childOf = (childKey: string, fallbackTitle?: string): RelatedTicketCandidate => {
     const searchedChild = searchedChildren.get(childKey);
     return searchedChild
@@ -185,12 +228,12 @@ function fetchJiraTicket(ticketReference: string): TrackerTicket {
       : candidateOf(childTicketRelation, childKey, fallbackTitle);
   };
   const children = [
-    ...(issueFields.subtasks ?? []).map((subtask: any) => childOf(subtask.key, subtask.fields?.summary)),
+    ...(issueFields.subtasks ?? []).map((subtask) => childOf(subtask.key, subtask.fields?.summary)),
     ...[...searchedChildren.keys()].filter((childKey) => !subtaskKeys.includes(childKey)).map((childKey) => childOf(childKey)),
   ];
   const unsearchedSubtaskCount = subtaskKeys.filter((subtaskKey) => !searchedChildren.has(subtaskKey)).length;
 
-  const issueLinkCandidates = (issueFields.issuelinks ?? []).flatMap((issueLink: any) => {
+  const issueLinkCandidates = (issueFields.issuelinks ?? []).flatMap((issueLink) => {
     const linkedIssue = issueLink.outwardIssue ?? issueLink.inwardIssue;
     if (!linkedIssue?.key) return [];
     const relation = (issueLink.outwardIssue ? issueLink.type?.outward : issueLink.type?.inward) ?? issueLink.type?.name ?? "linked";
@@ -212,7 +255,7 @@ function fetchJiraTicket(ticketReference: string): TrackerTicket {
       unlistedLinkedCount: 0,
     },
     readFullTicket: (candidate) => {
-      const relatedJson = jiraContextRead(`/rest/api/2/issue/${candidate.canonicalKey}?fields=summary,description`);
+      const relatedJson = jiraContextRead<Partial<JiraIssueJson>>(`/rest/api/2/issue/${candidate.canonicalKey}?fields=summary,description`);
       return { title: relatedJson.fields?.summary ?? "", body: relatedJson.fields?.description ?? "" };
     },
     trackerRemoteLinks: remoteLinks.flatMap((remoteLink) =>

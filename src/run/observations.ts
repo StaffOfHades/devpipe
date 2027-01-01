@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { observationsFileName } from "../specification/specFileNames.js";
 import { commitSpecFile, specsDirectoryName, stageNameOfCheckpointCommit } from "../specification/specRepository.js";
 import { archiveRootForRepository, worktreesRootForRepository } from "../platform/worktree.js";
+import { parseJsonRecord, stringField, type UnknownRecord } from "../platform/narrowing.js";
 
 // The global observations log (specs/0028): append-only JSONL, and this module is its one
 // writer and its one reader, as runLog.ts is for runs.jsonl. A filed mark is a new line, so
@@ -69,6 +70,33 @@ function appendObservationsLogLines(logLines: (ObservationLogEntry | Observation
   }
 }
 
+// undefined for a line of another kind or one missing a field: folded in, an entry without an
+// id or a mark without an issue would corrupt the listing of every other entry.
+function observationLogLineOf(parsedLine: UnknownRecord): ObservationLogEntry | ObservationFiledMark | undefined {
+  const id = stringField(parsedLine, "id");
+  const date = stringField(parsedLine, "date");
+  if (id === undefined || date === undefined) return undefined;
+  if (parsedLine.kind === "filed") {
+    const issueRef = stringField(parsedLine, "issueRef");
+    return issueRef === undefined ? undefined : { kind: "filed", id, issueRef, date };
+  }
+  if (parsedLine.kind !== "observation") return undefined;
+  const stage = stringField(parsedLine, "stage");
+  const repository = stringField(parsedLine, "repository");
+  const text = stringField(parsedLine, "text");
+  if (stage === undefined || repository === undefined || text === undefined) return undefined;
+  return {
+    kind: "observation",
+    id,
+    date,
+    spec: stringField(parsedLine, "spec") ?? null,
+    stage,
+    model: stringField(parsedLine, "model") ?? null,
+    repository,
+    text,
+  };
+}
+
 function readObservationsLogLines(): (ObservationLogEntry | ObservationFiledMark)[] {
   const logFilePath = observationsLogFilePath();
   if (!existsSync(logFilePath)) return [];
@@ -76,8 +104,8 @@ function readObservationsLogLines(): (ObservationLogEntry | ObservationFiledMark
   for (const rawLine of readFileSync(logFilePath, "utf8").split("\n")) {
     if (rawLine.trim() === "") continue;
     try {
-      const parsedLine = JSON.parse(rawLine) as ObservationLogEntry | ObservationFiledMark;
-      if (parsedLine.kind === "observation" || parsedLine.kind === "filed") logLines.push(parsedLine);
+      const logLine = observationLogLineOf(parseJsonRecord(rawLine));
+      if (logLine !== undefined) logLines.push(logLine);
     } catch {
       // A torn or hand-mangled line is skipped rather than hiding every other entry.
     }

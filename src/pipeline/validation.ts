@@ -8,6 +8,7 @@ import { gitRawOutput } from "../platform/git.js";
 import { paint } from "../platform/terminal.js";
 import { interruptSignalOfChildError, RunInterruptedError } from "../platform/runInterruption.js";
 import { devpipeConfigFileName } from "../platform/worktree.js";
+import { isStringArray, parseJsonRecord, type UnknownRecord } from "../platform/narrowing.js";
 import { defaultMaximumLoopBacksPerRun } from "./nodes.js";
 
 // The default 1 MB output buffer ends a passing but chatty suite with ENOBUFS, which
@@ -22,8 +23,6 @@ interface ValidationConfig {
 
 // An unreadable config is an error, never an empty command list: skipping the gate would
 // pass a change nothing checked.
-type ParsedDevpipeConfig = { validationCommands?: unknown; validationTimeoutSeconds?: unknown; maximumLoopBacksPerRun?: unknown };
-
 // The gate's commands come from the commit the run started from when it has a readable
 // .devpipe.json: the stage under test can rewrite the worktree's copy through Bash, and a
 // gate must not be defined by what it gates. A repository without one at the base (or
@@ -32,11 +31,11 @@ function baseCommitDevpipeConfig(
   workingDirectory: string,
   baseCommitSha: string | undefined,
   announceChangedConfig = true,
-): ParsedDevpipeConfig | undefined {
+): UnknownRecord | undefined {
   if (baseCommitSha === undefined) return undefined;
   try {
     const baseConfigText = gitRawOutput(workingDirectory, ["show", `${baseCommitSha}:./.devpipe.json`]);
-    const baseConfig = JSON.parse(baseConfigText);
+    const baseConfig = parseJsonRecord(baseConfigText);
     const configPath = join(workingDirectory, devpipeConfigFileName);
     if (announceChangedConfig && (!existsSync(configPath) || readFileSync(configPath, "utf8") !== baseConfigText)) {
       console.log(
@@ -49,20 +48,67 @@ function baseCommitDevpipeConfig(
   }
 }
 
+export interface InvalidValidationCommands {
+  invalidReason: string;
+  fixAdvice: string;
+}
+
+// Worded by the copy that was read: editing the worktree's file changes nothing when the base
+// commit's copy is the one in force.
+function invalidCommandList(validationCommands: unknown, baseCommitShaRead: string | undefined, configPath: string): InvalidValidationCommands {
+  const valueText = `${JSON.stringify(validationCommands)}, not a list of command strings`;
+  return baseCommitShaRead === undefined
+    ? { invalidReason: `validationCommands in ${configPath} is ${valueText}`, fixAdvice: "Fix it in that file." }
+    : {
+        invalidReason: `validationCommands in ${devpipeConfigFileName} at the run's base commit ${baseCommitShaRead.slice(0, 8)} is ${valueText}`,
+        fixAdvice:
+          "The run reads .devpipe.json from its base commit when that copy parses: fix validationCommands there " +
+          "(commit it, then point base-commit.md at that commit or start a new run).",
+      };
+}
+
+// A present list that is not command strings is never read as empty (a skipped gate) and never
+// reaches the shell. Checked at run start, beside the run cap, so the halt comes before any
+// stage is paid and resumes as the invocation was started. An unreadable worktree copy is the
+// run cap reading's halt, not this one's.
+export function invalidValidationCommands(workingDirectory: string, baseCommitSha?: string): InvalidValidationCommands | undefined {
+  const configPath = join(workingDirectory, devpipeConfigFileName);
+  let parsedConfig = baseCommitDevpipeConfig(workingDirectory, baseCommitSha, false);
+  const usesBaseCommitCopy = parsedConfig !== undefined;
+  if (parsedConfig === undefined) {
+    if (!existsSync(configPath)) return undefined;
+    try {
+      parsedConfig = parseJsonRecord(readFileSync(configPath, "utf8"));
+    } catch {
+      return undefined;
+    }
+  }
+  const { validationCommands = [] } = parsedConfig;
+  return isStringArray(validationCommands) ? undefined : invalidCommandList(validationCommands, usesBaseCommitCopy ? baseCommitSha : undefined, configPath);
+}
+
 export function readValidationConfig(workingDirectory: string, baseCommitSha?: string): ValidationConfig {
   const configPath = join(workingDirectory, devpipeConfigFileName);
   let parsedConfig = baseCommitDevpipeConfig(workingDirectory, baseCommitSha);
+  const usesBaseCommitCopy = parsedConfig !== undefined;
   if (parsedConfig === undefined) {
     if (!existsSync(configPath)) return { validationCommands: [], timeoutSeconds: defaultValidationTimeoutSeconds };
     try {
-      parsedConfig = JSON.parse(readFileSync(configPath, "utf8")) as ParsedDevpipeConfig;
+      parsedConfig = parseJsonRecord(readFileSync(configPath, "utf8"));
     } catch {
-      throw new Error(`validate: ${configPath} is not valid JSON — fix it, then resume --from validate`);
+      throw new Error(`validate: ${configPath} is not valid JSON holding an object — fix it, then resume --from validate`);
     }
   }
-  const configuredTimeoutSeconds = parsedConfig.validationTimeoutSeconds;
+  const { validationCommands = [], validationTimeoutSeconds: configuredTimeoutSeconds } = parsedConfig;
+  // The run start halts on this shape (invalidValidationCommands) before any stage is paid, so
+  // reaching it here means the config changed under the run. No resume node is named: tdd's
+  // entry and implement's red check read through here too.
+  if (!isStringArray(validationCommands)) {
+    const { invalidReason, fixAdvice } = invalidCommandList(validationCommands, usesBaseCommitCopy ? baseCommitSha : undefined, configPath);
+    throw new Error(`validate: ${invalidReason}. ${fixAdvice}`);
+  }
   return {
-    validationCommands: Array.isArray(parsedConfig.validationCommands) ? parsedConfig.validationCommands : [],
+    validationCommands,
     timeoutSeconds:
       typeof configuredTimeoutSeconds === "number" && configuredTimeoutSeconds > 0
         ? configuredTimeoutSeconds
@@ -81,9 +127,9 @@ export function readLoopBackRunCap(workingDirectory: string, baseCommitSha?: str
   if (parsedConfig === undefined) {
     if (!existsSync(configPath)) return { maximumLoopBacksPerRun: defaultMaximumLoopBacksPerRun };
     try {
-      parsedConfig = JSON.parse(readFileSync(configPath, "utf8")) as ParsedDevpipeConfig;
+      parsedConfig = parseJsonRecord(readFileSync(configPath, "utf8"));
     } catch {
-      return { invalidRunCapReason: `${configPath} is not valid JSON, so maximumLoopBacksPerRun cannot be read` };
+      return { invalidRunCapReason: `${configPath} is not valid JSON holding an object, so maximumLoopBacksPerRun cannot be read` };
     }
   }
   const configuredRunCap = parsedConfig.maximumLoopBacksPerRun;
@@ -141,7 +187,7 @@ export function runValidationCommands(
       timeout: timeoutSeconds * 1000,
       env: commandEnvironment,
     });
-    const spawnErrorCode = (commandRun.error as NodeJS.ErrnoException | undefined)?.code;
+    const spawnErrorCode = commandRun.error !== undefined && "code" in commandRun.error ? commandRun.error.code : undefined;
     const combinedOutput = `${commandRun.stdout ?? ""}\n${commandRun.stderr ?? ""}`;
     if (commandRun.status === 0 && commandRun.error === undefined) {
       const commandWarningLines = combinedOutput

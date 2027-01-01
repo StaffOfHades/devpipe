@@ -1,7 +1,11 @@
-import type { StageName } from "../stage/stages.js";
+import { isOneOf } from "../platform/narrowing.js";
+import { stageDefinitionByName, type PipelineStageDefinition, type StageName } from "../stage/stages.js";
 
 export type PipelineNodeName = Exclude<StageName, "tickets"> | "validate";
 
+// The nodes a full run walks, in order — not every node name. web-research is absent on
+// purpose: a bench stage, reached only by a NEEDS-WEB loop-back or a --stages list, so it is
+// never walked, tier-skipped or resumed --from.
 export const pipelineNodeNames: PipelineNodeName[] = [
   "plan",
   "research",
@@ -12,6 +16,12 @@ export const pipelineNodeNames: PipelineNodeName[] = [
   "review",
   "merge-request",
 ];
+
+// Every node but validate is a stage; validate is code and has no definition to run.
+export function stageDefinitionOfNode(nodeName: PipelineNodeName): PipelineStageDefinition {
+  if (nodeName === "validate") throw new Error("validate is a code gate, not a stage: it has no stage definition");
+  return stageDefinitionByName(nodeName);
+}
 
 export type LoopBackEdgeName = "validate→implement" | "review→implement" | "plan→web-research" | "research→web-research";
 
@@ -35,6 +45,17 @@ export const loopBackEdges: readonly LoopBackEdge[] = [
 
 // Overridable per repository by `maximumLoopBacksPerRun` in the base commit's .devpipe.json.
 export const defaultMaximumLoopBacksPerRun = 5;
+
+export function isPipelineNodeName(candidate: unknown): candidate is PipelineNodeName {
+  return isOneOf(pipelineNodeNames, candidate);
+}
+
+// Total over the declared names: a name without a row is a defect in loopBackEdges itself.
+export function loopBackEdgeOf(edgeName: LoopBackEdgeName): LoopBackEdge {
+  const loopBackEdge = loopBackEdgeNamed(edgeName);
+  if (loopBackEdge === undefined) throw new Error(`loop-back edge ${edgeName} has no row in loopBackEdges`);
+  return loopBackEdge;
+}
 
 export function loopBackEdgeNamed(edgeName: string): LoopBackEdge | undefined {
   return loopBackEdges.find((loopBackEdge) => loopBackEdge.edgeName === edgeName);

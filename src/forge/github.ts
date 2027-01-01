@@ -2,6 +2,29 @@ import type { Forge, ForgeIssue, ForgeMergeRequest, ForgeMergeRequestStatus, For
 import { rethrowRunInterruption } from "../platform/runInterruption.js";
 import { runForgeCommand } from "./forgeCommand.js";
 
+// What `gh … --json <fields>` answers, as far as it is read: the requested fields are gh's
+// contract, anything nullable on GitHub's side is optional.
+export const githubIssueViewFields = "number,title,body,url";
+
+export interface GithubIssueViewJson {
+  number: number;
+  url: string;
+  title: string;
+  body?: string | null;
+}
+
+interface GithubPullRequestViewJson extends GithubIssueViewJson {
+  author?: { login?: string } | null;
+  baseRefName: string;
+  headRefName: string;
+  headRefOid: string;
+}
+
+interface GithubPullRequestStateJson {
+  state?: string;
+  mergedAt?: string | null;
+}
+
 export class GithubForge implements Forge {
   readonly forgeName = "github";
 
@@ -12,7 +35,7 @@ export class GithubForge implements Forge {
   }
 
   fetchIssue(issueReference: string): ForgeIssue {
-    const issueJson = JSON.parse(this.gh(["issue", "view", issueReference, "--json", "number,title,body,url"]));
+    const issueJson: GithubIssueViewJson = JSON.parse(this.gh(["issue", "view", issueReference, "--json", githubIssueViewFields]));
     return {
       forgeName: this.forgeName,
       issueReference: `#${issueJson.number}`,
@@ -33,7 +56,7 @@ export class GithubForge implements Forge {
   }
 
   fetchMergeRequest(mergeRequestNumber: string): ForgeMergeRequest {
-    const pullRequestJson = JSON.parse(
+    const pullRequestJson: GithubPullRequestViewJson = JSON.parse(
       this.gh(["pr", "view", mergeRequestNumber, "--json", "number,url,title,body,author,baseRefName,headRefName,headRefOid"]),
     );
     return {
@@ -50,7 +73,7 @@ export class GithubForge implements Forge {
   }
 
   fetchMergeRequestStatus(mergeRequestNumber: string): ForgeMergeRequestStatus {
-    const pullRequestJson = JSON.parse(this.gh(["pr", "view", mergeRequestNumber, "--json", "state,mergedAt"]));
+    const pullRequestJson: GithubPullRequestStateJson = JSON.parse(this.gh(["pr", "view", mergeRequestNumber, "--json", "state,mergedAt"]));
     return {
       state: pullRequestJson.state === "MERGED" ? "merged" : pullRequestJson.state === "OPEN" ? "open" : "closed",
       mergedAt: pullRequestJson.mergedAt ?? undefined,
@@ -59,7 +82,8 @@ export class GithubForge implements Forge {
 
   findMergeRequestUrl(branchName: string): string | undefined {
     try {
-      return JSON.parse(this.gh(["pr", "view", branchName, "--json", "url"])).url;
+      const pullRequestJson: { url?: string } = JSON.parse(this.gh(["pr", "view", branchName, "--json", "url"]));
+      return pullRequestJson.url;
     } catch (lookupError) {
       rethrowRunInterruption(lookupError, "merge request lookup");
       return undefined;

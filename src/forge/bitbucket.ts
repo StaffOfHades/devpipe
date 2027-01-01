@@ -1,6 +1,35 @@
 import type { Forge, ForgeIssue, ForgeMergeRequest, ForgeMergeRequestStatus, FormalReviewAction, MergeRequestDocument } from "./forge.js";
 import { originRemoteUrl, runForgeCommand } from "./forgeCommand.js";
 
+// Bitbucket Cloud REST 2.0 objects, as far as they are read.
+interface BitbucketLinksJson {
+  html?: { href?: string };
+}
+
+interface BitbucketIssueJson {
+  id: number;
+  title: string;
+  links?: BitbucketLinksJson;
+  content?: { raw?: string | null };
+}
+
+interface BitbucketPullRequestEndJson {
+  branch: { name: string };
+  commit: { hash: string };
+}
+
+interface BitbucketPullRequestJson {
+  id: number;
+  title: string;
+  description?: string | null;
+  links?: BitbucketLinksJson;
+  author?: { display_name?: string };
+  destination: BitbucketPullRequestEndJson;
+  source: BitbucketPullRequestEndJson;
+  state?: string;
+  updated_on?: string | null;
+}
+
 // Bitbucket Cloud REST 2.0 through curl: there is no first-party CLI to lean on.
 export class BitbucketForge implements Forge {
   readonly forgeName = "bitbucket";
@@ -31,7 +60,7 @@ export class BitbucketForge implements Forge {
     );
   }
 
-  private issueFromJson(issueJson: any): ForgeIssue {
+  private issueFromJson(issueJson: BitbucketIssueJson): ForgeIssue {
     return {
       forgeName: this.forgeName,
       issueReference: `#${issueJson.id}`,
@@ -55,7 +84,7 @@ export class BitbucketForge implements Forge {
   }
 
   fetchMergeRequest(mergeRequestNumber: string): ForgeMergeRequest {
-    const pullRequestJson = JSON.parse(this.request(`pullrequests/${mergeRequestNumber}`));
+    const pullRequestJson: BitbucketPullRequestJson = JSON.parse(this.request(`pullrequests/${mergeRequestNumber}`));
     return {
       forgeName: this.forgeName,
       mergeRequestNumber: String(pullRequestJson.id),
@@ -71,7 +100,7 @@ export class BitbucketForge implements Forge {
 
   // Bitbucket has no merged-at field; a merged pull request is not updated again in practice.
   fetchMergeRequestStatus(mergeRequestNumber: string): ForgeMergeRequestStatus {
-    const pullRequestJson = JSON.parse(this.request(`pullrequests/${mergeRequestNumber}`));
+    const pullRequestJson: BitbucketPullRequestJson = JSON.parse(this.request(`pullrequests/${mergeRequestNumber}`));
     return {
       state: pullRequestJson.state === "MERGED" ? "merged" : pullRequestJson.state === "OPEN" ? "open" : "closed",
       mergedAt: pullRequestJson.updated_on ?? undefined,
@@ -84,7 +113,7 @@ export class BitbucketForge implements Forge {
   }
 
   openOrUpdateMergeRequest(branchName: string, document: MergeRequestDocument): string {
-    const pullRequestJson = JSON.parse(
+    const pullRequestJson: Partial<BitbucketPullRequestJson> = JSON.parse(
       this.request("pullrequests", { title: document.title, description: document.body, source: { branch: { name: branchName } } }),
     );
     return pullRequestJson.links?.html?.href ?? "";

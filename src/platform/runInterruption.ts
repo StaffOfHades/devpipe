@@ -1,4 +1,5 @@
 import { setImmediate as nextImmediate } from "node:timers/promises";
+import { isRecord, keysOf } from "./narrowing.js";
 
 export type RunInterruptSignal = "SIGINT" | "SIGTERM";
 
@@ -26,7 +27,7 @@ export function interruptExitCode(signal: RunInterruptSignal): number {
 // reaches the child too, and the child's death is what the sync call reports first. A
 // timeout also kills with SIGTERM; that is the gate's own timeout, never an interrupt.
 export function interruptSignalOfChildError(childError: unknown): RunInterruptSignal | undefined {
-  const { signal, code } = (childError ?? {}) as { signal?: unknown; code?: unknown };
+  const { signal, code } = isRecord(childError) ? childError : {};
   if (code === "ETIMEDOUT") return undefined;
   return signal === "SIGINT" || signal === "SIGTERM" ? signal : undefined;
 }
@@ -52,7 +53,7 @@ export async function letPendingSignalArrive(): Promise<void> {
 // caller writes its record and exits itself. The returned remover matters when one process
 // runs many pipelines (the eval harness).
 export function installRunInterruptListeners(onInterrupt: (signal: RunInterruptSignal) => void): () => void {
-  const signalListeners = (Object.keys(runInterruptSignalNumbers) as RunInterruptSignal[]).map(
+  const signalListeners = keysOf(runInterruptSignalNumbers).map(
     (signal) => [signal, () => onInterrupt(signal)] as const,
   );
   for (const [signal, listener] of signalListeners) process.once(signal, listener);

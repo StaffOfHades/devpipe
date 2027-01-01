@@ -7,7 +7,7 @@ import {
   wrappedMarkerHint,
   type UnresolvedMarkerLine,
 } from "../specification/specMarkers.js";
-import type { PipelineStageDefinition } from "./stages.js";
+import type { PipelineStageDefinition, StageName } from "./stages.js";
 import { stageSessionOptions, type StageRunResult } from "./stageSession.js";
 import { paint, StageProgress } from "../platform/terminal.js";
 import { UsageLimitWatcher } from "../agent/claudeCli.js";
@@ -37,7 +37,7 @@ export function interpretHumanReply(humanReply: string, state: DocumentState): H
   return "send";
 }
 
-export function humanPromptText(stageName: string, documentName: string, state: DocumentState, openQuestionCount: number): string {
+export function humanPromptText(stageName: StageName, documentName: string, state: DocumentState, openQuestionCount: number): string {
   if (state === "not-written") return `[${stageName}] reply ›`;
   if (state === "open-questions") {
     const questionNoun = openQuestionCount === 1 ? "the open question" : `the ${openQuestionCount} open questions`;

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { gitOutput } from "./git.js";
+import { childFailureOutput, isStringArray, parseJsonRecord } from "./narrowing.js";
 import { interruptSignalOfChildError, RunInterruptedError } from "./runInterruption.js";
 
 const runBranchPrefix = "devpipe/";
@@ -94,12 +95,16 @@ export function ensureRunWorktree(repositoryRoot: string, specDirectoryName: str
 export function runWorktreeSetupCommands(worktreePath: string): void {
   const configPath = join(worktreePath, devpipeConfigFileName);
   if (!existsSync(configPath)) return;
-  let setupCommands: string[] = [];
+  let setupCommands: unknown;
   try {
-    const parsedConfig = JSON.parse(readFileSync(configPath, "utf8"));
-    setupCommands = Array.isArray(parsedConfig.setupCommands) ? parsedConfig.setupCommands : [];
+    ({ setupCommands = [] } = parseJsonRecord(readFileSync(configPath, "utf8")));
   } catch {
     return;
+  }
+  // Before any command runs: a list with one bad entry would otherwise set up half a worktree,
+  // or none, and the run would pay for its stages before validate met the missing setup.
+  if (!isStringArray(setupCommands)) {
+    throw new Error(`worktree setup failed: setupCommands in ${configPath} is ${JSON.stringify(setupCommands)}, not a list of command strings`);
   }
   for (const setupCommand of setupCommands) {
     try {
@@ -108,8 +113,8 @@ export function runWorktreeSetupCommands(worktreePath: string): void {
     } catch (setupError) {
       const interruptSignal = interruptSignalOfChildError(setupError);
       if (interruptSignal !== undefined) throw new RunInterruptedError(interruptSignal, "setup");
-      const executionError = setupError as { stdout?: Buffer; stderr?: Buffer };
-      const outputTail = `${executionError.stdout ?? ""}\n${executionError.stderr ?? ""}`
+      const { standardOutput, standardError } = childFailureOutput(setupError);
+      const outputTail = `${standardOutput}\n${standardError}`
         .split("\n")
         .slice(-30)
         .join("\n");

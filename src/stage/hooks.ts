@@ -10,7 +10,9 @@ import {
   commitSpecFile,
   isInsideDirectory,
 } from "../specification/specRepository.js";
-import { createGuardrailHook, guardrailToolMatcher, type WriteScope } from "./guardrails.js";
+import { createGuardrailHook, guardrailToolMatcher, toolUseOfHookInput, type WriteScope } from "./guardrails.js";
+import { stringField } from "../platform/narrowing.js";
+import type { StageName } from "./stages.js";
 
 function currentTimestamp(): string {
   return new Date().toISOString();
@@ -22,10 +24,8 @@ function repoRelativePath(filePath: string, workingDirectory: string): string {
 
 export function createAuditLogHook(auditLogPath: string, workingDirectory: string) {
   return async (hookInput: unknown) => {
-    const toolInput = (hookInput as { tool_input?: { file_path?: string } }).tool_input;
-    const modifiedFilePath = toolInput?.file_path
-      ? repoRelativePath(toolInput.file_path, workingDirectory)
-      : "unknown";
+    const writtenFilePath = stringField(toolUseOfHookInput(hookInput).toolInput, "file_path");
+    const modifiedFilePath = writtenFilePath ? repoRelativePath(writtenFilePath, workingDirectory) : "unknown";
     appendFileSync(auditLogPath, `${currentTimestamp()} modified ${modifiedFilePath}\n`);
     return {};
   };
@@ -38,17 +38,17 @@ export function createAuditLogHook(auditLogPath: string, workingDirectory: strin
 // it wrote: a sweep there would ship whatever an earlier stage left behind — a reviewer's
 // probe files — under the merge-request stage's name, reviewed by no one.
 export function createGitCheckpointHook(
-  stageName: string,
+  stageName: StageName,
   workingDirectory: string,
   specDirectory: string,
   sweepWorkingTree = true,
 ) {
   return async (hookInput: unknown) => {
-    const toolInput = (hookInput as { tool_input?: { file_path?: string } }).tool_input;
-    const absoluteFilePath = toolInput?.file_path
-      ? isAbsolute(toolInput.file_path)
-        ? toolInput.file_path
-        : join(workingDirectory, toolInput.file_path)
+    const writtenFilePath = stringField(toolUseOfHookInput(hookInput).toolInput, "file_path");
+    const absoluteFilePath = writtenFilePath
+      ? isAbsolute(writtenFilePath)
+        ? writtenFilePath
+        : join(workingDirectory, writtenFilePath)
       : undefined;
     if (absoluteFilePath && isInsideDirectory(absoluteFilePath, specDirectory)) {
       commitSpecFile(
@@ -58,11 +58,9 @@ export function createGitCheckpointHook(
       );
       return {};
     }
-    const modifiedFilePath = toolInput?.file_path
-      ? repoRelativePath(toolInput.file_path, workingDirectory)
-      : "files";
+    const modifiedFilePath = writtenFilePath ? repoRelativePath(writtenFilePath, workingDirectory) : "files";
     if (!sweepWorkingTree) {
-      if (toolInput?.file_path) {
+      if (writtenFilePath) {
         commitRepositoryPaths(workingDirectory, [modifiedFilePath], checkpointCommitSubject(stageName, modifiedFilePath));
       }
       return {};
@@ -88,9 +86,9 @@ export function createGitCheckpointHook(
 // checkpoint never sees; uncommitted, those writes would read as human edits. Only a
 // command naming this run's spec folder commits, so an unrelated Bash call cannot sweep
 // a human edit made at the same moment into an agent checkpoint.
-export function createBashSpecCheckpointHook(stageName: string, specDirectory: string) {
+export function createBashSpecCheckpointHook(stageName: StageName, specDirectory: string) {
   return async (hookInput: unknown) => {
-    const bashCommand = (hookInput as { tool_input?: { command?: string } }).tool_input?.command ?? "";
+    const bashCommand = stringField(toolUseOfHookInput(hookInput).toolInput, "command") ?? "";
     if (bashCommand.includes(basename(specDirectory))) {
       commitAllSpecChanges(specDirectory, checkpointCommitSubject(stageName, "spec files written via Bash"));
     }
@@ -99,7 +97,7 @@ export function createBashSpecCheckpointHook(stageName: string, specDirectory: s
 }
 
 export function buildStageHooks(
-  stageName: string,
+  stageName: StageName,
   workingDirectory: string,
   specDirectory: string,
   writeScope: WriteScope,

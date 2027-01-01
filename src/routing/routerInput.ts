@@ -12,9 +12,13 @@ import type { ComplexityTier } from "./router.js";
 // Level 1: the task text alone (runs without --issue, review, tickets). Level 2: the task
 // text plus the ticket as recorded in issue.md (specs/0022). Level 3: requirements.md beside
 // the first rating, the second pass after plan's gate (specs/0032).
-export type ContextLevel = 1 | 2 | 3;
+const contextLevels = [1, 2, 3] as const;
 
-export type ContextSufficiency = "not-enough" | "enough" | "too-much";
+export type ContextLevel = (typeof contextLevels)[number];
+
+const contextSufficiencies = ["not-enough", "enough", "too-much"] as const;
+
+export type ContextSufficiency = (typeof contextSufficiencies)[number];
 
 export const routerTicketCharacterCap = 20000;
 
@@ -52,18 +56,26 @@ export interface RouterSelfReport {
   contextWhy: string | null;
 }
 
-export type RoutingSource = "pinned" | "recorded" | "routed";
-
-// givenContextLevel, ratedFileName and selfReport are null unless the router was asked this
-// run: a pin or a recorded complexity.md means no input was sent and nothing was judged.
-// ratedFileName is null on a level-1 rating too: no file was read.
-export interface RoutingDecision {
+// A pin or a recorded complexity.md: no input was sent and nothing was judged.
+export interface UnratedRoutingDecision {
   complexityTier: ComplexityTier;
-  source: RoutingSource;
-  givenContextLevel: ContextLevel | null;
-  ratedFileName: RatedFileName | null;
-  selfReport: RouterSelfReport | null;
+  source: "pinned" | "recorded";
+  givenContextLevel: null;
+  ratedFileName: null;
+  selfReport: null;
 }
+
+// The router was asked this run. ratedFileName is null on a level-1 rating: no file was read.
+export interface RatedRoutingDecision {
+  complexityTier: ComplexityTier;
+  source: "routed";
+  givenContextLevel: ContextLevel;
+  ratedFileName: RatedFileName | null;
+  selfReport: RouterSelfReport;
+}
+
+export type RoutingDecision = UnratedRoutingDecision | RatedRoutingDecision;
+export type RoutingSource = RoutingDecision["source"];
 
 export function levelOneRouterInput(taskText: string): TaskRouterInput {
   return { taskText, givenContextLevel: 1 };
@@ -155,8 +167,8 @@ export function parseRouterSelfReport(answerText: string): RouterSelfReport {
     sufficiencyValue === undefined ? null : /^[*_]*(not[-\s_]enough|too[-\s_]much|enough)\b/.exec(sufficiencyValue);
 
   return {
-    judgedContextLevel: levelMatch ? (Number(levelMatch[1]) as ContextLevel) : null,
-    contextSufficiency: sufficiencyMatch ? (sufficiencyMatch[1].replace(/[\s_]/, "-") as ContextSufficiency) : null,
+    judgedContextLevel: contextLevels.find((contextLevel) => contextLevel === Number(levelMatch?.[1])) ?? null,
+    contextSufficiency: contextSufficiencies.find((sufficiency) => sufficiency === sufficiencyMatch?.[1].replace(/[\s_]/, "-")) ?? null,
     contextWhy,
   };
 }
@@ -182,17 +194,17 @@ export function complexityRecordText(routingDecision: RoutingDecision): string {
 
 const pinnedSourceLine = "Source: pinned";
 
-function ratingReportLines(routingDecision: RoutingDecision): string {
+function ratingReportLines(routingDecision: RatedRoutingDecision): string {
   const selfReport = routingDecision.selfReport;
   const judgedLevelText =
-    selfReport?.judgedContextLevel == null
+    selfReport.judgedContextLevel === null
       ? "unreported"
       : `${selfReport.judgedContextLevel}${selfReport.contextWhy ? ` — ${selfReport.contextWhy}` : ""}`;
   return (
     `Given context level: ${routingDecision.givenContextLevel}\n` +
     (routingDecision.ratedFileName ? `Rated file: ${routingDecision.ratedFileName}\n` : "") +
     `Judged context level: ${judgedLevelText}\n` +
-    `Context sufficiency: ${selfReport?.contextSufficiency ?? "unreported"}\n`
+    `Context sufficiency: ${selfReport.contextSufficiency ?? "unreported"}\n`
   );
 }
 
@@ -200,7 +212,7 @@ function ratingReportLines(routingDecision: RoutingDecision): string {
 // resume the first rating was never in memory, and its report lines are copied, not rebuilt.
 // A held rating leaves line 1 at the first tier: nothing moved two rungs without the human.
 export function twoRatingRecordText(
-  secondDecision: RoutingDecision,
+  secondDecision: RatedRoutingDecision,
   firstOnlyRecordText: string,
   heldFromTier?: ComplexityTier,
 ): string {

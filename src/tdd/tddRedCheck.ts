@@ -129,8 +129,13 @@ function nestedNodeResults(results: NodeTestResultLine[]): NestedNodeResult[] {
   const unclaimedResults: NestedNodeResult[] = [];
   for (const result of results) {
     const subtestResults: NestedNodeResult[] = [];
-    while (unclaimedResults.length > 0 && (unclaimedResults[unclaimedResults.length - 1].result.nesting ?? 0) > (result.nesting ?? 0)) {
-      subtestResults.unshift(unclaimedResults.pop() as NestedNodeResult);
+    for (
+      let lastUnclaimed = unclaimedResults.at(-1);
+      lastUnclaimed !== undefined && (lastUnclaimed.result.nesting ?? 0) > (result.nesting ?? 0);
+      lastUnclaimed = unclaimedResults.at(-1)
+    ) {
+      unclaimedResults.pop();
+      subtestResults.unshift(lastUnclaimed);
     }
     unclaimedResults.push({ result, subtestResults });
   }
@@ -150,7 +155,8 @@ function nodeResultProblems(resultsPath: string, repositoryDirectory: string, ro
   const results: NodeTestResultLine[] = [];
   for (const [lineIndex, resultLine] of resultsText.split("\n").entries()) {
     try {
-      results.push(JSON.parse(resultLine) as NodeTestResultLine);
+      const result: NodeTestResultLine = JSON.parse(resultLine);
+      results.push(result);
     } catch {
       return [
         `node:test results file ${resultsPath}, line ${lineIndex + 1}, is not JSON — another process wrote into it: ${resultLine.slice(0, 120)}`,
@@ -230,7 +236,8 @@ function rspecResultProblems(resultsPath: string, roundFiles: TddRoundFile[]): s
   if (!existsSync(resultsPath)) return markedExampleCount === 0 ? [] : ["RSpec wrote no JSON results — SPEC_OPTS was not honoured"];
   let examples: RspecExample[];
   try {
-    examples = (JSON.parse(readFileSync(resultsPath, "utf8")) as { examples?: RspecExample[] }).examples ?? [];
+    const rspecResults: { examples?: RspecExample[] } = JSON.parse(readFileSync(resultsPath, "utf8"));
+    examples = rspecResults.examples ?? [];
   } catch {
     return ["RSpec JSON results are unreadable"];
   }
@@ -245,6 +252,8 @@ function rspecResultProblems(resultsPath: string, roundFiles: TddRoundFile[]): s
     linesByPath.set(relativePath, (linesByPath.get(relativePath) ?? new Set<number>()).add(lineNumber));
   for (const example of examples) {
     const relativePath = (example.file_path ?? "").replace(/^\.\//, "");
+    // RSpec names every example's line; 0 stands for one it did not, and matches no declaration.
+    const lineNumber = example.line_number ?? 0;
     const place = `"${example.full_description}" (${relativePath}:${example.line_number})`;
     const roundFile = roundFileByPath.get(relativePath);
     const isTddExample =
@@ -255,7 +264,7 @@ function rspecResultProblems(resultsPath: string, roundFiles: TddRoundFile[]): s
       if (example.status === "failed") problems.push(`${place} fails and is not a tdd test`);
       continue;
     }
-    recordLine(reportedLinesByPath, relativePath, example.line_number as number);
+    recordLine(reportedLinesByPath, relativePath, lineNumber);
     if (example.status === "failed") problems.push(`${place} passes before implement (RSpec fails a pending example that passes)`);
     else if (example.status !== "pending") problems.push(`${place} is ${example.status}, not pending`);
     else if (example.pending_message !== rspecPendingReason) {
@@ -265,7 +274,7 @@ function rspecResultProblems(resultsPath: string, roundFiles: TddRoundFile[]): s
       problems.push(
         `${place} is pending as "${example.pending_message ?? "no reason given"}", not under tdd's marker — a skipped example never runs, and code removes only its own marker; ${canonicalRspecPendingAdvice}`,
       );
-    } else recordLine(confirmedLinesByPath, relativePath, example.line_number as number);
+    } else recordLine(confirmedLinesByPath, relativePath, lineNumber);
   }
   // Per file and exact, both ways: a surplus in one file must not cover a marked example that
   // another file never ran, and an example pending under the reason with no statement of its own

@@ -55,7 +55,7 @@ export interface RunLogEntry {
   repositoryPath: string;
   specDirectoryName: string;
   taskDescription: string;
-  complexityTier: string | null;
+  complexityTier: ComplexityTier | null;
   // Absent on lines written before specs/0022; null when the run ended before routing resolved.
   routing: RunLogRouting | null;
   // Absent on lines written before specs/0032 and on review and tickets lines; null when no

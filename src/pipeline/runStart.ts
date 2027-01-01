@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { installStageSkillsAnnounced } from "../stage/stageSkills.js";
-import type { ComplexityTier } from "../routing/router.js";
+import type { ComplexityTier, requirementsRoutingStepName } from "../routing/router.js";
+import type { ticketSummaryStepName } from "../routing/ticketSummary.js";
 import type { StageRunResult } from "../stage/stageSession.js";
 import {
   ensureSpecRepository,
@@ -68,8 +69,23 @@ export function nextSpecDirectoryName(workingDirectory: string, taskDescription:
   return `${sequenceNumber}-${slug}`;
 }
 
+// Where a run is: the setup steps before its first node, the two tool-less calls, then the
+// node that is running. An interrupt's run-log outcome names it.
+export type RunStep =
+  | "worktree"
+  | "setup"
+  | "skills"
+  | "spec folder"
+  | "task"
+  | "ticket context"
+  | "base commit"
+  | "route"
+  | typeof ticketSummaryStepName
+  | typeof requirementsRoutingStepName
+  | PipelineNodeName;
+
 export interface RunStepTracker {
-  currentStep: string;
+  currentStep: RunStep;
 }
 
 export interface RunStartContext {

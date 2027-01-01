@@ -29,7 +29,7 @@ import {
   startRun,
   runLogLineFor,
 } from "./runStart.js";
-import { readLoopBackRunCap } from "./validation.js";
+import { invalidValidationCommands, readLoopBackRunCap } from "./validation.js";
 import {
   haltManualStagesOnUsageLimit,
   haltPipeline,
@@ -40,41 +40,50 @@ import {
 } from "./halt.js";
 import { runTicketSummaryStep } from "./ticketSummaryStep.js";
 import { resolveComplexityTier, applyApprovedRouteTier } from "../routing/tierResolution.js";
-import { listedRunHonorsRetryContext, listedStagesRefusal, pipelineTransitionTable, startNodeRefusal, type TransitionRow } from "./transitionTable.js";
+import { listedRunHonorsRetryContext, listedStagesRefusal, pipelineTransitionTable, startNodeRefusal, type UncheckedTransitionRow } from "./transitionTable.js";
 import { type RunContext, runTransitionTable } from "./transitionInterpreter.js";
 
-export interface RunPipelineOptions {
+// What the command line asks of a run: each one a flag.
+export interface RunInvocationOptions {
   onlyStages?: string[];
   resumeSpecDirectoryName?: string;
   startNode?: PipelineNodeName;
   interactiveEnabled?: boolean;
   worktreeEnabled?: boolean;
-  issueMarkdown?: string;
-  issueExtrasMarkdown?: string;
-  // Built by index.ts from the fetched ticket (specs/0031): the summary trigger and cap counts.
-  ticketContextRecord?: TicketContextRecord;
-  // Replaced only by tests, like the router's classifier: the step's trigger, outcomes and
-  // halt are what they pin, at zero tokens.
-  askTicketSummary?: typeof askTicketSummaryModel;
-  issueReference?: string;
   publishTicketOverride?: boolean;
   implementModelOverride?: string;
   retryContextFileName?: string;
-  // Replaced only by tests: stand-in implementations of the two contracts, in place of the
-  // project's own forge and tracker.
-  collaborators?: RunCollaborators;
-  // Set only by the eval harness (specs/0021): a stage eval runs at one fixed tier so a
-  // failure points at the stage, never at the router's choice that run.
-  pinnedComplexityTier?: ComplexityTier;
-  // Replaced only by tests: the first and second router calls (specs/0032).
-  classifyTask?: typeof classifyTaskComplexity;
-  classifyRequirements?: typeof classifyRequirementsComplexity;
   // --route-tier: the human's answer to a held second rating. Recorded in complexity.md, so it
   // is never threaded into later resume commands.
   approvedRouteTier?: ComplexityTier;
-  // Replaced only by tests, later by named workflows (#18): the rows the interpreter runs.
-  transitionTable?: readonly TransitionRow[];
 }
+
+// What --issue brings: index.ts fetches the ticket and hands its rendering over.
+export interface RunTicketOptions {
+  issueReference?: string;
+  issueMarkdown?: string;
+  issueExtrasMarkdown?: string;
+  // Built from the fetched ticket (specs/0031): the summary trigger and cap counts.
+  ticketContextRecord?: TicketContextRecord;
+}
+
+// Replaced only by tests and the eval harness; a real run takes every default.
+export interface RunSeamOptions {
+  // The summary step's trigger, outcomes and halt are what tests pin, at zero tokens.
+  askTicketSummary?: typeof askTicketSummaryModel;
+  // Stand-in implementations of the two contracts, in place of the project's own forge and tracker.
+  collaborators?: RunCollaborators;
+  // The eval harness (specs/0021): a stage eval runs at one fixed tier so a failure points at
+  // the stage, never at the router's choice that run.
+  pinnedComplexityTier?: ComplexityTier;
+  // The first and second router calls (specs/0032).
+  classifyTask?: typeof classifyTaskComplexity;
+  classifyRequirements?: typeof classifyRequirementsComplexity;
+  // Later by named workflows (#18): the rows the interpreter runs.
+  transitionTable?: readonly UncheckedTransitionRow[];
+}
+
+export interface RunPipelineOptions extends RunInvocationOptions, RunTicketOptions, RunSeamOptions {}
 
 export async function runPipeline(
   requestedTaskDescription: string,
@@ -224,6 +233,16 @@ export async function runPipeline(
           "An invalid run cap is never skipped. The run reads .devpipe.json from its base commit when that copy parses: " +
             "fix maximumLoopBacksPerRun there (commit it, then point base-commit.md at that commit or start a new run).",
         ],
+        specDirectory,
+        invocationResumeCommand,
+      );
+      return stageResults;
+    }
+    const invalidCommands = invalidValidationCommands(executionDirectory, recordedBaseCommitSha(specDirectory));
+    if (invalidCommands) {
+      pipelineOutcome = haltWithResumeCommand(
+        invalidCommands.invalidReason,
+        [`A validationCommands value that is not a list of strings is never read as an empty gate. ${invalidCommands.fixAdvice}`],
         specDirectory,
         invocationResumeCommand,
       );

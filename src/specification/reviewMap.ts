@@ -167,8 +167,7 @@ export function reviewMapFindings(changedPaths: string[], specDirectory: string)
     if (!existsSync(tierPath)) continue;
     for (const entry of parseReviewMapEntries(readFileSync(tierPath, "utf8"))) {
       if (entry.path === undefined) continue;
-      if (!tiersByPath.has(entry.path)) tiersByPath.set(entry.path, new Set());
-      tiersByPath.get(entry.path)!.add(tierFileName);
+      tiersByPath.set(entry.path, (tiersByPath.get(entry.path) ?? new Set()).add(tierFileName));
       if (entry.lineRange === undefined) pathsWithUnrangedEntry.add(entry.path);
     }
   }

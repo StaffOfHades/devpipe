@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gitOutput } from "../platform/git.js";
+import { isOneOf, isRecord, isStringArray } from "../platform/narrowing.js";
 import { runPipeline, type RunPipelineOptions } from "../pipeline/runPipeline.js";
 import {
   askRouter,
@@ -55,50 +56,79 @@ export const evalKinds = ["stage", "router", "summary", "tickets"] as const;
 
 export type EvalKind = (typeof evalKinds)[number];
 
-export interface EvalDefinition {
+interface EvalDefinitionShared {
   evalName: string;
-  kind: EvalKind;
   fixture: string;
-  // Empty only on a ticket router eval without extra instructions.
-  taskDescription: string;
-  // Router evals only: routed as an --issue run would be, with taskDescription as the
-  // run's additional instructions (specs/0022).
-  ticket?: EvalTicket;
-  // Router evals only, and only beside a ticket: rated as the run's issue-summary.md would be (specs/0031).
-  ticketSummary?: string;
-  // Router evals only, and only beside a ticket without a summary: issue-extras.md as a run
-  // writes it, rated after the ticket (owner, 2026-12-07).
-  ticketExtras?: string;
-  // Summary evals only: phrases the summary must keep (required, non-empty) and must not
-  // invent (absent from the fixture), matched case-insensitively.
-  requiredPhrases?: string[];
-  forbiddenPhrases?: string[];
-  // Stage evals only; required there.
-  expectedOutcomePrefix?: string;
-  // Stage evals only; absent means the router picks the tier, as in a real run.
-  complexityTier?: ComplexityTier;
-  // Router evals only; required there.
-  expectedTier?: ComplexityTier;
-  // Router evals only, together, never beside ticket keys: a second-pass rating (specs/0032) of
-  // the requirements document at requirementsFile (relative to the evals directory), given the
-  // first pass's tier. requirementsMarkdown is that file's text, read at load.
-  requirementsFile?: string;
-  firstTier?: ComplexityTier;
-  requirementsMarkdown?: string;
-  expectedVerdict?: string;
-  checkCommands?: string[];
-  setupCommands?: string[];
-  manualStages?: string[];
-  specDirectoryName?: string;
-  // Stage evals only, and only when manualStages is implement alone on a seeded spec folder:
-  // the file there implement's retry prompt names, as a resume --retry-context would.
-  retryContextFile?: string;
-  // Tickets evals only; required there. The document the tickets entry breaks down, relative
-  // to the evals directory; each run copies it into the fixture copy's docs folder.
-  documentFile?: string;
-  expectedLintClean?: boolean;
   notes?: string;
 }
+
+interface SeededEvalCommands {
+  checkCommands?: string[];
+  setupCommands?: string[];
+}
+
+export interface StageEvalDefinition extends EvalDefinitionShared, SeededEvalCommands {
+  kind: "stage";
+  taskDescription: string;
+  expectedOutcomePrefix: string;
+  // Absent: the router picks the tier, as in a real run.
+  complexityTier?: ComplexityTier;
+  expectedVerdict?: string;
+  expectedLintClean?: boolean;
+  manualStages?: string[];
+  specDirectoryName?: string;
+  // Only when manualStages is implement alone on a seeded spec folder: the file there
+  // implement's retry prompt names, as a resume --retry-context would.
+  retryContextFile?: string;
+}
+
+export interface TicketsEvalDefinition extends EvalDefinitionShared, SeededEvalCommands {
+  kind: "tickets";
+  // The document the tickets entry breaks down, relative to the evals directory; each run
+  // copies it into the fixture copy's docs folder.
+  documentFile: string;
+  expectedOutcomePrefix: string;
+  complexityTier: ComplexityTier;
+}
+
+// Phrases the summary must keep (non-empty) and must not invent (absent from the fixture),
+// matched case-insensitively.
+export interface SummaryEvalDefinition extends EvalDefinitionShared {
+  kind: "summary";
+  requiredPhrases: string[];
+  forbiddenPhrases?: string[];
+}
+
+interface RouterEvalDefinitionShared extends EvalDefinitionShared {
+  kind: "router";
+  // Empty only on a ticket eval without extra instructions.
+  taskDescription: string;
+  expectedTier: ComplexityTier;
+}
+
+// Rated as an --issue run would be, with taskDescription as the run's additional instructions
+// (specs/0022). ticketSummary is rated as the run's issue-summary.md would be (specs/0031);
+// ticketExtras, exclusive with it, as issue-extras.md is, after the ticket (owner, 2026-12-07).
+export interface TicketRouterEvalDefinition extends RouterEvalDefinitionShared {
+  ticket: EvalTicket;
+  ticketSummary?: string;
+  ticketExtras?: string;
+}
+
+// A second-pass rating (specs/0032) of the requirements document at requirementsFile (relative
+// to the evals directory), given the first pass's tier. requirementsMarkdown is that file's
+// text, read at load.
+export interface RequirementsRouterEvalDefinition extends RouterEvalDefinitionShared {
+  requirementsFile: string;
+  firstTier: ComplexityTier;
+  requirementsMarkdown: string;
+}
+
+export type RouterEvalDefinition = RouterEvalDefinitionShared | TicketRouterEvalDefinition | RequirementsRouterEvalDefinition;
+
+export type PipelineEvalDefinition = StageEvalDefinition | TicketsEvalDefinition;
+
+export type EvalDefinition = PipelineEvalDefinition | RouterEvalDefinition | SummaryEvalDefinition;
 
 // Where a tickets eval's document lands in the fixture copy; tickets.md is written beside it.
 export const ticketsEvalDocumentFolder = "docs";
@@ -142,28 +172,44 @@ export interface SummaryEvaluation {
   summaryText: string;
 }
 
-export interface EvalResult {
+interface EvalResultShared {
   harnessRunId: string;
   devpipeVersion: string;
   evalName: string;
-  // Absent on results recorded before specs/0021 — those are all stage evals.
-  kind?: EvalKind;
-  // Absent before specs/0021; null when a routed run errored before the tier was known.
-  complexityTier?: ComplexityTier | null;
-  tierSource?: Exclude<RoutingSource, "recorded">;
-  routerEvaluation?: RouterEvaluation;
-  // Summary evals only (specs/0031).
-  summaryEvaluation?: SummaryEvaluation;
   passed: boolean;
   outcomeMatched: boolean;
   verdictMatched: boolean | null;
   failedCheckCommands: string[];
   errorMessage: string | null;
-  // Absent on results recorded before specs/0020; null when the eval does not expect a clean lint.
-  formatLintFindings?: string[] | null;
   repositoryCopyPath: string;
   runLog: RunLogEntry | null;
 }
+
+export interface PipelineEvalResult extends EvalResultShared {
+  kind: "stage" | "tickets";
+  // Null when a routed run errored before the tier was known.
+  complexityTier: ComplexityTier | null;
+  // Absent on a line recorded before specs/0021 whose run errored.
+  tierSource?: Exclude<RoutingSource, "recorded">;
+  // Absent on results recorded before specs/0020; null when the eval does not expect a clean lint.
+  formatLintFindings?: string[] | null;
+}
+
+export interface RouterEvalResult extends EvalResultShared {
+  kind: "router";
+  routerEvaluation: RouterEvaluation;
+}
+
+// specs/0031.
+export interface SummaryEvalResult extends EvalResultShared {
+  kind: "summary";
+  summaryEvaluation: SummaryEvaluation;
+}
+
+export type EvalResult = PipelineEvalResult | RouterEvalResult | SummaryEvalResult;
+
+// A line of results.jsonl: those recorded before specs/0021 carry no kind or tier fields.
+export type RecordedEvalResultLine = EvalResult | EvalResultShared;
 
 const sharedTaskKeys = ["kind", "fixture", "taskDescription", "notes"];
 const stageTaskKeys = [
@@ -180,26 +226,28 @@ const stageTaskKeys = [
 const ticketsTaskKeys = ["kind", "fixture", "notes", "documentFile", "complexityTier", "expectedOutcomePrefix", "checkCommands", "setupCommands"];
 const routerTaskKeys = ["expectedTier", "ticket", "ticketSummary", "ticketExtras", "requirementsFile", "firstTier"];
 const summaryTaskKeys = ["kind", "fixture", "notes", "requiredPhrases", "forbiddenPhrases"];
-const ticketKeys = ["title", "body"];
+const ticketKeys = ["title", "body"] as const;
 
 function declaredEvalKind(parsedTask: unknown): EvalKind {
-  const declaredKind = (parsedTask as { kind?: unknown } | null)?.kind;
+  const declaredKind = isRecord(parsedTask) ? parsedTask.kind : undefined;
   return declaredKind === "router" || declaredKind === "summary" || declaredKind === "tickets" ? declaredKind : "stage";
 }
 
+const isString = (value: unknown): value is string => typeof value === "string";
+const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+
 // Hand-written on purpose (no schema dependency for four task shapes). Unknown keys are
 // rejected because a misspelled pin key would otherwise route silently — the exact
-// nondeterminism the pin exists to remove.
-function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefinition {
+// nondeterminism the pin exists to remove. Every field is read through a check that returns
+// it typed, in the order the problems are reported.
+function validateEvalTask(taskFileName: string, parsedTask: unknown, evalsDirectory: string): EvalDefinition {
   const fail = (problem: string): never => {
     throw new Error(`eval task ${taskFileName}: ${problem}`);
   };
-  if (typeof parsedTask !== "object" || parsedTask === null || Array.isArray(parsedTask)) {
-    fail("must be a JSON object");
-  }
-  const task = parsedTask as Record<string, unknown>;
+  if (!isRecord(parsedTask)) return fail("must be a JSON object");
+  const task = parsedTask;
   const describe = (value: unknown) => JSON.stringify(value);
-  if (task.kind !== undefined && !evalKinds.includes(task.kind as EvalKind)) {
+  if (task.kind !== undefined && !isOneOf(evalKinds, task.kind)) {
     fail(`kind must be one of ${evalKinds.join("/")}, got ${describe(task.kind)}`);
   }
   const kind = declaredEvalKind(task);
@@ -212,47 +260,61 @@ function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefini
   for (const key of Object.keys(task)) {
     if (!allowedKeys.includes(key)) fail(`unknown key ${describe(key)} for a ${kind} task`);
   }
-  const requireNonEmptyString = (key: string) => {
-    if (typeof task[key] !== "string" || task[key] === "") fail(`${key} must be a non-empty string, got ${describe(task[key])}`);
+  const nonEmptyString = (key: string): string => {
+    const value = task[key];
+    return isString(value) && value !== "" ? value : fail(`${key} must be a non-empty string, got ${describe(value)}`);
   };
-  const optionalOfType = (key: string, isExpectedType: (value: unknown) => boolean, typeName: string) => {
-    if (task[key] !== undefined && !isExpectedType(task[key])) fail(`${key} must be ${typeName}, got ${describe(task[key])}`);
+  const optional = <Value>(key: string, isExpectedType: (value: unknown) => value is Value, typeName: string): Value | undefined => {
+    const value = task[key];
+    return value === undefined || isExpectedType(value) ? value : fail(`${key} must be ${typeName}, got ${describe(value)}`);
   };
-  const isString = (value: unknown) => typeof value === "string";
-  const isStringArray = (value: unknown) => Array.isArray(value) && value.every(isString);
   const tierNames = complexityTiers.join("/");
+  const complexityTierOf = (key: string): ComplexityTier => {
+    const value = task[key];
+    return isComplexityTier(value) ? value : fail(`${key} must be one of ${tierNames}, got ${describe(value)}`);
+  };
+  const optionalCommands = (key: string) => optional(key, isStringArray, "an array of strings");
 
-  requireNonEmptyString("fixture");
-  optionalOfType("notes", isString, "a string");
+  const shared = {
+    evalName: basename(taskFileName, ".json"),
+    fixture: nonEmptyString("fixture"),
+    notes: optional("notes", isString, "a string"),
+  };
   if (kind === "summary") {
-    if (!isStringArray(task.requiredPhrases) || (task.requiredPhrases as string[]).length === 0) {
-      fail(`requiredPhrases must be a non-empty array of strings, got ${describe(task.requiredPhrases)}`);
+    const requiredPhrases = task.requiredPhrases;
+    if (!isStringArray(requiredPhrases) || requiredPhrases.length === 0) {
+      return fail(`requiredPhrases must be a non-empty array of strings, got ${describe(requiredPhrases)}`);
     }
-    optionalOfType("forbiddenPhrases", isStringArray, "an array of strings");
-    return { evalName: basename(taskFileName, ".json"), ...(task as object), taskDescription: "", kind } as EvalDefinition;
+    return { ...shared, kind, requiredPhrases, forbiddenPhrases: optionalCommands("forbiddenPhrases") };
   }
   if (kind === "tickets") {
-    requireNonEmptyString("documentFile");
-    requireNonEmptyString("expectedOutcomePrefix");
-    // Required, where a stage eval may route: the tickets entry rates the document's text,
-    // and no router eval covers that input (one eval, one cause — specs/0021).
-    if (!isComplexityTier(task.complexityTier)) fail(`complexityTier must be one of ${tierNames}, got ${describe(task.complexityTier)}`);
-    for (const key of ["checkCommands", "setupCommands"]) optionalOfType(key, isStringArray, "an array of strings");
-    return { evalName: basename(taskFileName, ".json"), ...(task as object), taskDescription: "", kind } as EvalDefinition;
+    return {
+      ...shared,
+      kind,
+      documentFile: nonEmptyString("documentFile"),
+      expectedOutcomePrefix: nonEmptyString("expectedOutcomePrefix"),
+      // Required, where a stage eval may route: the tickets entry rates the document's text,
+      // and no router eval covers that input (one eval, one cause — specs/0021).
+      complexityTier: complexityTierOf("complexityTier"),
+      checkCommands: optionalCommands("checkCommands"),
+      setupCommands: optionalCommands("setupCommands"),
+    };
   }
-  if (task.ticket === undefined) requireNonEmptyString("taskDescription");
-  else optionalOfType("taskDescription", isString, "a string");
+  const taskDescription =
+    task.ticket === undefined ? nonEmptyString("taskDescription") : (optional("taskDescription", isString, "a string") ?? "");
   if (kind === "router") {
+    let ticketSummary: string | undefined;
     if (task.ticketSummary !== undefined) {
       if (task.ticket === undefined) fail("ticketSummary requires a ticket: the summary condenses it");
-      requireNonEmptyString("ticketSummary");
+      ticketSummary = nonEmptyString("ticketSummary");
     }
+    let ticketExtras: string | undefined;
     if (task.ticketExtras !== undefined) {
       if (task.ticket === undefined) fail("ticketExtras requires a ticket: extras follow it");
       if (task.ticketSummary !== undefined) fail("ticketExtras and ticketSummary are exclusive: a summary replaces the record");
-      requireNonEmptyString("ticketExtras");
+      ticketExtras = nonEmptyString("ticketExtras");
     }
-    if (!isComplexityTier(task.expectedTier)) fail(`expectedTier must be one of ${tierNames}, got ${describe(task.expectedTier)}`);
+    const routerShared = { ...shared, kind, taskDescription, expectedTier: complexityTierOf("expectedTier") };
     if (task.requirementsFile !== undefined || task.firstTier !== undefined) {
       if (task.requirementsFile === undefined || task.firstTier === undefined) {
         fail("requirementsFile and firstTier come together: the second pass rates requirements beside the first rating");
@@ -260,47 +322,47 @@ function validateEvalTask(taskFileName: string, parsedTask: unknown): EvalDefini
       if (task.ticket !== undefined || task.ticketSummary !== undefined || task.ticketExtras !== undefined) {
         fail("requirementsFile excludes the ticket keys: the second pass never reads the ticket");
       }
-      requireNonEmptyString("requirementsFile");
-      if (!isComplexityTier(task.firstTier)) fail(`firstTier must be one of ${tierNames}, got ${describe(task.firstTier)}`);
+      const requirementsFile = nonEmptyString("requirementsFile");
+      const firstTier = complexityTierOf("firstTier");
+      const requirementsPath = join(evalsDirectory, requirementsFile);
+      if (!existsSync(requirementsPath)) fail(`requirementsFile ${describe(requirementsFile)} not found in ${evalsDirectory}`);
+      return { ...routerShared, requirementsFile, firstTier, requirementsMarkdown: readFileSync(requirementsPath, "utf8") };
     }
-    if (task.ticket !== undefined) {
-      const ticket = task.ticket as Record<string, unknown>;
-      if (typeof ticket !== "object" || ticket === null || Array.isArray(ticket)) {
-        fail(`ticket must be an object with title and body, got ${describe(task.ticket)}`);
-      }
-      for (const key of Object.keys(ticket)) {
-        if (!ticketKeys.includes(key)) fail(`unknown key ${describe(key)} in ticket`);
-      }
-      for (const key of ticketKeys) {
-        if (typeof ticket[key] !== "string" || ticket[key] === "") {
-          fail(`ticket.${key} must be a non-empty string, got ${describe(ticket[key])}`);
-        }
-      }
+    const ticket = task.ticket;
+    if (ticket === undefined) return routerShared;
+    if (!isRecord(ticket)) return fail(`ticket must be an object with title and body, got ${describe(ticket)}`);
+    for (const key of Object.keys(ticket)) {
+      if (!isOneOf(ticketKeys, key)) fail(`unknown key ${describe(key)} in ticket`);
     }
-  } else {
-    requireNonEmptyString("expectedOutcomePrefix");
-    optionalOfType("complexityTier", isComplexityTier, `one of ${tierNames}`);
-    optionalOfType("expectedVerdict", isString, "a string");
-    optionalOfType("specDirectoryName", isString, "a string");
-    optionalOfType("expectedLintClean", (value) => typeof value === "boolean", "a boolean");
-    for (const key of ["checkCommands", "setupCommands", "manualStages"]) optionalOfType(key, isStringArray, "an array of strings");
-    if (task.retryContextFile !== undefined) {
-      requireNonEmptyString("retryContextFile");
-      // The first session of the run takes the retry prompt, and only implement's reads a
-      // failure report; any other list would hand it to the wrong stage or to none.
-      const manualStages = (task.manualStages ?? []) as string[];
-      if (manualStages.length !== 1 || manualStages[0] !== "implement") {
-        fail(`retryContextFile requires manualStages ["implement"], got ${describe(task.manualStages)}`);
-      }
-      if (task.specDirectoryName === undefined) fail("retryContextFile requires specDirectoryName: the file is read from that seeded spec folder");
-    }
+    const ticketText = (key: (typeof ticketKeys)[number]): string => {
+      const value = ticket[key];
+      return isString(value) && value !== "" ? value : fail(`ticket.${key} must be a non-empty string, got ${describe(value)}`);
+    };
+    return { ...routerShared, ticket: { title: ticketText("title"), body: ticketText("body") }, ticketSummary, ticketExtras };
   }
-  return {
-    evalName: basename(taskFileName, ".json"),
-    ...(task as object),
-    taskDescription: task.taskDescription ?? "",
+  const stageDefinition: StageEvalDefinition = {
+    ...shared,
     kind,
-  } as EvalDefinition;
+    taskDescription,
+    expectedOutcomePrefix: nonEmptyString("expectedOutcomePrefix"),
+    complexityTier: optional("complexityTier", isComplexityTier, `one of ${tierNames}`),
+    expectedVerdict: optional("expectedVerdict", isString, "a string"),
+    specDirectoryName: optional("specDirectoryName", isString, "a string"),
+    expectedLintClean: optional("expectedLintClean", isBoolean, "a boolean"),
+    checkCommands: optionalCommands("checkCommands"),
+    setupCommands: optionalCommands("setupCommands"),
+    manualStages: optionalCommands("manualStages"),
+  };
+  if (task.retryContextFile === undefined) return stageDefinition;
+  const retryContextFile = nonEmptyString("retryContextFile");
+  // The first session of the run takes the retry prompt, and only implement's reads a
+  // failure report; any other list would hand it to the wrong stage or to none.
+  const manualStages = stageDefinition.manualStages ?? [];
+  if (manualStages.length !== 1 || manualStages[0] !== "implement") {
+    fail(`retryContextFile requires manualStages ["implement"], got ${describe(task.manualStages)}`);
+  }
+  if (stageDefinition.specDirectoryName === undefined) fail("retryContextFile requires specDirectoryName: the file is read from that seeded spec folder");
+  return { ...stageDefinition, retryContextFile };
 }
 
 // Order matters for AC-5: filter by name first (no parse), then parse, filter by kind and
@@ -336,23 +398,16 @@ export function loadEvalDefinitions(
       }
       continue;
     }
-    const definition = validateEvalTask(taskFileName, parsedTask);
+    const evalsDirectory = dirname(tasksDirectory);
+    const definition = validateEvalTask(taskFileName, parsedTask, evalsDirectory);
     if (!existsSync(join(fixturesDirectory, definition.fixture))) {
       throw new Error(`eval task ${taskFileName}: fixture ${JSON.stringify(definition.fixture)} not found in ${fixturesDirectory}`);
     }
     if (definition.kind === "summary" && !existsSync(join(fixturesDirectory, definition.fixture, issueFileName))) {
       throw new Error(`eval task ${taskFileName}: summary fixture ${JSON.stringify(definition.fixture)} has no ${issueFileName}`);
     }
-    if (definition.documentFile !== undefined && !existsSync(join(dirname(tasksDirectory), definition.documentFile))) {
-      throw new Error(`eval task ${taskFileName}: documentFile ${JSON.stringify(definition.documentFile)} not found in ${dirname(tasksDirectory)}`);
-    }
-    if (definition.requirementsFile !== undefined) {
-      const evalsDirectory = dirname(tasksDirectory);
-      const requirementsPath = join(evalsDirectory, definition.requirementsFile);
-      if (!existsSync(requirementsPath)) {
-        throw new Error(`eval task ${taskFileName}: requirementsFile ${JSON.stringify(definition.requirementsFile)} not found in ${evalsDirectory}`);
-      }
-      definition.requirementsMarkdown = readFileSync(requirementsPath, "utf8");
+    if (definition.kind === "tickets" && !existsSync(join(evalsDirectory, definition.documentFile))) {
+      throw new Error(`eval task ${taskFileName}: documentFile ${JSON.stringify(definition.documentFile)} not found in ${evalsDirectory}`);
     }
     selectedDefinitions.push(definition);
   }
@@ -382,9 +437,9 @@ function prepareFixtureCopy(fixtureName: string, evalsDirectory: string = evalsR
 // What a stage or tickets eval's session starts from: the fixture's baseline commit, a tickets
 // eval's document, then the task's setup commands. Free to run, so a test seeds every
 // committed task without a model call.
-export function seedEvalRepository(evalDefinition: EvalDefinition, evalsDirectory: string = evalsRoot): string {
+export function seedEvalRepository(evalDefinition: PipelineEvalDefinition, evalsDirectory: string = evalsRoot): string {
   const repositoryCopyPath = prepareFixtureCopy(evalDefinition.fixture, evalsDirectory);
-  if (evalDefinition.documentFile !== undefined) {
+  if (evalDefinition.kind === "tickets") {
     mkdirSync(join(repositoryCopyPath, ticketsEvalDocumentFolder), { recursive: true });
     copyFileSync(
       join(evalsDirectory, evalDefinition.documentFile),
@@ -413,7 +468,7 @@ function readCapturedRunLogEntry(runLogCapturePath: string): RunLogEntry | null 
   return JSON.parse(runLogLines[runLogLines.length - 1]);
 }
 
-export function evalPipelineOptions(evalDefinition: EvalDefinition): RunPipelineOptions {
+export function evalPipelineOptions(evalDefinition: StageEvalDefinition): RunPipelineOptions {
   return {
     interactiveEnabled: false,
     worktreeEnabled: false,
@@ -424,11 +479,11 @@ export function evalPipelineOptions(evalDefinition: EvalDefinition): RunPipeline
   };
 }
 
-async function runSingleEval(
-  evalDefinition: EvalDefinition,
+async function runPipelineEval(
+  evalDefinition: PipelineEvalDefinition,
   harnessRunId: string,
   harnessDevpipeVersion: string,
-): Promise<EvalResult> {
+): Promise<PipelineEvalResult> {
   const repositoryCopyPath = seedEvalRepository(evalDefinition);
   const runLogCapturePath = join(repositoryCopyPath, "eval-run-log.jsonl");
   process.env.DEVPIPE_RUN_LOG = runLogCapturePath;
@@ -436,7 +491,7 @@ async function runSingleEval(
 
   let errorMessage: string | null = null;
   try {
-    if (evalDefinition.documentFile !== undefined) {
+    if (evalDefinition.kind === "tickets") {
       // The tickets entry runs outside the pipeline; the tracker check of `devpipe tickets`
       // stays out, so the eval needs no credentials and writes nothing outside the copy.
       await proposeTicketBreakdown(repositoryCopyPath, join(ticketsEvalDocumentFolder, basename(evalDefinition.documentFile)), {
@@ -452,18 +507,19 @@ async function runSingleEval(
 
   const runLog = readCapturedRunLogEntry(runLogCapturePath);
   const outcomeMatched =
-    runLog !== null && runLog.outcome.startsWith(evalDefinition.expectedOutcomePrefix ?? "");
+    runLog !== null && runLog.outcome.startsWith(evalDefinition.expectedOutcomePrefix);
 
+  const expectedVerdict = evalDefinition.kind === "stage" ? evalDefinition.expectedVerdict : undefined;
   let verdictMatched: boolean | null = null;
-  if (evalDefinition.expectedVerdict && runLog) {
+  if (expectedVerdict && runLog) {
     const reviewDocumentPath = join(repositoryCopyPath, specsDirectoryName, runLog.specDirectoryName, reviewFileName);
     const reviewDocument = existsSync(reviewDocumentPath) ? readFileSync(reviewDocumentPath, "utf8") : "";
-    verdictMatched = reviewVerdict(reviewDocument) === evalDefinition.expectedVerdict;
+    verdictMatched = reviewVerdict(reviewDocument) === expectedVerdict;
   }
 
   const formatLintFindings = lintExpectationFindings(
     runLog ? join(repositoryCopyPath, specsDirectoryName, runLog.specDirectoryName) : undefined,
-    evalDefinition.expectedLintClean,
+    evalDefinition.kind === "stage" ? evalDefinition.expectedLintClean : undefined,
   );
 
   const failedCheckCommands: string[] = [];
@@ -481,7 +537,7 @@ async function runSingleEval(
     devpipeVersion: harnessDevpipeVersion,
     evalName: evalDefinition.evalName,
     kind: evalDefinition.kind,
-    complexityTier: evalDefinition.complexityTier ?? (runLog?.complexityTier as ComplexityTier | null) ?? null,
+    complexityTier: evalDefinition.complexityTier ?? runLog?.complexityTier ?? null,
     tierSource: tierPinned ? "pinned" : "routed",
     passed:
       outcomeMatched &&
@@ -526,11 +582,11 @@ export function scoreRouterAnswer(answerText: string, expectedTier: ComplexityTi
 // must see the same issue.md shape and pointer sentence a real --issue run produces.
 // A ticketSummary keeps the ticket's pointer sentence and replaces its text, as a run's
 // issue-summary.md does; ticketExtras follow the ticket's text, as issue-extras.md does.
-export function evalRouterInput(evalDefinition: EvalDefinition): RouterInput {
-  if (evalDefinition.requirementsMarkdown !== undefined && evalDefinition.firstTier !== undefined) {
+export function evalRouterInput(evalDefinition: RouterEvalDefinition): RouterInput {
+  if ("requirementsMarkdown" in evalDefinition) {
     return requirementsRouterInput(evalDefinition.requirementsMarkdown, evalDefinition.firstTier);
   }
-  if (evalDefinition.ticket === undefined) return levelOneRouterInput(evalDefinition.taskDescription);
+  if (!("ticket" in evalDefinition)) return levelOneRouterInput(evalDefinition.taskDescription);
   const ticketRouterInput = routerInputForTicket(
     {
       trackerType: "github",
@@ -549,11 +605,12 @@ export function evalRouterInput(evalDefinition: EvalDefinition): RouterInput {
 }
 
 async function runRouterEval(
-  evalDefinition: EvalDefinition,
+  evalDefinition: RouterEvalDefinition,
   harnessRunId: string,
   harnessDevpipeVersion: string,
-): Promise<EvalResult> {
-  const expectedTier = evalDefinition.expectedTier as ComplexityTier;
+): Promise<RouterEvalResult> {
+  const { expectedTier } = evalDefinition;
+  const firstTier = "firstTier" in evalDefinition ? evalDefinition.firstTier : undefined;
   const repositoryCopyPath = prepareFixtureCopy(evalDefinition.fixture);
   let errorMessage: string | null = null;
   let answerText = "";
@@ -569,7 +626,7 @@ async function runRouterEval(
   } catch (routerError) {
     errorMessage = routerError instanceof Error ? routerError.message : String(routerError);
   }
-  const { passed: tierPassed, ...answerScore } = scoreRouterAnswer(answerText, expectedTier, evalDefinition.firstTier);
+  const { passed: tierPassed, ...answerScore } = scoreRouterAnswer(answerText, expectedTier, firstTier);
   // Every router call self-reports (R10), so a router eval also fails without a parseable
   // report; checked here so scoreRouterAnswer stays the tier rule alone.
   const selfReport = parseRouterSelfReport(answerText);
@@ -581,7 +638,7 @@ async function runRouterEval(
     kind: "router",
     routerEvaluation: {
       expectedTier,
-      ...(evalDefinition.firstTier !== undefined ? { firstTier: evalDefinition.firstTier } : {}),
+      ...(firstTier !== undefined ? { firstTier } : {}),
       ...answerScore,
       routerCostUsd,
       answerText,
@@ -643,10 +700,10 @@ export function scoreTicketSummary(
 // One summary call on the fixture's issue.md (+ issue-extras.md), no pipeline: the prompt is
 // what is under test, about one Sonnet call per eval.
 async function runSummaryEval(
-  evalDefinition: EvalDefinition,
+  evalDefinition: SummaryEvalDefinition,
   harnessRunId: string,
   harnessDevpipeVersion: string,
-): Promise<EvalResult> {
+): Promise<SummaryEvalResult> {
   const repositoryCopyPath = prepareFixtureCopy(evalDefinition.fixture);
   const issueMarkdown = readFileSync(join(repositoryCopyPath, issueFileName), "utf8");
   const extrasPath = join(repositoryCopyPath, issueExtrasFileName);
@@ -663,10 +720,7 @@ async function runSummaryEval(
   } catch (summaryError) {
     errorMessage = summaryError instanceof Error ? summaryError.message : String(summaryError);
   }
-  const { passed: scorePassed, ...summaryScore } = scoreTicketSummary(summaryText, inputCharacterCount, {
-    requiredPhrases: evalDefinition.requiredPhrases ?? [],
-    forbiddenPhrases: evalDefinition.forbiddenPhrases,
-  });
+  const { passed: scorePassed, ...summaryScore } = scoreTicketSummary(summaryText, inputCharacterCount, evalDefinition);
   return {
     harnessRunId,
     devpipeVersion: harnessDevpipeVersion,
@@ -683,17 +737,21 @@ async function runSummaryEval(
   };
 }
 
-// Lines recorded before specs/0021 carry no kind or tier fields: they are stage evals whose
-// tier is whatever the router picked, read from the run log; an errored run's tier is unknown.
-export function normalizeResultLine(parsedLine: EvalResult): EvalResult {
-  if (parsedLine.kind !== undefined) return parsedLine;
-  const routedTier = (parsedLine.runLog?.complexityTier ?? null) as ComplexityTier | null;
+// Lines recorded before specs/0021 are stage evals whose tier is whatever the router picked,
+// read from the run log; an errored run's tier is unknown.
+export function normalizeResultLine(recordedLine: RecordedEvalResultLine): EvalResult {
+  if ("kind" in recordedLine) return recordedLine;
   return {
-    ...parsedLine,
+    ...recordedLine,
     kind: "stage",
-    complexityTier: routedTier,
-    ...(parsedLine.runLog !== null ? { tierSource: "routed" as const } : {}),
+    complexityTier: recordedLine.runLog?.complexityTier ?? null,
+    ...(recordedLine.runLog !== null ? { tierSource: "routed" as const } : {}),
   };
+}
+
+// Router and summary results carry no tier, so they compare among themselves by name alone.
+function evalResultTier(evalResult: EvalResult): ComplexityTier | null {
+  return evalResult.kind === "router" || evalResult.kind === "summary" ? null : evalResult.complexityTier;
 }
 
 export function readRecordedResults(resultsPath: string = resultsFilePath): EvalResult[] {
@@ -701,7 +759,7 @@ export function readRecordedResults(resultsPath: string = resultsFilePath): Eval
   return readFileSync(resultsPath, "utf8")
     .split("\n")
     .filter((resultLine) => resultLine.trim() !== "")
-    .map((resultLine) => normalizeResultLine(JSON.parse(resultLine) as EvalResult));
+    .map((resultLine): EvalResult => normalizeResultLine(JSON.parse(resultLine)));
 }
 
 export interface ComparisonResults {
@@ -709,7 +767,6 @@ export interface ComparisonResults {
   newerDifferentTier?: EvalResult;
 }
 
-// Router results carry no tier (null), so they compare among themselves by name alone.
 export function selectComparisonResults(
   previousResults: EvalResult[],
   evalName: string,
@@ -719,7 +776,7 @@ export function selectComparisonResults(
   let newerDifferentTier: EvalResult | undefined;
   for (const previousResult of previousResults) {
     if (previousResult.evalName !== evalName) continue;
-    if ((previousResult.complexityTier ?? null) === complexityTier) {
+    if (evalResultTier(previousResult) === complexityTier) {
       sameTier = previousResult;
       newerDifferentTier = undefined;
     } else {
@@ -736,9 +793,9 @@ export interface RouterTrackRecord {
 }
 
 export function routerTrackRecord(recordedResults: EvalResult[], evalName: string): RouterTrackRecord {
-  const routerEvaluations = recordedResults
-    .filter((recordedResult) => recordedResult.evalName === evalName && recordedResult.routerEvaluation !== undefined)
-    .map((recordedResult) => recordedResult.routerEvaluation as RouterEvaluation);
+  const routerEvaluations = recordedResults.flatMap((recordedResult) =>
+    recordedResult.evalName === evalName && recordedResult.kind === "router" ? [recordedResult.routerEvaluation] : [],
+  );
   return {
     recordedCount: routerEvaluations.length,
     exactCount: routerEvaluations.filter((evaluation) => evaluation.rungDistance === 0).length,
@@ -747,16 +804,14 @@ export function routerTrackRecord(recordedResults: EvalResult[], evalName: strin
 }
 
 function evalResultCostUsd(evalResult: EvalResult): number {
-  return (
-    evalResult.runLog?.totalCostUsd ??
-    evalResult.routerEvaluation?.routerCostUsd ??
-    evalResult.summaryEvaluation?.summaryCostUsd ??
-    0
-  );
+  if (evalResult.kind === "router") return evalResult.routerEvaluation.routerCostUsd;
+  if (evalResult.kind === "summary") return evalResult.summaryEvaluation.summaryCostUsd;
+  return evalResult.runLog?.totalCostUsd ?? 0;
 }
 
 function tierLabel(evalResult: EvalResult): string {
-  return `tier ${evalResult.complexityTier ?? "unknown"}${evalResult.tierSource ? ` (${evalResult.tierSource})` : ""}`;
+  const tierSource = evalResult.kind === "router" || evalResult.kind === "summary" ? undefined : evalResult.tierSource;
+  return `tier ${evalResultTier(evalResult) ?? "unknown"}${tierSource ? ` (${tierSource})` : ""}`;
 }
 
 function routerPickLabel(routerEvaluation: RouterEvaluation): string {
@@ -792,7 +847,7 @@ function reportEvalResult(evalResult: EvalResult, comparison: ComparisonResults)
   const previousResult = comparison.sameTier;
   const totalCostUsd = evalResultCostUsd(evalResult);
   const costDelta =
-    previousResult !== undefined && (previousResult.runLog !== null || previousResult.routerEvaluation !== undefined)
+    previousResult !== undefined && (previousResult.runLog !== null || previousResult.kind === "router")
       ? ` (Δ $${(totalCostUsd - evalResultCostUsd(previousResult)).toFixed(4)})`
       : "";
   const transition =
@@ -801,11 +856,12 @@ function reportEvalResult(evalResult: EvalResult, comparison: ComparisonResults)
         ? " [REGRESSION: passed previously]"
         : " [recovered: failed previously]"
       : "";
-  const subject = evalResult.routerEvaluation
-    ? routerPickLabel(evalResult.routerEvaluation)
-    : evalResult.summaryEvaluation
-      ? summaryScoreLabel(evalResult.summaryEvaluation)
-      : `${tierLabel(evalResult)} | outcome ${evalResult.runLog?.outcome ?? "n/a"}`;
+  const subject =
+    evalResult.kind === "router"
+      ? routerPickLabel(evalResult.routerEvaluation)
+      : evalResult.kind === "summary"
+        ? summaryScoreLabel(evalResult.summaryEvaluation)
+        : `${tierLabel(evalResult)} | outcome ${evalResult.runLog?.outcome ?? "n/a"}`;
   console.log(
     `${evalResult.passed ? "PASS" : "FAIL"} ${evalResult.evalName} | $${totalCostUsd.toFixed(4)}${costDelta}` +
       ` | ${subject}${transition}`,
@@ -818,10 +874,11 @@ function reportEvalResult(evalResult: EvalResult, comparison: ComparisonResults)
     );
   }
   if (!evalResult.passed) {
-    if (!evalResult.routerEvaluation && !evalResult.summaryEvaluation && !evalResult.outcomeMatched) console.log(`  outcome mismatch (expected prefix not matched)`);
+    const pipelineResult = evalResult.kind === "router" || evalResult.kind === "summary" ? undefined : evalResult;
+    if (pipelineResult && !pipelineResult.outcomeMatched) console.log(`  outcome mismatch (expected prefix not matched)`);
     if (evalResult.verdictMatched === false) console.log(`  verdict mismatch`);
     for (const failedCommand of evalResult.failedCheckCommands) console.log(`  check failed: ${failedCommand}`);
-    for (const lintFinding of evalResult.formatLintFindings ?? []) console.log(`  format lint: ${lintFinding}`);
+    for (const lintFinding of pipelineResult?.formatLintFindings ?? []) console.log(`  format lint: ${lintFinding}`);
     if (evalResult.errorMessage) console.log(`  error: ${evalResult.errorMessage}`);
     console.log(`  repo copy kept at: ${evalResult.repositoryCopyPath}`);
   }
@@ -831,9 +888,9 @@ function percentage(count: number, total: number): string {
   return total === 0 ? "n/a" : `${Math.round((count / total) * 100)}%`;
 }
 
-function reportRouterEvals(currentRouterResults: EvalResult[]): void {
+function reportRouterEvals(currentRouterResults: RouterEvalResult[]): void {
   if (currentRouterResults.length === 0) return;
-  const distances = currentRouterResults.map((routerResult) => routerResult.routerEvaluation?.rungDistance);
+  const distances = currentRouterResults.map((routerResult) => routerResult.routerEvaluation.rungDistance);
   const exactCount = currentRouterResults.filter((routerResult, index) => routerResult.passed && distances[index] === 0).length;
   const overByOneCount = currentRouterResults.filter((routerResult, index) => routerResult.passed && distances[index] === 1).length;
   const failedCount = currentRouterResults.filter((routerResult) => !routerResult.passed).length;
@@ -867,7 +924,7 @@ export async function runEvalHarness(selection: EvalSelection = {}): Promise<boo
   console.log(`eval harness: ${evalDefinitions.length} eval(s), devpipe ${harnessDevpipeVersion}\n`);
   let allPassed = true;
   let totalHarnessCostUsd = 0;
-  const currentRouterResults: EvalResult[] = [];
+  const currentRouterResults: RouterEvalResult[] = [];
   try {
     for (const evalDefinition of evalDefinitions) {
       console.log(`=== eval: ${evalDefinition.evalName} ===`);
@@ -876,11 +933,11 @@ export async function runEvalHarness(selection: EvalSelection = {}): Promise<boo
           ? await runRouterEval(evalDefinition, harnessRunId, harnessDevpipeVersion)
           : evalDefinition.kind === "summary"
             ? await runSummaryEval(evalDefinition, harnessRunId, harnessDevpipeVersion)
-            : await runSingleEval(evalDefinition, harnessRunId, harnessDevpipeVersion);
+            : await runPipelineEval(evalDefinition, harnessRunId, harnessDevpipeVersion);
       appendFileSync(resultsFilePath, `${JSON.stringify(evalResult)}\n`);
       reportEvalResult(
         evalResult,
-        selectComparisonResults(previousResults, evalResult.evalName, evalResult.complexityTier ?? null),
+        selectComparisonResults(previousResults, evalResult.evalName, evalResultTier(evalResult)),
       );
       if (evalResult.kind === "router") currentRouterResults.push(evalResult);
       allPassed = allPassed && evalResult.passed;

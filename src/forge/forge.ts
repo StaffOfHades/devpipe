@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BitbucketForge } from "./bitbucket.js";
+import { isOneOf, parseJsonRecord } from "../platform/narrowing.js";
 import { originRemoteUrl, runForgeCommand } from "./forgeCommand.js";
 import { GithubForge } from "./github.js";
 import { GitlabForge } from "./gitlab.js";
@@ -76,8 +77,8 @@ function configuredForgeName(repositoryDirectory: string): ForgeName | undefined
   const configPath = join(repositoryDirectory, devpipeConfigFileName);
   if (!existsSync(configPath)) return undefined;
   try {
-    const configuredForge = JSON.parse(readFileSync(configPath, "utf8")).forge;
-    return forgeNames.includes(configuredForge) ? configuredForge : undefined;
+    const configuredForge = parseJsonRecord(readFileSync(configPath, "utf8")).forge;
+    return isOneOf(forgeNames, configuredForge) ? configuredForge : undefined;
   } catch {
     return undefined;
   }

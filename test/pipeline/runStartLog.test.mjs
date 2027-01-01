@@ -37,6 +37,17 @@ function runLogLines(runLogPath) {
   return readFileSync(runLogPath, "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
 }
 
+test("setupCommands with a non-string entry fails setup naming the value, before any command runs", async () => {
+  const { runWorktreeSetupCommands } = await import(worktreeModulePath);
+  const worktreeDirectory = mkdtempSync(join(tmpdir(), "devpipe-setup-shape-test-"));
+  const markerPath = join(worktreeDirectory, "first-command-ran");
+  for (const setupCommands of [[`touch "${markerPath}"`, ["npm", "run", "build"]], "npm ci", null]) {
+    writeFileSync(join(worktreeDirectory, ".devpipe.json"), JSON.stringify({ setupCommands }));
+    assert.throws(() => runWorktreeSetupCommands(worktreeDirectory), /^Error: worktree setup failed: setupCommands in .*\.devpipe\.json is .*not a list of command strings$/);
+    assert.equal(existsSync(markerPath), false);
+  }
+});
+
 test("a failing setup command rejects with today's error and appends one run-log line: first-line outcome and the pre-stage fields", async () => {
   const { runPipeline } = await import(pipelineModulePath);
   const { worktreesRootForRepository } = await import(worktreeModulePath);

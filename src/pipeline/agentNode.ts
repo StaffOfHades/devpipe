@@ -1,5 +1,5 @@
 import { basename, join } from "node:path";
-import { stageDefinitionByName, type PipelineStageDefinition } from "../stage/stages.js";
+import type { PipelineStageDefinition } from "../stage/stages.js";
 import { formatStageBanner, formatStageDone, paint, type StagePosition } from "../platform/terminal.js";
 import { formatStageLintReport } from "../specification/specLintReport.js";
 import { runInteractiveStage } from "../stage/interactive.js";
@@ -25,7 +25,7 @@ import {
   type SpecDocumentSnapshot,
 } from "../specification/specLint.js";
 import { devpipeHomeDirectory } from "../platform/worktree.js";
-import type { PipelineNodeName } from "./nodes.js";
+import { stageDefinitionOfNode, type PipelineNodeName } from "./nodes.js";
 import { readBaseCommitSha } from "./baseCommit.js";
 import { stageOutputHaltReason } from "./gates.js";
 import { reviewMapChangedPaths, reviewMapReport } from "../specification/reviewMapReport.js";
@@ -91,7 +91,7 @@ async function runAgentNodeStage(
   stagePosition: StagePosition | undefined,
   loopBackNote: string | undefined,
 ): Promise<string | undefined> {
-  const stageDefinition = stageDefinitionByName(nodeName);
+  const stageDefinition = stageDefinitionOfNode(nodeName);
   const bannerNote = nodeName === "review" ? `round ${upcomingReviewRoundNumber(specDirectory)}` : loopBackNote;
   console.log(formatStageBanner(stageDefinition.stageName, modelIdentifier, interactive ? "ai+human" : "ai", stagePosition, bannerNote));
   const humanSpecEdits = collectHumanSpecEdits(specDirectory);

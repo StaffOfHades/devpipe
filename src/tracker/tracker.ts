@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BitbucketForge } from "../forge/bitbucket.js";
+import { isOneOf, isRecord, parseJsonRecord, stringField } from "../platform/narrowing.js";
 import { findProjectForge, forgeNames, projectForgeName, type Forge } from "../forge/forge.js";
 import { issueExtrasFileName, ticketNoteFileName } from "../specification/specFileNames.js";
 import { devpipeConfigFileName } from "../platform/worktree.js";
@@ -105,17 +106,18 @@ export function readTrackerConfig(repositoryDirectory: string): TrackerConfig {
   const configPath = join(repositoryDirectory, devpipeConfigFileName);
   if (existsSync(configPath)) {
     try {
-      const configuredTracker = JSON.parse(readFileSync(configPath, "utf8")).tracker;
-      if (typeof configuredTracker === "string" && trackerTypes.includes(configuredTracker as TrackerType)) {
-        return { trackerType: configuredTracker as TrackerType };
-      }
-      if (configuredTracker && trackerTypes.includes(configuredTracker.type)) {
+      const configuredTracker = parseJsonRecord(readFileSync(configPath, "utf8")).tracker;
+      if (isOneOf(trackerTypes, configuredTracker)) return { trackerType: configuredTracker };
+      if (isRecord(configuredTracker) && isOneOf(trackerTypes, configuredTracker.type)) {
+        const { transitions, publishOnMergeRequest } = configuredTracker;
         return {
           trackerType: configuredTracker.type,
-          projectKey: configuredTracker.projectKey,
-          issueType: configuredTracker.issueType,
-          transitions: configuredTracker.transitions,
-          publishOnMergeRequest: configuredTracker.publishOnMergeRequest,
+          projectKey: stringField(configuredTracker, "projectKey"),
+          issueType: stringField(configuredTracker, "issueType"),
+          transitions: isRecord(transitions)
+            ? Object.fromEntries(Object.entries(transitions).flatMap(([event, name]) => (typeof name === "string" ? [[event, name]] : [])))
+            : undefined,
+          publishOnMergeRequest: typeof publishOnMergeRequest === "boolean" ? publishOnMergeRequest : undefined,
         };
       }
     } catch {}

@@ -1,4 +1,5 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { isRecord, stringField } from "./narrowing.js";
 import { isAbsolute, relative } from "node:path";
 
 const ansiCodes = {
@@ -105,17 +106,17 @@ export function describeToolUse(
   toolInput: unknown,
   workingDirectory: string,
 ): string {
-  const input = (toolInput ?? {}) as Record<string, unknown>;
-  const asText = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
-  const filePath = asText(input.file_path);
+  const input = isRecord(toolInput) ? toolInput : {};
+  const filePath = stringField(input, "file_path");
+  const command = stringField(input, "command");
   let detail: string | undefined;
   if (filePath) {
     detail = isAbsolute(filePath) ? relative(workingDirectory, filePath) || filePath : filePath;
     if (detail.startsWith("..")) detail = filePath;
-  } else if (asText(input.command)) {
-    detail = asText(input.command)!.split("\n")[0];
+  } else if (command) {
+    detail = command.split("\n")[0];
   } else {
-    detail = asText(input.pattern) ?? asText(input.query) ?? asText(input.url);
+    detail = stringField(input, "pattern") ?? stringField(input, "query") ?? stringField(input, "url");
   }
   return detail ? `${toolName} ${truncate(detail, 90)}` : toolName;
 }

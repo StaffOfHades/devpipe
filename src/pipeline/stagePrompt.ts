@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { PipelineStageDefinition, TddPromptContext } from "../stage/stages.js";
+import type { PipelineStageDefinition, StageName, TddPromptContext } from "../stage/stages.js";
 import { existingTestFilesChangedByTdd, readTddRecord, tddFilesChangedSinceUnmark } from "../tdd/tddRecord.js";
 import { detectTestFrameworks } from "../tdd/testFrameworks.js";
 import { tddPlanFileName } from "../specification/specFileNames.js";
@@ -8,7 +8,7 @@ import { readBaseCommitSha, tddBaseCommitSha } from "./baseCommit.js";
 
 // Only a run whose spec folder holds plan.md hands implement and review anything about tdd,
 // so an older or trivial run's prompts stay as they were (AC5).
-function tddPromptContextFor(stageName: string, specDirectory: string, executionDirectory: string): TddPromptContext | undefined {
+function tddPromptContextFor(stageName: StageName, specDirectory: string, executionDirectory: string): TddPromptContext | undefined {
   if (stageName === "tdd") return { detectedTestFrameworks: detectTestFrameworks(executionDirectory) };
   if ((stageName !== "implement" && stageName !== "review") || !existsSync(join(specDirectory, tddPlanFileName))) return undefined;
   const baseCommitSha = tddBaseCommitSha(specDirectory, executionDirectory);

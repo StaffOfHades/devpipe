@@ -1,6 +1,7 @@
 import { query, type Options, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
 import { paint, StageProgress } from "../platform/terminal.js";
+import { isRecord, type UnknownRecord } from "../platform/narrowing.js";
 
 const tokenUsageKinds = [
   "inputTokens",
@@ -14,11 +15,7 @@ const tokenUsageKinds = [
 // every model the stage's session used. thinkingTokens are already inside outputTokens.
 export type StageTokenUsage = Record<(typeof tokenUsageKinds)[number], number>;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function carriesModelUsage(resultMessage: unknown): resultMessage is { modelUsage: Record<string, unknown> } {
+function carriesModelUsage(resultMessage: unknown): resultMessage is { modelUsage: UnknownRecord } {
   return isRecord(resultMessage) && isRecord(resultMessage.modelUsage);
 }
 

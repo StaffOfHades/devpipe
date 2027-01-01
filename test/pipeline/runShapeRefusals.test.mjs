@@ -176,3 +176,56 @@ for (const [rowDescription, transitionTable] of Object.entries(mergeRequestGateT
     assert.deepEqual(tracker.calls, []);
   });
 }
+
+// A row slot holds the halt kind it is named for, and a row's own outcome halts only with a
+// kind a guard can supply: the row types say so, and a table handed over untyped is refused.
+const misplacedHaltKindTables = {
+  "a cap slot holding a gate halt": {
+    transitionTable: pipelineTransitionTable.map((row) => (row.capHalt ? { ...row, capHalt: { haltKind: "gate" } } : row)),
+    refusal: /capHalt is a loop-back-cap halt, not gate/,
+  },
+  "a routing slot holding an unreadable-record halt": {
+    transitionTable: pipelineTransitionTable.map((row) => (row.routingHalt ? { ...row, routingHalt: { haltKind: "unreadable-record" } } : row)),
+    refusal: /routingHalt is a requirements-routing halt, not unreadable-record/,
+  },
+  "a row outcome halting with a slot's kind": {
+    transitionTable: [
+      ...pipelineTransitionTable,
+      { fromNode: "plan", phase: "exit", guard: "plan-open-questions", runModes: ["full"], outcome: { kind: "halt", haltKind: "loop-back-cap" } },
+    ],
+    refusal: /a row's own outcome halts with one of gate, retry-implement: loop-back-cap/,
+  },
+};
+
+// A row's outcome reads parts of its guard's match; a guard that never hands that part is
+// refused at resolution, where it used to print a gate halt with no decision or write an
+// empty trigger and failure report.
+const regardedRow = (row, guard) => ({ ...row, guard });
+const mispairedGuardTables = {
+  "a gate halt on a guard that hands no decision": {
+    transitionTable: pipelineTransitionTable.map((row) => (row.outcome.haltKind === "gate" && row.fromNode === "plan" ? regardedRow(row, "always") : row)),
+    refusal: /guard always hands a plain match, and this row's outcome reads gate or printed-halt/,
+  },
+  "a validation loop-back on a guard without a failure report": {
+    transitionTable: pipelineTransitionTable.map((row) =>
+      row.outcome.edgeName === "validate→implement" ? regardedRow(row, "review-requested-changes") : row,
+    ),
+    refusal: /guard review-requested-changes hands a trigger match, and this row's outcome reads validation-failure/,
+  },
+  "a web-research round on a guard without questions": {
+    transitionTable: pipelineTransitionTable.map((row) => (row.traversal === "after-emitter-folds-in" ? regardedRow(row, "validation-failed") : row)),
+    refusal: /guard validation-failed hands a validation-failure match, and this row's outcome reads web-questions/,
+  },
+  "a routing row on a guard without a routing state": {
+    transitionTable: pipelineTransitionTable.map((row) => (row.phase === "routing" ? regardedRow(row, "always") : row)),
+    refusal: /guard always hands a plain match, and this row's outcome reads routing/,
+  },
+};
+
+for (const [tableDescription, { transitionTable, refusal }] of Object.entries({ ...misplacedHaltKindTables, ...mispairedGuardTables })) {
+  test(`${tableDescription} fails table resolution before any node runs`, async () => {
+    const run = await runDevpipe({ transitionTable });
+    assert.match(run.settledError?.message ?? "", refusal);
+    assert.deepEqual(run.stageNames, []);
+  });
+}

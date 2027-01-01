@@ -375,6 +375,14 @@ test("a present but invalid maximumLoopBacksPerRun halts naming the key and valu
   }
 });
 
+test("a committed validationCommands that is not a list of strings halts at run start, before routing or any stage, naming the base commit's copy", async () => {
+  const run = await runDevpipe({ checkoutDirectory: committedCheckout(devpipeConfig({ validationCommands: "npm test" })) });
+  assert.match(run.outcome, /^halt: validationCommands in \.devpipe\.json at the run's base commit [0-9a-f]{8} is "npm test"/, describeRun(run));
+  assert.match(haltText(run), /fix validationCommands there \(commit it/);
+  assert.doesNotMatch(haltText(run), /--from validate/);
+  assert.deepEqual(stageModels(run, "plan"), [], describeRun(run));
+});
+
 test("an unchanged validation failure halts as a stall before escalation, recording nothing (AC8)", async () => {
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(devpipeConfig({ validationCommands: [validationScript(failsUnchanged)] })),
