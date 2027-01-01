@@ -7,7 +7,7 @@ generated:
   by: claude-code
   at: "2027-01-01T00:00:00.000Z"
 sources:
-  - "biome.json"
+  - "https://github.com/StaffOfHades/devpipe/issues/94"
 ---
 
 # Lint and format with Biome
