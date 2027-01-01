@@ -8,6 +8,7 @@ generated:
   at: "2027-01-01T00:00:00.000Z"
 sources:
   - "https://github.com/StaffOfHades/devpipe/issues/94"
+  - "https://github.com/StaffOfHades/devpipe/pull/96"
 ---
 
 # Lint and format with Biome
