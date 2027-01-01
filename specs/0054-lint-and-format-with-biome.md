@@ -1,0 +1,53 @@
+---
+type: feature-summary
+title: Lint and format with Biome
+description: "Biome checks lint rules, format and import order over src/, test/ and scripts/; npm run lint is a CI step and a validate command, npm run format writes the fixes, and the three folders are reformatted once at 140 columns."
+tags: [tooling, lint, format, ci]
+generated:
+  by: claude-code
+  at: "2027-01-01T00:00:00.000Z"
+sources:
+  - "biome.json"
+---
+
+# Lint and format with Biome
+
+## Goal
+
+Owner, 2026-12-31: add linting and formatting; ESLint with Prettier was the guess, open to whatever replaced them.
+
+## Decisions
+
+DECIDED: Biome, one exact-pinned dev dependency with no transitive packages, does lint, format and import order from one config. ESLint 10 with typescript-eslint and Prettier is three tools and about a hundred packages; oxlint needs oxfmt beside it, still 0.x.
+DECIDED: scope is `src/`, `test/` and `scripts/`. Markdown, JSON, prompts, skills and eval fixtures stay as written — prompt text is behavior, fixtures are eval input.
+DECIDED: line width 140, spaces, double quotes — the owner's choice from a measurement on the tree. Lines added and removed: 11600 and 3100 at 100, 5900 and 1800 at 120, 2800 and 1300 at 140, 1600 and 1700 at 160; from 160 up the formatter joins hand-wrapped code.
+DECIDED: the recommended rule preset, three rules off — `noControlCharactersInRegex` (ANSI stripping is the point of those patterns), `noAssignInExpressions` (`??=` initialisation on a read is an idiom here), `useTemplate` (concatenation is a style choice).
+DECIDED: `npm run lint` is `biome ci` — writes nothing, fails on an error; `npm run format` is `biome check --write`. CI runs lint first.
+DECIDED: `npm run lint` is the first of `.devpipe.json` `validationCommands`. A stage that skips `npm run format` fails validate and gets the report on its retry.
+DECIDED: `.githooks/pre-commit`, opt-in by copy like post-merge, refuses a commit whose staged files fail the check. No husky or lefthook: both run hook definitions from the checked-out tree, which the post-merge hook already rules out, and a shell file needs no dependency.
+DECIDED: the hook checks and never rewrites — a formatting hook restages whole files, unstaged hunks included.
+DECIDED: the hook does not cover devpipe runs. Checkpoint commits pass `--no-verify` so a target repository's hooks cannot break the audit trail; inside a run the validate gate is the enforcement.
+DECIDED: the reformat is its own commit, listed in `.git-blame-ignore-revs`.
+
+## Behavior that shifted
+
+- `devpipe tickets`: a tickets definition without an interactive prompt builder falls back to the headless prompt, as the pipeline's stage prompt does; it was a non-null assertion.
+- Nothing else: the other hand edits are an unused import and parameter, an optional chain, three `forEach` calls as `for…of`, two `forEach` bodies braced, and `NoHaltFields` as `Record<never, never>`.
+
+## What changed
+
+- `biome.json` — new.
+- `package.json`, `package-lock.json` — `@biomejs/biome`, the `lint` and `format` scripts.
+- `.github/workflows/test.yml`, `.devpipe.json` — the lint step, the validate command.
+- `.githooks/pre-commit`, `.git-blame-ignore-revs` — new.
+- `src/`, `test/`, `scripts/` — 131 files reformatted, imports sorted.
+- `AGENTS.md`, `README.md` — the file map line, the two commands.
+
+## Verification
+
+- 2027-01-01, by hand: the pre-commit hook passes a clean staged set and refuses a staged, badly formatted file.
+- 2027-01-01, unit: `npm run lint` clean over 146 files; `npm run test:coverage` green, 586 tests, after the reformat and the hand edits.
+
+## Untested
+
+- 2027-01-01: the CI step has not run on GitHub; no devpipe run has been made on the reformatted tree, so lint as a validate command is unexercised.

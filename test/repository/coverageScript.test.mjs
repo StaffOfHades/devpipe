@@ -220,9 +220,10 @@ test("README, the AGENTS.md file map and the open items name the coverage comman
   assert.match(repositoryText("AGENTS.md"), /`scripts\/coverage\.mjs`/, "the file map names the script");
 });
 
-test("devpipe's own validate runs the suite once, through the coverage command", () => {
+test("devpipe's own validate lints, then runs the suite once, through the coverage command", () => {
   // The coverage command fails on a test failure too, so `npm test` beside it would only run the suite twice.
-  assert.deepEqual(JSON.parse(repositoryText(".devpipe.json")).validationCommands, ["npm run test:coverage"]);
+  // Lint goes first: it takes milliseconds and its failure needs no suite run to report.
+  assert.deepEqual(JSON.parse(repositoryText(".devpipe.json")).validationCommands, ["npm run lint", "npm run test:coverage"]);
 });
 
 test("the coverage script never calls process.exit, which drops closing lines a slow pipe reader has not taken", () => {

@@ -50,8 +50,10 @@ One line per file or source folder: what it owns. Behavior detail lives in the c
 - `.github/ISSUE_TEMPLATE/spec.md` — requirements template for a new spec issue
 - `scripts/release.mjs` — `npm run release`: the snapshot the global `devpipe` runs (`release/`, ignored) — compiled code, prompts, bundled skills, `release-commit`; `dist/` is the checkout's build for tests and evals
 - `.githooks/post-merge` — opt-in by copy (`cp .githooks/post-merge .git/hooks/`; never `core.hooksPath`, which would run a checked-out branch's hooks): releases when a merge moves master, so the global devpipe runs merged code
+- `.githooks/pre-commit` — opt-in by copy like post-merge: refuses a commit whose staged files fail `biome check`; checks, never rewrites. Checkpoint commits pass `--no-verify`, so inside a run the validate gate does this job
 - `scripts/coverage.mjs` — `npm run test:coverage`: the unit suite under Node's built-in coverage mapped to `src/`; holds the floor (fails) and warning (exit 0) levels, prints the verdict last on stderr; a `coverage warning:` line is what validate reports as a warning
-- `.github/workflows/test.yml` — CI: `npm test`, then `npm run test:coverage`, on every push to master and every pull request
+- `biome.json` — Biome, the one lint and format tool, over `src/`, `test/` and `scripts/`: `npm run lint` checks (lint, format, import order; writes nothing), `npm run format` writes the fixes
+- `.github/workflows/test.yml` — CI: `npm run lint`, `npm test`, then `npm run test:coverage`, on every push to master and every pull request
 
 ## Invariants the code enforces (keep in any refactor)
 
@@ -102,9 +104,9 @@ Deferred by choice (2026-10-29): OpenTelemetry GenAI conventions for the run log
 
 ## Working in this repo (for agents)
 
-devpipe runs on itself like on any target: a worktree under `~/.devpipe/worktrees/`, `npm ci` on creation, `npm run test:coverage` as the validate gate (`.devpipe.json`; one suite run that fails on a test or a coverage floor), stage tools allowed by `.claude/settings.json`. The global install runs the `release/` snapshot in the owner's checkout, which only `npm run release` rewrites, so a run never edits its own running code; changes land as an MR the owner merges.
+devpipe runs on itself like on any target: a worktree under `~/.devpipe/worktrees/`, `npm ci` on creation, `npm run lint` then `npm run test:coverage` as the validate gate (`.devpipe.json`; the lint check, then one suite run that fails on a test or a coverage floor), stage tools allowed by `.claude/settings.json`. The global install runs the `release/` snapshot in the owner's checkout, which only `npm run release` rewrites, so a run never edits its own running code; changes land as an MR the owner merges.
 
-- `npm test` builds then runs the unit suite; it is free and must stay green. `npm run test:coverage` runs the same suite under coverage and fails below the floor in `scripts/coverage.mjs`. `devpipe eval` (from a checkout: `npm run pipeline -- eval`) costs money (about $3.40 for nine of the then eleven stage tasks, 2026-11-29; the three stage tasks and the tickets task added since cost $1.16 together, 2026-12-27; the router tasks add under a cent) and is the owner's call.
+- `npm test` builds then runs the unit suite; it is free and must stay green. `npm run lint` must stay clean: run `npm run format` after editing `src/`, `test/` or `scripts/`. `npm run test:coverage` runs the same suite under coverage and fails below the floor in `scripts/coverage.mjs`. `devpipe eval` (from a checkout: `npm run pipeline -- eval`) costs money (about $3.40 for nine of the then eleven stage tasks, 2026-11-29; the three stage tasks and the tickets task added since cost $1.16 together, 2026-12-27; the router tasks add under a cent) and is the owner's call.
 - A change to `prompts/` or `.claude/skills/` is a behavior change: add or extend a regression eval in `evals/tasks/` that would have failed before it, and say so in implementation-notes.md. Never edit `evals/results.jsonl` by hand — the harness appends to it.
 - Every stage runs at `effort: "high"`; prompt wording tuned at another effort does not transfer.
 - Deterministic gates stay in TypeScript (principle 4). Do not move a gate, cap, or transition into a prompt to make a test pass.

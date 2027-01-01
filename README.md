@@ -279,6 +279,10 @@ npm run test:coverage   # the same suite under Node's built-in coverage, with
             # fails below the floor, warns (exit 0) below the warning value —
             # both set in scripts/coverage.mjs; CI runs it after npm test, and
             # it is devpipe's own validate command
+npm run lint     # Biome over src/, test/ and scripts/: lint rules, format
+            # and import order, writing nothing; CI runs it first, and it is
+            # devpipe's own first validate command
+npm run format   # the same check, writing the format and the safe fixes
 ```
 
 The global `devpipe` that `npm link` installs runs `release/`, not `dist/`:
@@ -303,6 +307,12 @@ it, never point `core.hooksPath` at `.githooks`: git would then run whatever
 hook files the checked-out tree holds, a pull request's included. Pull while
 no devpipe run is in flight when the lockfile changed: `npm ci` empties the
 `node_modules` a running command loads from.
+
+`cp .githooks/pre-commit .git/hooks/` (same terms) turns on a `pre-commit`
+hook that refuses a commit whose staged files fail the lint or format check;
+`npm run format` fixes what can be fixed. It checks and never rewrites. A
+devpipe run's checkpoint commits skip hooks, so there `npm run lint` in
+`validationCommands` is the gate.
 
 Auth follows the Claude Code CLI that `query()` spawns: `ANTHROPIC_API_KEY` if set (per-token billing), else the claude.ai subscription login from `claude login` (`claude setup-token` → `CLAUDE_CODE_OAUTH_TOKEN` for headless machines). On a subscription, reported costs are API-equivalent, not billed, and hitting a plan usage limit halts the run with a resume command. `DEVPIPE_CLAUDE_BINARY=~/.local/bin/claude` runs the installed CLI instead of the SDK-bundled copy — one version, one login.
 

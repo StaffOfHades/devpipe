@@ -1,0 +1,17 @@
+#!/bin/sh
+# Refuses a commit whose staged files under src/, test/ or scripts/ fail `biome check`
+# (lint, format, import order). It checks and never rewrites: a hook that formats would
+# also stage the hunks of a file left out of the commit on purpose.
+#
+# devpipe's own checkpoint commits pass --no-verify, so this never runs inside a run —
+# there `npm run lint` in .devpipe.json's validationCommands is the gate.
+#
+# Installed by copy into .git/hooks/, never through core.hooksPath (see post-merge).
+
+# A branch cut before Biome was added has nothing to check against.
+[ -f biome.json ] && [ -x node_modules/.bin/biome ] || exit 0
+
+if ! node_modules/.bin/biome check --staged --no-errors-on-unmatched; then
+  echo "pre-commit: staged files fail the lint or format check. Run: npm run format — then stage the result and fix what it could not." >&2
+  exit 1
+fi
