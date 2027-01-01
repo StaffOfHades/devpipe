@@ -3,6 +3,9 @@ import { stageDefinitionByName, type PipelineStageDefinition, type StageName } f
 
 export type PipelineNodeName = Exclude<StageName, "tickets"> | "validate";
 
+// The nodes a full run walks, in order — not every node name. web-research is absent on
+// purpose: a bench stage, reached only by a NEEDS-WEB loop-back or a --stages list, so it is
+// never walked, tier-skipped or resumed --from.
 export const pipelineNodeNames: PipelineNodeName[] = [
   "plan",
   "research",
