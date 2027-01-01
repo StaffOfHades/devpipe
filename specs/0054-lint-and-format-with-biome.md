@@ -1,7 +1,7 @@
 ---
 type: feature-summary
 title: Lint and format with Biome
-description: "Biome checks lint rules, format and import order over src/, test/ and scripts/; npm run lint is a CI step and a validate command, npm run format writes the fixes, and the three folders are reformatted once at 140 columns."
+description: "Biome checks lint rules, format and import order over src/, test/ and scripts/; npm run lint is a CI step, npm run format writes the fixes, and the three folders are reformatted once at 140 columns."
 tags: [tooling, lint, format, ci]
 generated:
   by: claude-code
@@ -23,11 +23,11 @@ DECIDED: Biome, one exact-pinned dev dependency with no transitive packages, doe
 DECIDED: scope is `src/`, `test/` and `scripts/`. Markdown, JSON, prompts, skills and eval fixtures stay as written — prompt text is behavior, fixtures are eval input.
 DECIDED: line width 140, spaces, double quotes — the owner's choice from a measurement on the tree. Lines added and removed: 11600 and 3100 at 100, 5900 and 1800 at 120, 2800 and 1300 at 140, 1600 and 1700 at 160; from 160 up the formatter joins hand-wrapped code.
 DECIDED: the recommended rule preset, three rules off — `noControlCharactersInRegex` (ANSI stripping is the point of those patterns), `noAssignInExpressions` (`??=` initialisation on a read is an idiom here), `useTemplate` (concatenation is a style choice).
-DECIDED: `npm run lint` is `biome ci` — writes nothing, fails on an error; `npm run format` is `biome check --write`. CI runs lint first.
-DECIDED: `npm run lint` is the first of `.devpipe.json` `validationCommands`. A stage that skips `npm run format` fails validate and gets the report on its retry.
+DECIDED: `npm run lint` is `biome ci --error-on-warnings` — writes nothing; `npm run format` is `biome check --write`. CI runs lint first. Warnings fail: unused imports, variables and parameters are warnings in the recommended preset, and `biome ci` alone exits 0 on them.
+DECIDED: `npm run lint` is not one of `.devpipe.json` `validationCommands` (review of #96, 2027-01-01). The tdd red check at implement's entry runs every validation command: tdd's test files are not formatter output and its Bash-made changes are set aside, so the marked run would halt; at 140 columns Biome moves a long declaration's `{ todo: true }` off the declaration line, where the marker parser does not count it; and the unmarked rerun would read a format failure as red. Lint joins the gate with #95.
 DECIDED: `.githooks/pre-commit`, opt-in by copy like post-merge, refuses a commit whose staged files fail the check. No husky or lefthook: both run hook definitions from the checked-out tree, which the post-merge hook already rules out, and a shell file needs no dependency.
-DECIDED: the hook checks and never rewrites — a formatting hook restages whole files, unstaged hunks included.
-DECIDED: the hook does not cover devpipe runs. Checkpoint commits pass `--no-verify` so a target repository's hooks cannot break the audit trail; inside a run the validate gate is the enforcement.
+DECIDED: the hook checks and never rewrites — a formatting hook restages whole files, unstaged hunks included. Biome reads staged files from disk, so a staged file with unstaged changes is refused: what is checked is what is committed.
+DECIDED: the hook does not cover devpipe runs. Checkpoint commits pass `--no-verify` so a target repository's hooks cannot break the audit trail; for a run's change CI is the check until #95.
 DECIDED: the reformat is its own commit, listed in `.git-blame-ignore-revs`.
 
 ## Behavior that shifted
@@ -39,16 +39,17 @@ DECIDED: the reformat is its own commit, listed in `.git-blame-ignore-revs`.
 
 - `biome.json` — new.
 - `package.json`, `package-lock.json` — `@biomejs/biome`, the `lint` and `format` scripts.
-- `.github/workflows/test.yml`, `.devpipe.json` — the lint step, the validate command.
+- `.github/workflows/test.yml` — the lint step.
 - `.githooks/pre-commit`, `.git-blame-ignore-revs` — new.
 - `src/`, `test/`, `scripts/` — 131 files reformatted, imports sorted.
 - `AGENTS.md`, `README.md` — the file map line, the two commands.
 
 ## Verification
 
-- 2027-01-01, by hand: the pre-commit hook passes a clean staged set and refuses a staged, badly formatted file.
+- 2027-01-01, by hand: the pre-commit hook passes a clean staged set, refuses a staged, badly formatted file, a staged file carrying only a warning, and an unformatted staged blob whose working copy was formatted.
+- 2027-01-01, live: the CI lint step passed on pull request #96.
 - 2027-01-01, unit: `npm run lint` clean over 146 files; `npm run test:coverage` green, 586 tests, after the reformat and the hand edits.
 
 ## Untested
 
-- 2027-01-01: the CI step has not run on GitHub; no devpipe run has been made on the reformatted tree, so lint as a validate command is unexercised.
+- 2027-01-01: no devpipe run has been made on the reformatted tree.

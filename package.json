@@ -29,7 +29,7 @@
     "pipeline": "node dist/index.js",
     "test": "npm run build && node --test \"test/**/*.test.mjs\"",
     "test:coverage": "node scripts/coverage.mjs",
-    "lint": "biome ci",
+    "lint": "biome ci --error-on-warnings",
     "format": "biome check --write"
   },
   "dependencies": {
