@@ -1,9 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
@@ -29,11 +29,14 @@ test("a setup command killed by a signal throws RunInterruptedError, not `worktr
   const worktreeDirectory = mkdtempSync(join(tmpdir(), "devpipe-interrupted-setup-"));
   writeFileSync(join(worktreeDirectory, ".devpipe.json"), JSON.stringify({ setupCommands: ["kill -INT $$"] }));
 
-  assert.throws(() => runWorktreeSetupCommands(worktreeDirectory), (error) => {
-    assertInterruptedBy("SIGINT")(error);
-    assert.doesNotMatch(error.message, /worktree setup failed/);
-    return true;
-  });
+  assert.throws(
+    () => runWorktreeSetupCommands(worktreeDirectory),
+    (error) => {
+      assertInterruptedBy("SIGINT")(error);
+      assert.doesNotMatch(error.message, /worktree setup failed/);
+      return true;
+    },
+  );
 });
 
 test("validation and red-check commands killed by a signal throw RunInterruptedError instead of recording a result", async () => {
@@ -78,7 +81,9 @@ function interruptibleCheckout({ setupCommand, resumable }) {
   const fakeClaudePath = join(scratchDirectory, "fake-claude");
   const stageStartedPath = join(scratchDirectory, "stage-started");
   const fakeClaudePidPath = join(scratchDirectory, "fake-claude.pid");
-  writeFileSync(fakeClaudePath, `#!/bin/sh\necho $$ > "${fakeClaudePidPath}"\ntouch "${stageStartedPath}"\nexec sleep 30\n`, { mode: 0o755 });
+  writeFileSync(fakeClaudePath, `#!/bin/sh\necho $$ > "${fakeClaudePidPath}"\ntouch "${stageStartedPath}"\nexec sleep 30\n`, {
+    mode: 0o755,
+  });
   return {
     checkoutDirectory,
     scratchDirectory,
@@ -143,11 +148,18 @@ async function interruptDevpipe(fixture, commandArguments, { readyPath, signalNa
 
 function runLogLines(runLogPath) {
   if (!existsSync(runLogPath)) return [];
-  return readFileSync(runLogPath, "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
+  return readFileSync(runLogPath, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line));
 }
 
 function assertOneInterruptLine(fixture, interruption, expectedOutcome, expectedSpecDirectoryName) {
-  assert.equal(typeof interruption.code, "number", `exited by signal ${interruption.signal}, not with a code:\n${interruption.combinedOutput}`);
+  assert.equal(
+    typeof interruption.code,
+    "number",
+    `exited by signal ${interruption.signal}, not with a code:\n${interruption.combinedOutput}`,
+  );
   assert.notEqual(interruption.code, 0);
   assert.ok(interruption.elapsedMs < 5000, `exit took ${interruption.elapsedMs} ms after the signal`);
   const loggedLines = runLogLines(fixture.runLogPath);

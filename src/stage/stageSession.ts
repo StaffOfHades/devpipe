@@ -1,6 +1,6 @@
-import { runHeadlessSession, type AgentSessionOptions, type StageTokenUsage } from "../agent/agentSession.js";
+import { type AgentSessionOptions, runHeadlessSession, type StageTokenUsage } from "../agent/agentSession.js";
 import { buildStageHooks } from "./hooks.js";
-import { stageEffortLevel, stageToolSet, type PipelineStageDefinition } from "./stages.js";
+import { type PipelineStageDefinition, stageEffortLevel, stageToolSet } from "./stages.js";
 
 export interface StageRunResult {
   stageName: string;
@@ -32,13 +32,7 @@ export function stageSessionOptions(
     tools: stageToolSet(stageDefinition),
     permissionMode: "acceptEdits",
     settingSources: ["project"],
-    hooks: buildStageHooks(
-      stageDefinition.stageName,
-      workingDirectory,
-      specDirectory,
-      stageDefinition.writeScope,
-      gitCheckpointEnabled,
-    ),
+    hooks: buildStageHooks(stageDefinition.stageName, workingDirectory, specDirectory, stageDefinition.writeScope, gitCheckpointEnabled),
   };
 }
 

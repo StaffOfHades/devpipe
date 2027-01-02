@@ -1,18 +1,18 @@
 import { UsageLimitReachedError } from "../agent/claudeCli.js";
-import type { StageRunResult } from "../stage/stageSession.js";
-import { writeSpecFile } from "../specification/specRepository.js";
-import type { RunLogTicketContext } from "../run/runLog.js";
 import { letPendingSignalArrive, rethrowRunInterruption } from "../platform/runInterruption.js";
-import { ticketSummaryFileName } from "../specification/specFileNames.js";
 import {
-  askTicketSummary as askTicketSummaryModel,
+  type askTicketSummary as askTicketSummaryModel,
   ticketSummaryModelIdentifier,
-  ticketSummaryPrompt,
   ticketSummaryPercentLimit,
+  ticketSummaryPrompt,
   ticketSummaryRatio,
   ticketSummaryStepName,
   ticketSummaryWithinLimit,
 } from "../routing/ticketSummary.js";
+import type { RunLogTicketContext } from "../run/runLog.js";
+import { ticketSummaryFileName } from "../specification/specFileNames.js";
+import { writeSpecFile } from "../specification/specRepository.js";
+import type { StageRunResult } from "../stage/stageSession.js";
 
 interface TicketSummaryStepInput {
   issueMarkdown: string;

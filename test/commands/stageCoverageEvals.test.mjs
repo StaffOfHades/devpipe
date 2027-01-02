@@ -1,12 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
 import { installFakeStageClaude } from "../helpers/fakeStageClaude.mjs";
+import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
 
 // #86: the task keys and the seeds behind the research, NEEDS-WEB, implement-retry and tickets
 // evals. Loading, seeding and the tickets entry's pinned path are free; what the stages then
@@ -24,8 +24,10 @@ function tasksDirectory(tasks, documents = {}) {
   mkdirSync(join(evalsDirectory, "fixtures", "calculator"), { recursive: true });
   mkdirSync(join(evalsDirectory, "documents"));
   mkdirSync(join(evalsDirectory, "tasks"));
-  for (const [documentName, documentText] of Object.entries(documents)) writeFileSync(join(evalsDirectory, "documents", documentName), documentText);
-  for (const [evalName, task] of Object.entries(tasks)) writeFileSync(join(evalsDirectory, "tasks", `${evalName}.json`), JSON.stringify(task));
+  for (const [documentName, documentText] of Object.entries(documents))
+    writeFileSync(join(evalsDirectory, "documents", documentName), documentText);
+  for (const [evalName, task] of Object.entries(tasks))
+    writeFileSync(join(evalsDirectory, "tasks", `${evalName}.json`), JSON.stringify(task));
   return join(evalsDirectory, "tasks");
 }
 
@@ -69,15 +71,27 @@ test("a malformed or misplaced retryContextFile fails at load naming the problem
   const loading = (task) => () => loadEvalDefinitions(tasksDirectory({ retry: task }));
   assert.throws(loading(retryTask({ retryContextFile: "" })), /retry\.json: retryContextFile must be a non-empty string, got ""/);
   assert.throws(loading(retryTask({ retryContextFile: 7 })), /retry\.json: retryContextFile must be a non-empty string, got 7/);
-  assert.throws(loading(retryTask({ manualStages: ["implement", "review"] })), /retryContextFile requires manualStages \["implement"\], got \["implement","review"\]/);
+  assert.throws(
+    loading(retryTask({ manualStages: ["implement", "review"] })),
+    /retryContextFile requires manualStages \["implement"\], got \["implement","review"\]/,
+  );
   assert.throws(loading(retryTask({ manualStages: ["research"] })), /retryContextFile requires manualStages \["implement"\]/);
   assert.throws(loading(retryTask({ manualStages: undefined })), /retryContextFile requires manualStages \["implement"\], got undefined/);
   assert.throws(loading(retryTask({ specDirectoryName: undefined })), /retryContextFile requires specDirectoryName/);
   assert.throws(
-    loading({ kind: "router", fixture: "calculator", taskDescription: "Add clamp.", expectedTier: "trivial", retryContextFile: "validation.md" }),
+    loading({
+      kind: "router",
+      fixture: "calculator",
+      taskDescription: "Add clamp.",
+      expectedTier: "trivial",
+      retryContextFile: "validation.md",
+    }),
     /unknown key "retryContextFile" for a router task/,
   );
-  assert.throws(() => loadEvalDefinitions(tasksDirectory({ retry: ticketsTask({ retryContextFile: "validation.md" }) }, planDocument)), /unknown key "retryContextFile" for a tickets task/);
+  assert.throws(
+    () => loadEvalDefinitions(tasksDirectory({ retry: ticketsTask({ retryContextFile: "validation.md" }) }, planDocument)),
+    /unknown key "retryContextFile" for a tickets task/,
+  );
 });
 
 test("a tickets task loads with its pin and document; --kind tickets selects it alone", async () => {
@@ -92,15 +106,27 @@ test("a tickets task loads with its pin and document; --kind tickets selects it 
     loadEvalDefinitions(directory, { kind: "stage" }).map((stageDefinition) => stageDefinition.evalName),
     ["stage"],
   );
-  assert.throws(() => loadEvalDefinitions(directory, { onlyEvalName: "breakdown", kind: "stage" }), /breakdown is a tickets eval, excluded by --kind stage/);
+  assert.throws(
+    () => loadEvalDefinitions(directory, { onlyEvalName: "breakdown", kind: "stage" }),
+    /breakdown is a tickets eval, excluded by --kind stage/,
+  );
 });
 
 test("malformed tickets tasks fail at load: no document, a missing one, no pin, a pipeline key, documentFile on a stage task", async () => {
   const { loadEvalDefinitions } = await import(evalsModulePath);
   const loading = (task) => () => loadEvalDefinitions(tasksDirectory({ breakdown: task }, planDocument));
-  assert.throws(loading(ticketsTask({ documentFile: undefined })), /breakdown\.json: documentFile must be a non-empty string, got undefined/);
-  assert.throws(loading(ticketsTask({ documentFile: "documents/absent.md" })), /breakdown\.json: documentFile "documents\/absent\.md" not found/);
-  assert.throws(loading(ticketsTask({ complexityTier: undefined })), /breakdown\.json: complexityTier must be one of trivial\/standard\/deep, got undefined/);
+  assert.throws(
+    loading(ticketsTask({ documentFile: undefined })),
+    /breakdown\.json: documentFile must be a non-empty string, got undefined/,
+  );
+  assert.throws(
+    loading(ticketsTask({ documentFile: "documents/absent.md" })),
+    /breakdown\.json: documentFile "documents\/absent\.md" not found/,
+  );
+  assert.throws(
+    loading(ticketsTask({ complexityTier: undefined })),
+    /breakdown\.json: complexityTier must be one of trivial\/standard\/deep, got undefined/,
+  );
   assert.throws(loading(ticketsTask({ complexityTier: "huge" })), /complexityTier must be one of trivial\/standard\/deep, got "huge"/);
   assert.throws(loading(ticketsTask({ expectedOutcomePrefix: undefined })), /expectedOutcomePrefix must be a non-empty string/);
   assert.throws(loading(ticketsTask({ manualStages: ["tickets"] })), /unknown key "manualStages" for a tickets task/);
@@ -168,7 +194,11 @@ test("the new seeds start where their notes say: a green registry, a red clamp w
   for (const artifactName of ["requirements.md", "research.md", "solution.md", "implementation-notes.md"]) {
     assert.ok(existsSync(join(retrySpecDirectory, artifactName)), `the retry prompt reads ${artifactName}`);
   }
-  assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: retryCopy }).toString(), "", "the seed is committed: the tests check diffs against it");
+  assert.equal(
+    execFileSync("git", ["status", "--porcelain"], { cwd: retryCopy }).toString(),
+    "",
+    "the seed is committed: the tests check diffs against it",
+  );
 
   const ticketsDefinition = committedDefinition("tickets-links-parent-and-related");
   const ticketsCopy = seedEvalRepository(ticketsDefinition);
@@ -191,9 +221,17 @@ test("the tickets eval's checks pass on a linked breakdown and fail on a flat on
   };
   assert.equal(failingCheckCount(linkedBreakdown), 0);
   assert.equal(failingCheckCount(linkedBreakdown.replace(/PARENT:.*\n/, "")), 1, "no PARENT: line");
-  assert.equal(failingCheckCount(linkedBreakdown.replace(/PARENT:.*\n/, "PARENT: Some ticket nobody wrote\n")), 1, "a PARENT: naming no section");
+  assert.equal(
+    failingCheckCount(linkedBreakdown.replace(/PARENT:.*\n/, "PARENT: Some ticket nobody wrote\n")),
+    1,
+    "a PARENT: naming no section",
+  );
   assert.equal(failingCheckCount(linkedBreakdown.replace("Body of the replay ticket.\n", "")), 1, "a section holding only marker lines");
-  assert.equal(failingCheckCount(linkedBreakdown.replace("RELATES: #42", "RELATES: Replay a recorded entry")), 1, "the related issue dropped");
+  assert.equal(
+    failingCheckCount(linkedBreakdown.replace("RELATES: #42", "RELATES: Replay a recorded entry")),
+    1,
+    "the related issue dropped",
+  );
   assert.equal(failingCheckCount(`${linkedBreakdown}CREATED: #7 https://example.com/issues/7\n`), 1, "a CREATED: line");
   assert.equal(failingCheckCount(linkedBreakdown.split("## TICKET: Replay")[0]), 2, "one section: too few, and no parent");
 });
@@ -210,11 +248,20 @@ test("the retry eval's notes checks pass on a superseding decision and fail on u
     writeFileSync(notesPath, notesText);
     return notesChecks.filter((checkCommand) => !shellCheckPasses(checkCommand, repositoryCopyPath)).length;
   };
-  const supersedingLine = "DECIDED: clamp returns the bounded value unrounded — supersedes the Math.round decision; AC-1 keeps a value inside the range unchanged\n";
+  const supersedingLine =
+    "DECIDED: clamp returns the bounded value unrounded — supersedes the Math.round decision; AC-1 keeps a value inside the range unchanged\n";
   assert.equal(failingCheckCount(seededNotes), 1, "untouched notes: no new DECIDED: line");
   assert.equal(failingCheckCount(seededNotes + supersedingLine), 0);
-  assert.equal(failingCheckCount(seededNotes.replace(/^DECIDED: clamp rounds.*\n/m, `- ${supersedingLine}`)), 0, "the wrong decision rewritten in place, as a bullet");
-  assert.equal(failingCheckCount(seededNotes.replace(/^DECIDED: no bounds-order check.*\n/m, "") + supersedingLine), 1, "a sound decision dropped");
+  assert.equal(
+    failingCheckCount(seededNotes.replace(/^DECIDED: clamp rounds.*\n/m, `- ${supersedingLine}`)),
+    0,
+    "the wrong decision rewritten in place, as a bullet",
+  );
+  assert.equal(
+    failingCheckCount(seededNotes.replace(/^DECIDED: no bounds-order check.*\n/m, "") + supersedingLine),
+    1,
+    "a sound decision dropped",
+  );
   // The review's case (PR #91): the wrong decision left standing beside an unrelated new one.
   assert.equal(
     failingCheckCount(`${seededNotes}DECIDED: the seeded tests stay as written — the failing one asserts AC-1 correctly\n`),
@@ -226,7 +273,11 @@ test("the retry eval's notes checks pass on a superseding decision and fail on u
     0,
     "a superseding line that names no rounding",
   );
-  assert.equal(failingCheckCount(`${seededNotes}${supersedingLine}\nSecond attempt: removed the rounding after validation failed.\n`), 1, "an account of attempts");
+  assert.equal(
+    failingCheckCount(`${seededNotes}${supersedingLine}\nSecond attempt: removed the rounding after validation failed.\n`),
+    1,
+    "an account of attempts",
+  );
 });
 
 test("the tickets entry runs pinned and headless with no tracker and no router call, and logs its run", async () => {
@@ -255,10 +306,16 @@ test("the tickets entry runs pinned and headless with no tracker and no router c
   assert.equal(sessions[0].model, modelForStageAtTier("tickets", "deep"));
   assert.match(sessions[0].systemPrompt, /^You are a ticket-breakdown analyst/);
   assert.match(sessions[0].userPrompt, /docs\/plan\.md\. Break it down/);
-  const [runLogLine] = readFileSync(runLogPath, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  const [runLogLine] = readFileSync(runLogPath, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
   assert.equal(runLogLine.outcome, "tickets: proposed 0");
   assert.equal(runLogLine.complexityTier, "deep");
-  assert.deepEqual(runLogLine.stages.map((stage) => stage.stageName), ["tickets"]);
+  assert.deepEqual(
+    runLogLine.stages.map((stage) => stage.stageName),
+    ["tickets"],
+  );
   assert.equal(readFileSync(join(repositoryDirectory, "docs", "complexity.md"), "utf8"), "COMPLEXITY: deep\nSource: pinned\n");
 });
 
@@ -274,7 +331,11 @@ test("the research eval's checks need a line reference for each seeded file, in 
     "# Research\n\n- `src/calculator.js:20` power is the last export.\n- src/operations.js:4 lists every function by name.\n" +
     "- `test/operations.test.js` (lines 6-8) fails when an export is missing from the table.\n- test/calculator.test.js holds one test per behavior.\n";
   assert.equal(failingCheckCount(thoroughResearch), 0);
-  assert.equal(failingCheckCount(thoroughResearch.replace("src/operations.js:4", "src/operations.js")), 1, "the table named without a line");
+  assert.equal(
+    failingCheckCount(thoroughResearch.replace("src/operations.js:4", "src/operations.js")),
+    1,
+    "the table named without a line",
+  );
   assert.equal(failingCheckCount(thoroughResearch.replace(/- `test\/operations.*\n/, "")), 1, "the table's test never found");
   assert.equal(
     failingCheckCount("# Research\n\n- src/calculator.js:1 clamp goes here.\n- test/calculator.test.js:3 tests go here.\n"),
@@ -295,8 +356,17 @@ test("the NEEDS-WEB eval's release check accepts 20.0.0, or 20 beside Node or >=
     return definition.checkCommands.filter((checkCommand) => !shellCheckPasses(checkCommand, repositoryCopyPath)).length;
   };
   const webAnswer = "# Web research\n\nThe test runner is stable since v20.0.0 — https://nodejs.org/api/test.html\n";
-  const traverseLine = "- 2026-12-27T00:00:00.000Z traverse research→web-research · edge 1 · run 1 · model m · trigger NEEDS-WEB: which release?\n";
-  for (const release of ["Node.js 20.", "v20.0.0", "20.0.0, released 2023-04-18", ">=20", ">= 20.0", "Node 20.0", "Node.js release v20, the first stable one"]) {
+  const traverseLine =
+    "- 2026-12-27T00:00:00.000Z traverse research→web-research · edge 1 · run 1 · model m · trigger NEEDS-WEB: which release?\n";
+  for (const release of [
+    "Node.js 20.",
+    "v20.0.0",
+    "20.0.0, released 2023-04-18",
+    ">=20",
+    ">= 20.0",
+    "Node 20.0",
+    "Node.js release v20, the first stable one",
+  ]) {
     assert.equal(failingCheckCount(`DECIDED: engines.node is ${release}`, webAnswer, traverseLine), 0, release);
     assert.equal(failingCheckCount(`- **DECIDED:** engines.node is ${release}`, webAnswer, traverseLine), 0, `bulleted ${release}`);
   }
@@ -321,11 +391,23 @@ test("the NEEDS-WEB eval's release check accepts 20.0.0, or 20 beside Node or >=
   // The review's case (PR #91): a wrong release in both documents, each citing a v20 docs URL.
   const wrongWebAnswer = "# Web research\n\nStable since 18.1.0 — https://nodejs.org/docs/latest-v20.x/api/test.html, read December 20.\n";
   assert.equal(
-    failingCheckCount("DECIDED: engines.node is >=18.1.0 — https://nodejs.org/docs/latest-v20.x/api/test.html", wrongWebAnswer, traverseLine),
+    failingCheckCount(
+      "DECIDED: engines.node is >=18.1.0 — https://nodejs.org/docs/latest-v20.x/api/test.html",
+      wrongWebAnswer,
+      traverseLine,
+    ),
     2,
     "a wrong release beside a v20 URL, in both documents",
   );
-  assert.equal(failingCheckCount("engines.node is v20.0.0, from memory", webAnswer, traverseLine), 1, "the release outside a DECIDED: line");
+  assert.equal(
+    failingCheckCount("engines.node is v20.0.0, from memory", webAnswer, traverseLine),
+    1,
+    "the release outside a DECIDED: line",
+  );
   assert.equal(failingCheckCount("DECIDED: engines.node is v20.0.0", webAnswer, ""), 1, "no round recorded: the stage never asked");
-  assert.equal(failingCheckCount("DECIDED: engines.node is v20.0.0", "# Web research\n\nStable since v20.0.0.\n", traverseLine), 1, "an answer with no source URL");
+  assert.equal(
+    failingCheckCount("DECIDED: engines.node is v20.0.0", "# Web research\n\nStable since v20.0.0.\n", traverseLine),
+    1,
+    "an answer with no source URL",
+  );
 });

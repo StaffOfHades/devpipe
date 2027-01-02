@@ -1,10 +1,10 @@
 import { resolveRetryStep } from "../routing/router.js";
-import { readSpecArtifact } from "../specification/specRepository.js";
-import { reviewFileName } from "../specification/specFileNames.js";
 import { reviewMapHaltCondition } from "../specification/reviewMap.js";
-import { reviewVerdict, type ReviewVerdict } from "../specification/specMarkers.js";
+import { reviewFileName } from "../specification/specFileNames.js";
+import { type ReviewVerdict, reviewVerdict } from "../specification/specMarkers.js";
+import { readSpecArtifact } from "../specification/specRepository.js";
+import { haltPipeline, issueResumeFlagsOf } from "./halt.js";
 import type { PipelineNodeName } from "./nodes.js";
-import { issueResumeFlagsOf, haltPipeline } from "./halt.js";
 
 export interface ReviewMapHaltDecision {
   haltReason: string;
@@ -16,10 +16,7 @@ export interface ReviewMapHaltDecision {
 // The AC8 halts run after the verdict gate and before its edge, pre-empting another implement
 // round. Resuming at the node the verdict would have chosen is the human's go-ahead; only a
 // missing tier 1 file needs the review itself rerun.
-export function reviewMapHaltDecision(
-  specDirectory: string,
-  verdict: ReviewVerdict,
-): ReviewMapHaltDecision | undefined {
+export function reviewMapHaltDecision(specDirectory: string, verdict: ReviewVerdict): ReviewMapHaltDecision | undefined {
   const haltCondition = reviewMapHaltCondition(specDirectory);
   if (!haltCondition) return undefined;
   const { haltReason, detailLines } = haltCondition;
@@ -28,9 +25,7 @@ export function reviewMapHaltDecision(
   return { haltReason, detailLines, resumeNode: "implement", retryContextFileName: reviewFileName };
 }
 
-export type ReviewGateResult =
-  | { haltOutcome: string; verdict?: undefined }
-  | { haltOutcome?: undefined; verdict: ReviewVerdict };
+export type ReviewGateResult = { haltOutcome: string; verdict?: undefined } | { haltOutcome?: undefined; verdict: ReviewVerdict };
 
 // The implement model the REQUEST_CHANGES edge would run next, for a map halt that pre-empts
 // the edge: a failed review still costs the rung it would have cost. A step that needs

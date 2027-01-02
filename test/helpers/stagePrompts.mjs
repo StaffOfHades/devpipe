@@ -36,7 +36,11 @@ export async function everyAgentStagePrompt() {
     ...specWritingPrompts.map(([promptName, promptText]) => [promptName, promptSpecDirectory, promptText]),
     ["merge-request buildPrompt", promptSpecDirectory, stageByName("merge-request").buildPrompt(promptSpecDirectory, "task")],
     ["tickets buildPrompt", promptDocumentDirectory, stageByName("tickets").buildPrompt(promptDocumentDirectory, planDocumentPath)],
-    ["tickets buildInteractivePrompt", promptDocumentDirectory, stageByName("tickets").buildInteractivePrompt(promptDocumentDirectory, planDocumentPath)],
+    [
+      "tickets buildInteractivePrompt",
+      promptDocumentDirectory,
+      stageByName("tickets").buildInteractivePrompt(promptDocumentDirectory, planDocumentPath),
+    ],
     ["standalone review", promptReviewWorkspace, buildStandaloneReviewPrompt(promptReviewWorkspace, "origin/main", false)],
   ];
 }

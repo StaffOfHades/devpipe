@@ -1,8 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { markdownSection } from "../helpers/fakeTrackerCli.mjs";
 
@@ -78,9 +78,18 @@ test("--kind summary selects only summary evals, and the other kinds exclude the
   const { takeChoiceFlag } = await import(commandLineModulePath);
   const { evalKinds } = await import(evalsModulePath);
   const directory = tasksDirectory({ "a-stage": stageTask, "b-router": routerTask, "c-summary": summaryTask() });
-  assert.deepEqual(loadEvalDefinitions(directory, { kind: "summary" }).map((definition) => definition.evalName), ["c-summary"]);
-  assert.deepEqual(loadEvalDefinitions(directory, { kind: "router" }).map((definition) => definition.evalName), ["b-router"]);
-  assert.deepEqual(loadEvalDefinitions(directory, { kind: "stage" }).map((definition) => definition.evalName), ["a-stage"]);
+  assert.deepEqual(
+    loadEvalDefinitions(directory, { kind: "summary" }).map((definition) => definition.evalName),
+    ["c-summary"],
+  );
+  assert.deepEqual(
+    loadEvalDefinitions(directory, { kind: "router" }).map((definition) => definition.evalName),
+    ["b-router"],
+  );
+  assert.deepEqual(
+    loadEvalDefinitions(directory, { kind: "stage" }).map((definition) => definition.evalName),
+    ["a-stage"],
+  );
   assert.equal(takeChoiceFlag(["--kind", "summary"], "--kind", evalKinds), "summary");
 });
 
@@ -118,16 +127,26 @@ test("summary scoring fails a summary that leaves out a section, adds one, reord
   assert.deepEqual(scoreTicketSummary(withoutLinks, 1000, expectations).shapeProblems, ['no "Links worth following" section']);
   assert.equal(scoreTicketSummary(withoutLinks, 1000, expectations).passed, false);
   assert.deepEqual(ticketSummaryShapeProblems(`${keptText}\n## Notes\n\nNone.\n`), ['unexpected "Notes" section']);
-  assert.deepEqual(ticketSummaryShapeProblems(keptText.replace("## Decisions", "## Swap").replace("## Constraints", "## Decisions").replace("## Swap", "## Constraints")), [
-    "sections repeated or out of order",
+  assert.deepEqual(
+    ticketSummaryShapeProblems(
+      keptText.replace("## Decisions", "## Swap").replace("## Constraints", "## Decisions").replace("## Swap", "## Constraints"),
+    ),
+    ["sections repeated or out of order"],
+  );
+  assert.deepEqual(
+    ticketSummaryShapeProblems(
+      keptText.replace("## Links worth following\n\nNone.", "## Links worth following\n\nNone the record marks as important."),
+    ),
+    ['"Links worth following" says "None the record marks as important.", not "None."'],
+  );
+  assert.deepEqual(ticketSummaryShapeProblems(keptText.replace("## Constraints\n\nNone.", "## Constraints\n")), [
+    '"Constraints" is blank, not "None."',
   ]);
-  assert.deepEqual(ticketSummaryShapeProblems(keptText.replace("## Links worth following\n\nNone.", "## Links worth following\n\nNone the record marks as important.")), [
-    '"Links worth following" says "None the record marks as important.", not "None."',
-  ]);
-  assert.deepEqual(ticketSummaryShapeProblems(keptText.replace("## Constraints\n\nNone.", "## Constraints\n")), ['"Constraints" is blank, not "None."']);
   assert.deepEqual(ticketSummaryShapeProblems(`Here is the summary.\n${keptText}`), ["text before the first section"]);
   assert.deepEqual(
-    ticketSummaryShapeProblems(keptText.replace("## Decisions\n\nNone.", "## Decisions\n\n- None of the old proposals stand; the cap is 20.")),
+    ticketSummaryShapeProblems(
+      keptText.replace("## Decisions\n\nNone.", "## Decisions\n\n- None of the old proposals stand; the cap is 20."),
+    ),
     [],
     "a bullet that opens with None is content, not an empty section",
   );
@@ -136,15 +155,24 @@ test("summary scoring fails a summary that leaves out a section, adds one, reord
 test("a router task with ticketExtras rates the ticket followed by the extras; extras need a ticket and exclude a summary (owner, 2026-12-07)", async () => {
   const { loadEvalDefinitions, evalRouterInput } = await import(evalsModulePath);
   const ticket = { title: "Umbrella", body: "Work is in the children." };
-  const ticketExtras = "# Linked and child tickets of #1\n\n## child #2 — Fix a typo\n\nURL: https://github.com/example/calculator/issues/2\n\nFix it.\n";
-  const [extrasDefinition] = loadEvalDefinitions(tasksDirectory({ "router-extras": { ...routerTask, taskDescription: "", ticket, ticketExtras } }));
+  const ticketExtras =
+    "# Linked and child tickets of #1\n\n## child #2 — Fix a typo\n\nURL: https://github.com/example/calculator/issues/2\n\nFix it.\n";
+  const [extrasDefinition] = loadEvalDefinitions(
+    tasksDirectory({ "router-extras": { ...routerTask, taskDescription: "", ticket, ticketExtras } }),
+  );
   const [ticketDefinition] = loadEvalDefinitions(tasksDirectory({ "router-ticket": { ...routerTask, taskDescription: "", ticket } }));
   const extrasInput = evalRouterInput(extrasDefinition);
   assert.equal(extrasInput.ratedFileName, "issue.md + issue-extras.md");
   assert.equal(extrasInput.ticketMarkdown, `${evalRouterInput(ticketDefinition).ticketMarkdown.trimEnd()}\n\n${ticketExtras}`);
-  assert.throws(() => loadEvalDefinitions(tasksDirectory({ "router-extras-alone": { ...routerTask, ticketExtras } })), /router-extras-alone\.json.*ticket/);
   assert.throws(
-    () => loadEvalDefinitions(tasksDirectory({ "router-extras-summary": { ...routerTask, ticket, ticketExtras, ticketSummary: "## Goal\n\nx\n" } })),
+    () => loadEvalDefinitions(tasksDirectory({ "router-extras-alone": { ...routerTask, ticketExtras } })),
+    /router-extras-alone\.json.*ticket/,
+  );
+  assert.throws(
+    () =>
+      loadEvalDefinitions(
+        tasksDirectory({ "router-extras-summary": { ...routerTask, ticket, ticketExtras, ticketSummary: "## Goal\n\nx\n" } }),
+      ),
     /router-extras-summary\.json.*exclusive/,
   );
 });
@@ -154,7 +182,9 @@ test("a router task with ticketSummary rates the summary under `Ticket summary:`
   const { renderRouterPrompt } = await import(routerInputModulePath);
   const ticket = { title: "Tweak a message", body: "Rework every function's error contract." };
   const ticketSummary = "## Goal\n\nOne CalculatorError type across every function.\n";
-  const [summaryDefinition] = loadEvalDefinitions(tasksDirectory({ "router-summary": { ...routerTask, taskDescription: "", ticket, ticketSummary } }));
+  const [summaryDefinition] = loadEvalDefinitions(
+    tasksDirectory({ "router-summary": { ...routerTask, taskDescription: "", ticket, ticketSummary } }),
+  );
   const [ticketDefinition] = loadEvalDefinitions(tasksDirectory({ "router-ticket": { ...routerTask, taskDescription: "", ticket } }));
   const summaryInput = evalRouterInput(summaryDefinition);
   assert.equal(summaryInput.ratedFileName, "issue-summary.md");
@@ -179,8 +209,10 @@ test("the committed evals hold a summary eval whose kept phrases include a comme
     const issueText = readFileSync(join(fixtureDirectory, "issue.md"), "utf8");
     const extrasPath = join(fixtureDirectory, "issue-extras.md");
     const inputText = (issueText + (existsSync(extrasPath) ? readFileSync(extrasPath, "utf8") : "")).toLowerCase();
-    for (const phrase of definition.requiredPhrases) assert.ok(inputText.includes(phrase.toLowerCase()), `${definition.evalName}: "${phrase}" is in the input`);
-    for (const phrase of definition.forbiddenPhrases ?? []) assert.ok(!inputText.includes(phrase.toLowerCase()), `${definition.evalName}: "${phrase}" is not in the input`);
+    for (const phrase of definition.requiredPhrases)
+      assert.ok(inputText.includes(phrase.toLowerCase()), `${definition.evalName}: "${phrase}" is in the input`);
+    for (const phrase of definition.forbiddenPhrases ?? [])
+      assert.ok(!inputText.includes(phrase.toLowerCase()), `${definition.evalName}: "${phrase}" is not in the input`);
     const commentsText = (markdownSection(issueText, "Comments") ?? "").toLowerCase();
     assert.ok(
       definition.requiredPhrases.some((phrase) => commentsText.includes(phrase.toLowerCase())),
@@ -189,5 +221,8 @@ test("the committed evals hold a summary eval whose kept phrases include a comme
     assert.ok((definition.forbiddenPhrases ?? []).length >= 1, `${definition.evalName}: checks for invention`);
   }
   const routerDefinitions = loadEvalDefinitions(join(evalsRoot, "tasks"), { kind: "router" });
-  assert.ok(routerDefinitions.some((definition) => typeof definition.ticketSummary === "string"), "a summary-shaped router eval");
+  assert.ok(
+    routerDefinitions.some((definition) => typeof definition.ticketSummary === "string"),
+    "a summary-shaped router eval",
+  );
 });

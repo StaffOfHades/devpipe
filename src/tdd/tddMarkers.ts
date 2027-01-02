@@ -62,7 +62,9 @@ export function strayNodeTodoLineNumbers(fileText: string, relativePath: string,
   return fileText
     .split("\n")
     .flatMap((lineText, lineIndex) =>
-      addedLineNumbers.has(lineIndex + 1) && !isJavascriptDeclarationLine(lineText) && nodeTodoPattern.test(lineText) ? [lineIndex + 1] : [],
+      addedLineNumbers.has(lineIndex + 1) && !isJavascriptDeclarationLine(lineText) && nodeTodoPattern.test(lineText)
+        ? [lineIndex + 1]
+        : [],
     );
 }
 
@@ -101,7 +103,10 @@ export function countTddMarkers(fileText: string, relativePath: string, markerKi
 export function countTestDeclarations(addedLineTexts: string[], relativePath: string): number {
   const language = testLanguageOf(relativePath);
   if (language === undefined) return 0;
-  return addedLineTexts.reduce((declarationTotal, lineText) => declarationTotal + countPatternMatches(lineText, declarationPatternSources[language]), 0);
+  return addedLineTexts.reduce(
+    (declarationTotal, lineText) => declarationTotal + countPatternMatches(lineText, declarationPatternSources[language]),
+    0,
+  );
 }
 
 // Strips markers from the given (1-based) lines only, so a pre-existing marker elsewhere in an

@@ -1,8 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 
 // specs/0031 AC5b: the router rates issue-summary.md when present, under a `Ticket summary:`
 // label, else issue.md (then issue-extras.md, owner 2026-12-07) under its capped head (routerTicketCharacterCap). Every rating names its file (`ratedFileName`,
@@ -86,7 +86,8 @@ test("without issue-summary.md the router rates issue.md's capped head under `Ti
 
 test("without issue-summary.md the router rates issue.md followed by issue-extras.md under `Ticket:`, and names both as the rated file (owner, 2026-12-07)", async () => {
   const { routerInputForRun, renderRouterPrompt } = await import(routerInputModulePath);
-  const extrasText = "# Linked and child tickets of #27\n\n## child #32 — Child task\n\nURL: https://github.com/owner/repo/issues/32\n\nBody of 32.\n";
+  const extrasText =
+    "# Linked and child tickets of #27\n\n## child #32 — Child task\n\nURL: https://github.com/owner/repo/issues/32\n\nBody of 32.\n";
   const specDirectory = specDirectoryWith({ "issue.md": issueText, "issue-extras.md": extrasText });
   const routerInput = routerInputForRun(taskText, specDirectory);
   assert.equal(renderRouterPrompt(routerInput), `Task: ${taskText}\n\nTicket:\n${issueText.trimEnd()}\n\n${extrasText}`);
@@ -104,9 +105,13 @@ test("without issue-summary.md the router rates issue.md followed by issue-extra
 test("the router reads only issue-extras.md's child sections: a linked ticket's body is left out, and extras without a child add nothing (owner, 2026-12-07)", async () => {
   const { routerInputForRun } = await import(routerInputModulePath);
   const titleLine = "# Linked and child tickets of #27\n";
-  const childSection = (number) => `\n## child #${number} — Child ${number}\n\nURL: https://github.com/owner/repo/issues/${number}\n\nBody of ${number}.\n`;
+  const childSection = (number) =>
+    `\n## child #${number} — Child ${number}\n\nURL: https://github.com/owner/repo/issues/${number}\n\nBody of ${number}.\n`;
   const linkedSection = "\n## blocked by #40 — Prerequisite\n\nURL: https://github.com/owner/repo/issues/40\n\nLong prerequisite body.\n";
-  const mixedDirectory = specDirectoryWith({ "issue.md": issueText, "issue-extras.md": titleLine + childSection(32) + linkedSection + childSection(33) });
+  const mixedDirectory = specDirectoryWith({
+    "issue.md": issueText,
+    "issue-extras.md": titleLine + childSection(32) + linkedSection + childSection(33),
+  });
   const mixedInput = routerInputForRun(taskText, mixedDirectory);
   assert.equal(mixedInput.ticketMarkdown, `${issueText.trimEnd()}\n\n${titleLine}${childSection(32)}${childSection(33)}`);
   assert.equal(mixedInput.ratedFileName, "issue.md + issue-extras.md");
@@ -134,11 +139,23 @@ test("a heading over a URL line inside a child's body does not cut the child sho
 
 test("childTicketSections reads what issueExtrasMarkdown writes for every relation it renders (owner, 2026-12-07)", async () => {
   const { childTicketSections, issueExtrasMarkdown, childTicketRelation } = await import("../../dist/tracker/tracker.js");
-  const fullTicket = (relation, reference, body) => ({ relation, reference, title: `Title ${reference}`, url: `https://example.com/${reference}`, body });
+  const fullTicket = (relation, reference, body) => ({
+    relation,
+    reference,
+    title: `Title ${reference}`,
+    url: `https://example.com/${reference}`,
+    body,
+  });
   const trackerTicket = {
     trackerType: "github",
     ticketReference: "#27",
-    ticketContext: { fullTickets: [fullTicket("blocked by", "#40", "Linked body."), fullTicket(childTicketRelation, "#32", "Child body."), fullTicket(childTicketRelation, "#33", "")] },
+    ticketContext: {
+      fullTickets: [
+        fullTicket("blocked by", "#40", "Linked body."),
+        fullTicket(childTicketRelation, "#32", "Child body."),
+        fullTicket(childTicketRelation, "#33", ""),
+      ],
+    },
   };
   const childText = childTicketSections(issueExtrasMarkdown(trackerTicket));
   assert.ok(childText.includes("Child body.") && childText.includes("#33"), childText);
@@ -169,10 +186,30 @@ test("a level-1, pinned or recorded decision rated no file: ratedFileName is nul
     throw new Error("router called");
   };
   const pinnedDirectory = specDirectoryWith({ "issue.md": issueText });
-  const pinnedDecision = await resolveComplexityTier(routerInputForRun(taskText, pinnedDirectory), pinnedDirectory, pinnedDirectory, [], "deep", routerMustNotRun);
-  assert.deepEqual(pinnedDecision, { complexityTier: "deep", source: "pinned", givenContextLevel: null, ratedFileName: null, selfReport: null });
+  const pinnedDecision = await resolveComplexityTier(
+    routerInputForRun(taskText, pinnedDirectory),
+    pinnedDirectory,
+    pinnedDirectory,
+    [],
+    "deep",
+    routerMustNotRun,
+  );
+  assert.deepEqual(pinnedDecision, {
+    complexityTier: "deep",
+    source: "pinned",
+    givenContextLevel: null,
+    ratedFileName: null,
+    selfReport: null,
+  });
   assert.equal(readFileSync(join(pinnedDirectory, "complexity.md"), "utf8"), "COMPLEXITY: deep\nSource: pinned\n");
-  const recordedDecision = await resolveComplexityTier(routerInputForRun(taskText, pinnedDirectory), pinnedDirectory, pinnedDirectory, [], undefined, routerMustNotRun);
+  const recordedDecision = await resolveComplexityTier(
+    routerInputForRun(taskText, pinnedDirectory),
+    pinnedDirectory,
+    pinnedDirectory,
+    [],
+    undefined,
+    routerMustNotRun,
+  );
   assert.equal(recordedDecision.source, "recorded");
   assert.strictEqual(runLogRouting(recordedDecision).ratedFileName, null);
 });

@@ -1,8 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { allowed, denied } from "../helpers/guardrailAssertions.mjs";
 
 const guardrailsModulePath = "../../dist/stage/guardrails.js";

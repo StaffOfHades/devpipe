@@ -3,10 +3,10 @@ import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { parseJsonRecord, stringField, type UnknownRecord } from "../platform/narrowing.js";
+import { archiveRootForRepository, worktreesRootForRepository } from "../platform/worktree.js";
 import { observationsFileName } from "../specification/specFileNames.js";
 import { commitSpecFile, specsDirectoryName, stageNameOfCheckpointCommit } from "../specification/specRepository.js";
-import { archiveRootForRepository, worktreesRootForRepository } from "../platform/worktree.js";
-import { parseJsonRecord, stringField, type UnknownRecord } from "../platform/narrowing.js";
 
 // The global observations log (specs/0028): append-only JSONL, and this module is its one
 // writer and its one reader, as runLog.ts is for runs.jsonl. A filed mark is a new line, so
@@ -242,9 +242,7 @@ export function harvestObservations(harvestOptions: HarvestObservationsOptions):
 
 export class ObserveError extends Error {}
 
-export type ObserveSpecTarget =
-  | { kind: "live"; specName: string; specDirectory: string }
-  | { kind: "log-only"; specName: string | null };
+export type ObserveSpecTarget = { kind: "live"; specName: string; specDirectory: string } | { kind: "log-only"; specName: string | null };
 
 function isPlainRunName(specName: string): boolean {
   return specName !== "" && !specName.startsWith(".") && !/[/\\]/.test(specName);
@@ -272,7 +270,11 @@ export function resolveObserveSpecTarget(repositoryPath: string, specName: strin
 // committed under a devpipe subject, so the next stage entry never announces it as a human edit
 // and harvest — computing the same content id — never logs it twice. Elsewhere the entry goes
 // to the log alone, its ordinal counted over the log so a repeated text gets a new id.
-export function recordHumanObservation(observationText: string, repositoryPath: string, specTarget: ObserveSpecTarget): ObservationLogEntry {
+export function recordHumanObservation(
+  observationText: string,
+  repositoryPath: string,
+  specTarget: ObserveSpecTarget,
+): ObservationLogEntry {
   if (/[\r\n]/.test(observationText)) throw new ObserveError("an observation is one line; the text contains a line break");
   let observationLogEntryId: string;
   if (specTarget.kind === "live") {
@@ -302,7 +304,9 @@ export function recordHumanObservation(observationText: string, repositoryPath: 
     text: observationText,
   };
   if (!appendObservationsLogLines([observationLogEntry])) {
-    throw new ObserveError(`the observation was not logged${specTarget.kind === "live" ? `; it stays in ${specTarget.specName}/${observationsFileName} for the next harvest` : ""}`);
+    throw new ObserveError(
+      `the observation was not logged${specTarget.kind === "live" ? `; it stays in ${specTarget.specName}/${observationsFileName} for the next harvest` : ""}`,
+    );
   }
   return observationLogEntry;
 }

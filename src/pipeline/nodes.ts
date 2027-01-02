@@ -1,5 +1,5 @@
 import { isOneOf } from "../platform/narrowing.js";
-import { stageDefinitionByName, type PipelineStageDefinition, type StageName } from "../stage/stages.js";
+import { type PipelineStageDefinition, type StageName, stageDefinitionByName } from "../stage/stages.js";
 
 export type PipelineNodeName = Exclude<StageName, "tickets"> | "validate";
 

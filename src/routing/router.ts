@@ -1,8 +1,8 @@
 import { runToolLessCall } from "../agent/agentSession.js";
 import { isOneOf } from "../platform/narrowing.js";
 import { loadPromptFile } from "../platform/prompts.js";
-import { parseRouterSelfReport, renderRouterPrompt, type RouterInput, type RouterSelfReport } from "./routerInput.js";
 import type { StageName } from "../stage/stages.js";
+import { parseRouterSelfReport, type RouterInput, type RouterSelfReport, renderRouterPrompt } from "./routerInput.js";
 
 export const complexityTiers = ["trivial", "standard", "deep"] as const;
 
@@ -15,12 +15,7 @@ export const opusModelIdentifier = "claude-opus-5-6";
 // never appear in stageModelTable, so no tier routes to it by default.
 export const fableModelIdentifier = "claude-fable-5-2";
 
-export const modelEscalationLadder = [
-  haikuModelIdentifier,
-  sonnetModelIdentifier,
-  opusModelIdentifier,
-  fableModelIdentifier,
-];
+export const modelEscalationLadder = [haikuModelIdentifier, sonnetModelIdentifier, opusModelIdentifier, fableModelIdentifier];
 
 export const routerModelIdentifier = haikuModelIdentifier;
 
@@ -89,18 +84,14 @@ export type EscalationDecision =
 // automatically, and no automatic step ever enters fable — anything further
 // halts the run for the human to approve via --implement-model. A starting
 // model off the ladder (a custom override) gets no automatic rungs at all.
-export function resolveEscalationStep(
-  currentModelIdentifier: string,
-  startingModelIdentifier: string,
-): EscalationDecision {
+export function resolveEscalationStep(currentModelIdentifier: string, startingModelIdentifier: string): EscalationDecision {
   const currentLadderIndex = modelEscalationLadder.indexOf(currentModelIdentifier);
   if (currentLadderIndex === -1 || currentLadderIndex === modelEscalationLadder.length - 1) {
     return { decision: "at-top" };
   }
   const nextModelIdentifier = modelEscalationLadder[currentLadderIndex + 1];
   const startingLadderIndex = modelEscalationLadder.indexOf(startingModelIdentifier);
-  const nextStepStaysWithinOneRungOfStart =
-    startingLadderIndex !== -1 && currentLadderIndex + 1 - startingLadderIndex <= 1;
+  const nextStepStaysWithinOneRungOfStart = startingLadderIndex !== -1 && currentLadderIndex + 1 - startingLadderIndex <= 1;
   if (!nextStepStaysWithinOneRungOfStart || nextModelIdentifier === fableModelIdentifier) {
     return { decision: "approval-required", nextModelIdentifier };
   }
@@ -119,15 +110,11 @@ export function resolveRetryStep(
   sameModelRetrySpent: boolean,
 ): RetryDecision {
   const escalationStep = resolveEscalationStep(currentModelIdentifier, startingModelIdentifier);
-  return escalationStep.decision === "approval-required" && !sameModelRetrySpent
-    ? { decision: "retry-same-model" }
-    : escalationStep;
+  return escalationStep.decision === "approval-required" && !sameModelRetrySpent ? { decision: "retry-same-model" } : escalationStep;
 }
 
 export function parseComplexityTier(routerOutput: string): ComplexityTier {
-  const complexityLine = routerOutput
-    .split("\n")
-    .find((line) => line.trimStart().startsWith("COMPLEXITY:"));
+  const complexityLine = routerOutput.split("\n").find((line) => line.trimStart().startsWith("COMPLEXITY:"));
   const tierCandidate = complexityLine?.split(":")[1]?.trim().toLowerCase();
   // Unparseable router output falls back to standard, not trivial: routing
   // is deliberately biased upward because an under-provisioned model that
@@ -203,10 +190,7 @@ export async function askRouter(
   return { answerText: resultText, costUsd, durationMs };
 }
 
-export async function classifyTaskComplexity(
-  routerInput: RouterInput,
-  workingDirectory: string,
-): Promise<ComplexityClassification> {
+export async function classifyTaskComplexity(routerInput: RouterInput, workingDirectory: string): Promise<ComplexityClassification> {
   const routerAnswer = await askRouter(routerInput, workingDirectory);
   return {
     complexityTier: parseComplexityTier(routerAnswer.answerText),

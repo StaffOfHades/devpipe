@@ -1,8 +1,6 @@
 import { isOneOf, keysOf } from "../platform/narrowing.js";
-import { complexityTiers, type ComplexityTier } from "../routing/router.js";
-import { pipelineStages } from "../stage/stages.js";
+import { type ComplexityTier, complexityTiers } from "../routing/router.js";
 import { requirementsRoutingState } from "../routing/tierResolution.js";
-import { readSpecArtifact } from "../specification/specRepository.js";
 import {
   requirementsFileName,
   researchFileName,
@@ -11,20 +9,18 @@ import {
   webResearchFileName,
 } from "../specification/specFileNames.js";
 import { extractMarkerLines, reviewVerdict } from "../specification/specMarkers.js";
-import { type LoopBackEdgeName, type PipelineNodeName, isPipelineNodeName, nodeAfter, pipelineNodeNames } from "./nodes.js";
+import { readSpecArtifact } from "../specification/specRepository.js";
+import { pipelineStages } from "../stage/stages.js";
 import {
   implementEntryHaltDecision,
   implementExitHaltDecision,
+  type NodeHaltDecision,
   planExitHaltDecision,
   solutionGateHaltDecision,
   tddEntryHaltDecision,
   tddExitHaltDecision,
   unansweredWebQuestions,
-  type NodeHaltDecision,
 } from "./gates.js";
-import { stageSkippedAtTier } from "./tierSkip.js";
-import { reviewGateBeforeVerdictEdge } from "./reviewGate.js";
-import type { ValidationOutcome } from "./validation.js";
 import {
   haltAtGate,
   haltAtLoopBackCap,
@@ -38,6 +34,10 @@ import {
   type TransitionHaltKind,
   type TransitionHaltSite,
 } from "./halt.js";
+import { isPipelineNodeName, type LoopBackEdgeName, nodeAfter, type PipelineNodeName, pipelineNodeNames } from "./nodes.js";
+import { reviewGateBeforeVerdictEdge } from "./reviewGate.js";
+import { stageSkippedAtTier } from "./tierSkip.js";
+import type { ValidationOutcome } from "./validation.js";
 
 // specs/0047: every transition of the pipeline is a row of one plain-data table, run by one
 // interpreter (transitionInterpreter.ts) for full and --stages runs. A row names its guard and
@@ -276,7 +276,8 @@ export const transitionGuards: {
     const reviewGate = reviewGateBeforeVerdictEdge(specDirectory, persistentResumeFlags, reviewGateImplementResumeFlags());
     return reviewGate.haltOutcome !== undefined ? { matchKind: "printed-halt", printedHaltOutcome: reviewGate.haltOutcome } : undefined;
   },
-  "review-approved": ({ specDirectory }) => (reviewVerdict(readSpecArtifact(specDirectory, reviewFileName)) === "APPROVE" ? plainMatch : undefined),
+  "review-approved": ({ specDirectory }) =>
+    reviewVerdict(readSpecArtifact(specDirectory, reviewFileName)) === "APPROVE" ? plainMatch : undefined,
   "review-requested-changes": ({ specDirectory }) => {
     const reviewText = readSpecArtifact(specDirectory, reviewFileName);
     if (reviewVerdict(reviewText) !== "REQUEST_CHANGES") return undefined;
@@ -301,7 +302,9 @@ export const transitionGuards: {
   // specs/0032: once per invocation. complexity.md's routing state decides what the pass does
   // (rate, bind a hand edit, or nothing).
   "requirements-rating-not-asked": ({ requirementsRoutingAsked, specDirectory, pinnedComplexityTier }) =>
-    requirementsRoutingAsked ? undefined : { matchKind: "routing", routingState: requirementsRoutingState(specDirectory, pinnedComplexityTier !== undefined) },
+    requirementsRoutingAsked
+      ? undefined
+      : { matchKind: "routing", routingState: requirementsRoutingState(specDirectory, pinnedComplexityTier !== undefined) },
   "requirements-rating-not-asked-after-from-node": ({ row, requirementsRoutingAsked, passedNodes, specDirectory, pinnedComplexityTier }) =>
     requirementsRoutingAsked || !passedNodes.has(row.fromNode)
       ? undefined
@@ -319,7 +322,9 @@ export function guardMatchKindsRowReads(row: UncheckedTransitionRow): readonly G
   if (row.phase === "routing") return ["routing"];
   if (row.outcome.kind === "loop-back") {
     if (row.traversal !== "immediate") return ["web-questions"];
-    return row.retryValidationReportHeading !== undefined || rewritesValidationReport(row.capHalt) ? ["validation-failure"] : triggerMatchKinds;
+    return row.retryValidationReportHeading !== undefined || rewritesValidationReport(row.capHalt)
+      ? ["validation-failure"]
+      : triggerMatchKinds;
   }
   if (row.outcome.kind !== "halt") return undefined;
   if (row.outcome.haltKind === "gate") return ["gate", "printed-halt"];
@@ -380,8 +385,14 @@ export function listedRunHonorsRetryContext(listedStages: readonly string[]): bo
 
 // Null when the flag is usable: with --from implement on a full run, or on a --stages list
 // that starts on implement, and only on a spec folder that can hold the file.
-export function retryContextRefusal(listedStages: readonly string[] | undefined, startNode: string | undefined, resumesSpec: boolean): string | undefined {
-  const honored = listedStages ? listedRunHonorsRetryContext(listedStages) : isPipelineNodeName(startNode) && transitionNodes[startNode].retriesOnFailureReport === true;
+export function retryContextRefusal(
+  listedStages: readonly string[] | undefined,
+  startNode: string | undefined,
+  resumesSpec: boolean,
+): string | undefined {
+  const honored = listedStages
+    ? listedRunHonorsRetryContext(listedStages)
+    : isPipelineNodeName(startNode) && transitionNodes[startNode].retriesOnFailureReport === true;
   if (!honored) return "--retry-context only applies when resuming with --from implement, or with a --stages list that starts on implement";
   if (!resumesSpec) return "--retry-context names a file in the run's spec folder, so it requires --spec";
   return undefined;
@@ -439,7 +450,12 @@ function gateRow(fromNode: PipelineNodeName, phase: "entry" | "exit", guard: Tra
 function webResearchRows(emitterNode: "plan" | "research", questionDocument: string): TransitionRow[] {
   const edgeName = `${emitterNode}→web-research` as const;
   const capReasonPrefix = `NEEDS-WEB lines remain in ${questionDocument} — `;
-  const markerRow = { fromNode: emitterNode, phase: "marker", guard: "unanswered-web-questions", retryContextFile: webResearchFileName } as const;
+  const markerRow = {
+    fromNode: emitterNode,
+    phase: "marker",
+    guard: "unanswered-web-questions",
+    retryContextFile: webResearchFileName,
+  } as const;
   return [
     {
       ...markerRow,
@@ -469,7 +485,13 @@ function webResearchRows(emitterNode: "plan" | "research", questionDocument: str
 // persistent flags carry only a human's override, so after an escalation they would resume
 // on the routed model that already failed. --stages runs halt where a full run loops back.
 const validateEdgeRows: TransitionRow[] = [
-  { fromNode: "validate", phase: "edge", guard: "validation-passed", runModes: everyRunMode(), outcome: { kind: "advance", toNode: "review" } },
+  {
+    fromNode: "validate",
+    phase: "edge",
+    guard: "validation-passed",
+    runModes: everyRunMode(),
+    outcome: { kind: "advance", toNode: "review" },
+  },
   {
     fromNode: "validate",
     phase: "edge",
@@ -529,7 +551,13 @@ const validateEdgeRows: TransitionRow[] = [
 ];
 
 const reviewEdgeRows: TransitionRow[] = [
-  { fromNode: "review", phase: "edge", guard: "review-approved", runModes: everyRunMode(), outcome: { kind: "advance", toNode: "merge-request" } },
+  {
+    fromNode: "review",
+    phase: "edge",
+    guard: "review-approved",
+    runModes: everyRunMode(),
+    outcome: { kind: "advance", toNode: "merge-request" },
+  },
   {
     fromNode: "review",
     phase: "edge",
@@ -556,7 +584,14 @@ const reviewEdgeRows: TransitionRow[] = [
     phase: "edge",
     guard: "review-requested-changes",
     runModes: ["stages"],
-    outcome: { kind: "halt", haltKind: "retry-implement", haltReason: "review requested changes", resumeNode: "implement", resumeFlags: "persistent", retryContextFile: reviewFileName },
+    outcome: {
+      kind: "halt",
+      haltKind: "retry-implement",
+      haltReason: "review requested changes",
+      resumeNode: "implement",
+      resumeFlags: "persistent",
+      retryContextFile: reviewFileName,
+    },
   },
 ];
 
@@ -582,14 +617,16 @@ export const pipelineTransitionTable: TransitionRow[] = [
   ...complexityTiers.flatMap((complexityTier) =>
     pipelineNodeNames
       .filter((nodeName) => stageSkippedAtTier(nodeName, complexityTier))
-      .map((nodeName): TransitionRow => ({
-        fromNode: nodeName,
-        phase: "skip",
-        guard: "complexity-tier-is",
-        complexityTier,
-        runModes: everyRunMode(),
-        outcome: { kind: "advance" },
-      })),
+      .map(
+        (nodeName): TransitionRow => ({
+          fromNode: nodeName,
+          phase: "skip",
+          guard: "complexity-tier-is",
+          complexityTier,
+          runModes: everyRunMode(),
+          outcome: { kind: "advance" },
+        }),
+      ),
   ),
   gateRow("tdd", "entry", "tdd-cannot-run-tests"),
   // On every path into implement, so a hand fix resumed --from implement is checked too.
@@ -604,7 +641,9 @@ export const pipelineTransitionTable: TransitionRow[] = [
   gateRow("review", "exit", "review-gate"),
   ...keysOf(nodeAfter).flatMap((fromNode): TransitionRow[] => {
     const toNode = nodeAfter[fromNode];
-    return toNode === undefined ? [] : [{ fromNode, phase: "edge", guard: "always", runModes: everyRunMode(), outcome: { kind: "advance", toNode } }];
+    return toNode === undefined
+      ? []
+      : [{ fromNode, phase: "edge", guard: "always", runModes: everyRunMode(), outcome: { kind: "advance", toNode } }];
   }),
   ...validateEdgeRows,
   ...reviewEdgeRows,

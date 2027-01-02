@@ -1,7 +1,7 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { gitRawOutput } from "../../dist/platform/git.js";
 
@@ -20,7 +20,9 @@ function repositoryFiles() {
 // ending .test / -test / _test, in every JavaScript and TypeScript extension), plus the
 // .spec names other runners use.
 const looksLikeTestFile = (path) =>
-  /(^|\/)test\/.+\.[cm]?[jt]s$/.test(path) || /(^|\/)([^/]*[._-])?(test|spec)\.[cm]?[jt]s$/.test(path) || /(^|\/)test-[^/]+\.[cm]?[jt]s$/.test(path);
+  /(^|\/)test\/.+\.[cm]?[jt]s$/.test(path) ||
+  /(^|\/)([^/]*[._-])?(test|spec)\.[cm]?[jt]s$/.test(path) ||
+  /(^|\/)test-[^/]+\.[cm]?[jt]s$/.test(path);
 
 const runByTestScript = (path) => path.startsWith("test/") && path.endsWith(".test.mjs");
 

@@ -1,11 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
+import { test } from "node:test";
 import { installFakeStageClaude } from "../helpers/fakeStageClaude.mjs";
+import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
 
 // specs/0046 review: what loopBackRecord.test.mjs leaves unpinned — a failure report whose
 // numbers sit at line ends, the resume target of each mid-loop unreadable-record halt (a human
@@ -93,15 +93,26 @@ async function runDevpipe({ checkoutDirectory, stages = throughResearch, options
     }
   });
   const specsDirectory = join(checkoutDirectory, "specs");
-  const specDirectory = join(specsDirectory, readdirSync(specsDirectory).find((entry) => /^\d{4}-/.test(entry)));
-  const runLogLines = existsSync(runLogPath) ? readFileSync(runLogPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
+  const specDirectory = join(
+    specsDirectory,
+    readdirSync(specsDirectory).find((entry) => /^\d{4}-/.test(entry)),
+  );
+  const runLogLines = existsSync(runLogPath)
+    ? readFileSync(runLogPath, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
+    : [];
   const consoleLines = capturedLines.flatMap((line) => line.split("\n")).map((line) => line.replace(/\u001b\[[0-9;]*m/g, ""));
   const haltLineIndex = consoleLines.findLastIndex((line) => line.includes("■ HALT"));
   return {
     specDirectory,
     consoleLines,
     stageNames: fakeClaude.stageCalls().map((call) => call.stageName),
-    implementModels: fakeClaude.stageCalls().filter((call) => call.stageName === "implement").map((call) => call.model),
+    implementModels: fakeClaude
+      .stageCalls()
+      .filter((call) => call.stageName === "implement")
+      .map((call) => call.model),
     outcome: runLogLines.at(-1)?.outcome ?? `no run-log line; ${settledError?.message ?? "settled"}`,
     haltText: haltLineIndex === -1 ? "" : consoleLines.slice(haltLineIndex).join("\n"),
     resumeLines: consoleLines.filter((line) => line.includes("devpipe") && line.includes("--spec ")),
@@ -139,7 +150,11 @@ test("a number at a line end stays significant when the next line opens with a u
   assert.notEqual(normalizedFailureReport("failing 3\nm here"), normalizedFailureReport("failing 4\nm here"));
   assert.notEqual(normalizedFailureReport("failing 3\ns here"), normalizedFailureReport("failing 4\ns here"));
   assert.notEqual(normalizedFailureReport("duration_ms\n3"), normalizedFailureReport("duration_ms\n4"));
-  assert.equal(normalizedFailureReport("Time: 1.234 s"), normalizedFailureReport("Time: 9.8 s"), "one space before the unit is still a duration");
+  assert.equal(
+    normalizedFailureReport("Time: 1.234 s"),
+    normalizedFailureReport("Time: 9.8 s"),
+    "one space before the unit is still a duration",
+  );
 });
 
 test("coverage figures that differ between runs of an unchanged tree are masked; whole numbers beside them stay significant", () => {
@@ -150,14 +165,20 @@ test("coverage figures that differ between runs of an unchanged tree are masked;
       `coverage floor: ${floorReading}% branch coverage does not meet threshold of 80%.`,
     ].join("\n");
   assert.equal(normalizedFailureReport(coverageTail("88.44", 40, "79.98")), normalizedFailureReport(coverageTail("88.41", 40, "79.95")));
-  assert.notEqual(normalizedFailureReport(coverageTail("88.44", 40, "79.98")), normalizedFailureReport(coverageTail("88.44", 41, "79.98")), "an uncovered line number");
+  assert.notEqual(
+    normalizedFailureReport(coverageTail("88.44", 40, "79.98")),
+    normalizedFailureReport(coverageTail("88.44", 41, "79.98")),
+    "an uncovered line number",
+  );
   assert.notEqual(normalizedFailureReport("threshold of 80%."), normalizedFailureReport("threshold of 85%."), "a whole-number threshold");
   assert.notEqual(normalizedFailureReport("| 3 | failed"), normalizedFailureReport("| 4 | failed"), "a whole-number cell");
 });
 
 test("validation failures differing only in a line-final number traverse instead of stalling (AC8)", async () => {
   const run = await runDevpipe({
-    checkoutDirectory: committedCheckout(validationConfig(`console.log("failing tests: " + attempt + "\\nm odule load order"); process.exit(1);`)),
+    checkoutDirectory: committedCheckout(
+      validationConfig(`console.log("failing tests: " + attempt + "\\nm odule load order"); process.exit(1);`),
+    ),
   });
   assert.deepEqual(run.stageNames, ["plan", "research", "implement", "implement", "implement"], describeRun(run));
   assert.doesNotMatch(run.haltText, /unchanged/);
@@ -197,7 +218,10 @@ test("an edges.md made unreadable while review ran halts at the review decision 
 test("an edges.md made unreadable while a NEEDS-WEB emitter ran halts at its decision and resumes --from the emitter (AC9)", async () => {
   const run = await runDevpipe({
     checkoutDirectory: committedCheckout(),
-    stages: { plan: { write: { "requirements.md": needsWebRequirements, "edges.md": malformedEdgeRecord } }, "web-research": webResearchAnswer },
+    stages: {
+      plan: { write: { "requirements.md": needsWebRequirements, "edges.md": malformedEdgeRecord } },
+      "web-research": webResearchAnswer,
+    },
   });
   assert.deepEqual(run.stageNames, ["plan"], describeRun(run));
   assertUnreadableRecordHalt(run, "--from plan");
@@ -228,7 +252,11 @@ test("research → web-research is recorded with its NEEDS-WEB trigger, and rese
   });
   assert.deepEqual(run.stageNames.slice(0, 4), ["plan", "research", "web-research", "research"], describeRun(run));
   const recorded = recordedTraversals(run);
-  assert.deepEqual(recorded.map(({ edgeName, counts }) => `${edgeName} ${counts}`), ["research→web-research 1/1"], edgesRecord(run));
+  assert.deepEqual(
+    recorded.map(({ edgeName, counts }) => `${edgeName} ${counts}`),
+    ["research→web-research 1/1"],
+    edgesRecord(run),
+  );
   assert.ok(recorded[0].trigger.includes(webQuestionLine), recorded[0].trigger);
 });
 
@@ -291,7 +319,11 @@ test("a NEEDS-WEB round cut short before web-research wrote its answer is not co
   assert.deepEqual(recordedEvents(unanswered), [], "the unfinished round records nothing");
   const resumed = await runDevpipe({
     ...resumeOf(unanswered, "plan"),
-    stages: { plan: [{ write: { "requirements.md": needsWebRequirements } }, throughResearch.plan], research: throughResearch.research, "web-research": webResearchAnswer },
+    stages: {
+      plan: [{ write: { "requirements.md": needsWebRequirements } }, throughResearch.plan],
+      research: throughResearch.research,
+      "web-research": webResearchAnswer,
+    },
   });
   assert.deepEqual(resumed.stageNames.slice(0, 4), ["plan", "web-research", "plan", "research"], describeRun(resumed));
   assert.doesNotMatch(resumed.outcome, /NEEDS-WEB/);
@@ -323,7 +355,10 @@ test("a NEEDS-WEB cap halt at plan shows plan's open questions and never offers 
   assert.match(run.outcome, /^halt: NEEDS-WEB lines remain in requirements\.md/, describeRun(run));
   assert.ok(run.haltText.includes(openLine), `shows the open question:\n${run.haltText}`);
   assert.doesNotMatch(run.haltText, /--from research/);
-  assert.ok(run.resumeLines.some((line) => line.endsWith("--from plan")), run.resumeLines.join("\n"));
+  assert.ok(
+    run.resumeLines.some((line) => line.endsWith("--from plan")),
+    run.resumeLines.join("\n"),
+  );
 });
 
 // specs/0047 requested changes 2: the skip line takes its node from the emitter's forward edge row.
@@ -342,13 +377,19 @@ test("a NEEDS-WEB cap halt whose emitter's exit gate passes offers the round ski
     },
   });
   assert.match(researchCapped.outcome, /^halt: NEEDS-WEB lines remain in research\.md/, describeRun(researchCapped));
-  for (const [run, emitterNode, nodeAfterEmitter] of [[planCapped, "plan", "research"], [researchCapped, "research", "solution"]]) {
+  for (const [run, emitterNode, nodeAfterEmitter] of [
+    [planCapped, "plan", "research"],
+    [researchCapped, "research", "solution"],
+  ]) {
     assert.ok(
       run.haltText.includes(`To skip the round instead, resolve these lines by hand and resume --from ${nodeAfterEmitter}.`),
       `${emitterNode} offers the skip --from ${nodeAfterEmitter}:\n${run.haltText}`,
     );
     assert.doesNotMatch(run.haltText, /exit gate holds them/);
-    assert.ok(run.resumeLines.some((line) => line.endsWith(`--from ${emitterNode}`)), run.resumeLines.join("\n"));
+    assert.ok(
+      run.resumeLines.some((line) => line.endsWith(`--from ${emitterNode}`)),
+      run.resumeLines.join("\n"),
+    );
   }
 });
 
@@ -363,10 +404,17 @@ test("stall and cap halts that resume implement name the implement model in forc
     stages: { ...throughResearch, review: requestChangesReview },
   });
   assert.match(reviewCapped.outcome, /^halt: review still requesting changes/, describeRun(reviewCapped));
-  for (const [run, retryContext] of [[stalled, "validation.md"], [validateCapped, "validation.md"], [reviewCapped, "review.md"]]) {
+  for (const [run, retryContext] of [
+    [stalled, "validation.md"],
+    [validateCapped, "validation.md"],
+    [reviewCapped, "review.md"],
+  ]) {
     assert.ok(
-      run.resumeLines.some((line) =>
-        line.includes(`--retry-context ${retryContext}`) && line.includes(`--implement-model ${run.implementModels.at(-1)}`) && line.endsWith("--from implement"),
+      run.resumeLines.some(
+        (line) =>
+          line.includes(`--retry-context ${retryContext}`) &&
+          line.includes(`--implement-model ${run.implementModels.at(-1)}`) &&
+          line.endsWith("--from implement"),
       ),
       `resumes on ${run.implementModels.at(-1)}:\n${run.resumeLines.join("\n")}`,
     );
@@ -382,7 +430,11 @@ test("an approved --route-tier survives a start-of-run halt: the printed resume 
   assertUnreadableRecordHalt(approved, "--from research");
   writeFileSync(join(held.specDirectory, "edges.md"), "");
   const resumed = await runDevpipe({ ...resumeOf(held, "research", twoRungs) });
-  assert.deepEqual(resumed.stageNames.slice(0, 2), ["research", "solution"], `runs at deep, where solution is not skipped:\n${describeRun(resumed)}`);
+  assert.deepEqual(
+    resumed.stageNames.slice(0, 2),
+    ["research", "solution"],
+    `runs at deep, where solution is not skipped:\n${describeRun(resumed)}`,
+  );
 });
 
 test("an identical validation failure after an implement retry that changed the worktree is no stall (review 5)", async () => {
@@ -405,13 +457,20 @@ test("a failed validation that leaves over 1 MB of uncommitted output still loop
   });
   assert.deepEqual(run.stageNames, ["plan", "research", "implement", "implement", "implement"], describeRun(run));
   assert.match(run.outcome, /^halt: validation still failing/, describeRun(run));
-  assert.deepEqual(recordedEvents(run).slice(0, 2), ["traverse validate→implement · edge 1 · run 1", "traverse validate→implement · edge 2 · run 2"]);
+  assert.deepEqual(recordedEvents(run).slice(0, 2), [
+    "traverse validate→implement · edge 1 · run 1",
+    "traverse validate→implement · edge 2 · run 2",
+  ]);
 });
 
 test("the worktree fingerprint reads a diff over 1 MB, and a git failure yields no fingerprint (review 6)", () => {
   const checkoutDirectory = committedCheckout({ "fixture.bin": "small\n" });
   writeFileSync(join(checkoutDirectory, "fixture.bin"), Buffer.alloc(3 * 1024 * 1024, 1));
   assert.equal(typeof worktreeFingerprint(checkoutDirectory), "string");
-  assert.equal(worktreeFingerprint(checkoutDirectory), worktreeFingerprint(checkoutDirectory), "an unchanged worktree keeps its fingerprint");
+  assert.equal(
+    worktreeFingerprint(checkoutDirectory),
+    worktreeFingerprint(checkoutDirectory),
+    "an unchanged worktree keeps its fingerprint",
+  );
   assert.equal(worktreeFingerprint(mkdtempSync(join(tmpdir(), "devpipe-not-a-repository-"))), undefined);
 });

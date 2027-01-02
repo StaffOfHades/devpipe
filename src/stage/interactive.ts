@@ -1,17 +1,13 @@
-import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { createInterface } from "node:readline/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  locateUnresolvedMarkerLines,
-  wrappedMarkerHint,
-  type UnresolvedMarkerLine,
-} from "../specification/specMarkers.js";
-import type { PipelineStageDefinition, StageName } from "./stages.js";
-import { stageSessionOptions, type StageRunResult } from "./stageSession.js";
-import { paint, StageProgress } from "../platform/terminal.js";
+import { createInterface } from "node:readline/promises";
+import type { SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
+import { openAgentSession, type StageTokenUsage, stageTokenUsageFromResult } from "../agent/agentSession.js";
 import { UsageLimitWatcher } from "../agent/claudeCli.js";
-import { openAgentSession, stageTokenUsageFromResult, type StageTokenUsage } from "../agent/agentSession.js";
+import { paint, StageProgress } from "../platform/terminal.js";
+import { locateUnresolvedMarkerLines, type UnresolvedMarkerLine, wrappedMarkerHint } from "../specification/specMarkers.js";
+import { type StageRunResult, stageSessionOptions } from "./stageSession.js";
+import type { PipelineStageDefinition, StageName } from "./stages.js";
 
 const approvalKeyword = "approve";
 const stopKeyword = "stop";
@@ -71,8 +67,7 @@ function installSdkTeardownNoiseFilter(): void {
   if (sdkTeardownNoiseFilterInstalled) return;
   sdkTeardownNoiseFilterInstalled = true;
   process.on("unhandledRejection", (rejectionReason) => {
-    const isSdkTeardownNoise =
-      rejectionReason instanceof Error && rejectionReason.message === "Operation aborted";
+    const isSdkTeardownNoise = rejectionReason instanceof Error && rejectionReason.message === "Operation aborted";
     if (!isSdkTeardownNoise) throw rejectionReason;
   });
 }

@@ -24,10 +24,7 @@ function isTrackedByGit(workingDirectory: string, relativePath: string): boolean
 // that exists untracked without our marker (the developer's own work in a --no-worktree
 // checkout), is left alone. Only directories carrying the marker are devpipe's, so a
 // resumed run refreshes them to the current bundled version.
-export function installStageSkills(
-  workingDirectory: string,
-  skillsSourceRoot: string = bundledSkillsRoot,
-): StageSkillInstallation {
+export function installStageSkills(workingDirectory: string, skillsSourceRoot: string = bundledSkillsRoot): StageSkillInstallation {
   const installation: StageSkillInstallation = { installedSkillNames: [], repositoryOwnedSkillNames: [] };
   for (const skillName of stageSkillNames) {
     const relativePath = join(".claude", "skills", skillName);

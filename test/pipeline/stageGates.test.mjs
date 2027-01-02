@@ -1,10 +1,10 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runValidationCommands, runValidationNode } from "../../dist/pipeline/validation.js";
+import { test } from "node:test";
 import { stageOutputHaltReason } from "../../dist/pipeline/gates.js";
+import { runValidationCommands, runValidationNode } from "../../dist/pipeline/validation.js";
 
 const temporaryDirectory = () => mkdtempSync(join(tmpdir(), "devpipe-stage-gates-test-"));
 const reviewStage = { stageName: "review", outputArtifact: "review.md" };
@@ -29,7 +29,12 @@ test("a stage that ended early and left a stale artifact halts; a rewritten or d
 
 test("implement is exempt: its notes are optional and validate is its gate", () => {
   assert.equal(
-    stageOutputHaltReason({ stageName: "implement", outputArtifact: "implementation-notes.md" }, "error_max_turns", [], temporaryDirectory()),
+    stageOutputHaltReason(
+      { stageName: "implement", outputArtifact: "implementation-notes.md" },
+      "error_max_turns",
+      [],
+      temporaryDirectory(),
+    ),
     undefined,
   );
 });
@@ -86,9 +91,15 @@ test("a malformed validationCommands is reported by the copy in force, with no r
   writeFileSync(join(workingDirectory, ".devpipe.json"), JSON.stringify({ validationCommands: ["npm test"] }));
 
   const baseProblem = invalidValidationCommands(workingDirectory, baseCommitSha);
-  assert.match(baseProblem.invalidReason, new RegExp(`at the run's base commit ${baseCommitSha.slice(0, 8)} is "npm test", not a list of command strings`));
+  assert.match(
+    baseProblem.invalidReason,
+    new RegExp(`at the run's base commit ${baseCommitSha.slice(0, 8)} is "npm test", not a list of command strings`),
+  );
   assert.match(baseProblem.fixAdvice, /fix validationCommands there \(commit it/);
-  assert.throws(() => readValidationConfig(workingDirectory, baseCommitSha), (error) => !/resume --from/.test(error.message) && /base commit/.test(error.message));
+  assert.throws(
+    () => readValidationConfig(workingDirectory, baseCommitSha),
+    (error) => !/resume --from/.test(error.message) && /base commit/.test(error.message),
+  );
   assert.equal(invalidValidationCommands(workingDirectory), undefined, "without a base commit the fixed worktree copy is read");
   assert.equal(invalidValidationCommands(repositoryWithConfig("{ not json")), undefined, "unreadable JSON is the run cap reading's halt");
 });
@@ -155,12 +166,33 @@ test("stage token usage sums the result's per-model usage and lands in the run-l
   assert.equal(stageTokenUsageFromResult({ type: "result" }), undefined);
   const tokenUsage = stageTokenUsageFromResult({
     modelUsage: {
-      "claude-opus-5-5": { inputTokens: 100, outputTokens: 40, thinkingTokens: 10, cacheReadInputTokens: 900, cacheCreationInputTokens: 300, costUSD: 1 },
+      "claude-opus-5-5": {
+        inputTokens: 100,
+        outputTokens: 40,
+        thinkingTokens: 10,
+        cacheReadInputTokens: 900,
+        cacheCreationInputTokens: 300,
+        costUSD: 1,
+      },
       "claude-haiku-5-5": { inputTokens: 5, outputTokens: 2, cacheReadInputTokens: 0, cacheCreationInputTokens: 50 },
     },
   });
-  assert.deepEqual(tokenUsage, { inputTokens: 105, outputTokens: 42, thinkingTokens: 10, cacheReadInputTokens: 900, cacheCreationInputTokens: 350 });
-  const stage = { stageName: "review", modelIdentifier: "claude-opus-5-5", interactive: false, costUsd: 1, durationMs: 5, numTurns: 3, resultText: "" };
+  assert.deepEqual(tokenUsage, {
+    inputTokens: 105,
+    outputTokens: 42,
+    thinkingTokens: 10,
+    cacheReadInputTokens: 900,
+    cacheCreationInputTokens: 350,
+  });
+  const stage = {
+    stageName: "review",
+    modelIdentifier: "claude-opus-5-5",
+    interactive: false,
+    costUsd: 1,
+    durationMs: 5,
+    numTurns: 3,
+    resultText: "",
+  };
   assert.deepEqual(runLogStageEntries([{ ...stage, tokenUsage }])[0].tokenUsage, tokenUsage);
   assert.equal(runLogStageEntries([stage])[0].tokenUsage, null);
   assert.equal("resultText" in runLogStageEntries([stage])[0], false);
@@ -175,7 +207,10 @@ test("AC4: a tdd run that leaves no plan.md, or ends early with it unchanged, ha
   writeFileSync(join(specDirectory, "plan.md"), "# Plan\n");
   assert.deepEqual(changedSpecDocuments(snapshotBefore, specDirectory), ["plan.md"]);
   assert.equal(stageOutputHaltReason(tddStage, "error_max_turns", ["plan.md"], specDirectory), undefined);
-  assert.equal(stageOutputHaltReason(tddStage, "error_max_turns", [], specDirectory), "tdd ended early (error_max_turns) and left plan.md unchanged");
+  assert.equal(
+    stageOutputHaltReason(tddStage, "error_max_turns", [], specDirectory),
+    "tdd ended early (error_max_turns) and left plan.md unchanged",
+  );
 });
 
 // specs/0047: the gates are rows of the transition table (src/pipeline/transitionTable.ts); the
@@ -199,10 +234,14 @@ test("each gate decides as before and the table places it: plan halts on an open
   writeFileSync(join(specDirectory, implementationNotesFileName), "OPEN: the write was refused\n");
   assert.equal(implementExitHaltDecision(specDirectory).resumeNode, "implement");
 
-  const gatedNodes = (phase) => [...new Set(pipelineTransitionTable.filter((row) => row.phase === phase).map((row) => row.fromNode))].sort();
+  const gatedNodes = (phase) =>
+    [...new Set(pipelineTransitionTable.filter((row) => row.phase === phase).map((row) => row.fromNode))].sort();
   assert.deepEqual(gatedNodes("entry"), ["implement", "tdd"]);
   // Review's gate before its verdict edge may sit in its exit phase; no other node gains one.
-  assert.deepEqual(gatedNodes("exit").filter((nodeName) => nodeName !== "review"), ["implement", "plan", "solution", "tdd"]);
+  assert.deepEqual(
+    gatedNodes("exit").filter((nodeName) => nodeName !== "review"),
+    ["implement", "plan", "solution", "tdd"],
+  );
 });
 
 test("the transition table is the only caller of a gate, marker guard or tier-skip check (AC7)", async () => {
@@ -230,7 +269,8 @@ test("the transition table is the only caller of a gate, marker guard or tier-sk
   for (const relativePath of readdirSync(sourceDirectory, { recursive: true }).filter((candidate) => candidate.endsWith(".ts"))) {
     if (tableFiles.includes(relativePath)) continue;
     const fileText = withoutDeclarations(readFileSync(new URL(relativePath, sourceDirectory), "utf8"));
-    for (const guardedName of guardedNames) assert.doesNotMatch(fileText, new RegExp(`\\b${guardedName}\\b`), `${guardedName} in ${relativePath}`);
+    for (const guardedName of guardedNames)
+      assert.doesNotMatch(fileText, new RegExp(`\\b${guardedName}\\b`), `${guardedName} in ${relativePath}`);
   }
   const tableText = tableFiles
     .filter((relativePath) => existsSync(new URL(relativePath, sourceDirectory)))

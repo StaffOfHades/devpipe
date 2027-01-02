@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { recordProjectForge } from "./forge/forge.js";
 import {
   CommandLineUsageError,
   devpipeUsageText,
@@ -14,6 +13,15 @@ import {
 } from "./commandLine.js";
 import { cleanupExitCode, cleanupRuns, formatCleanupDecision } from "./commands/cleanup.js";
 import { evalKinds, runEvalHarness } from "./commands/evals.js";
+import { postStandaloneReview, runStandaloneReview } from "./commands/review.js";
+import { publishTicketBreakdown, runTicketBreakdown } from "./commands/tickets.js";
+import { recordProjectForge } from "./forge/forge.js";
+import { isPipelineNodeName } from "./pipeline/nodes.js";
+import { runPipeline } from "./pipeline/runPipeline.js";
+import { listedStagesRefusal, retryContextRefusal, startNodeRefusal } from "./pipeline/transitionTable.js";
+import { interruptExitCode, RunInterruptedError } from "./platform/runInterruption.js";
+import { runBranchName, worktreesRootForRepository } from "./platform/worktree.js";
+import { complexityTiers } from "./routing/router.js";
 import {
   formatObservationListLine,
   markObservationFiled,
@@ -22,24 +30,16 @@ import {
   resolveObserveSpecTarget,
   unfiledObservationsNewestFirst,
 } from "./run/observations.js";
-import { isPipelineNodeName } from "./pipeline/nodes.js";
-import { runPipeline } from "./pipeline/runPipeline.js";
-import { listedStagesRefusal, retryContextRefusal, startNodeRefusal } from "./pipeline/transitionTable.js";
-import { complexityTiers } from "./routing/router.js";
-import { postStandaloneReview, runStandaloneReview } from "./commands/review.js";
-import { interruptExitCode, RunInterruptedError } from "./platform/runInterruption.js";
 import { specDirectoryPath } from "./specification/specRepository.js";
-import { publishTicketBreakdown, runTicketBreakdown } from "./commands/tickets.js";
 import {
   issueExtrasMarkdown,
   issueTaskDescription,
   projectTracker,
   publishMergeRequestTicketNote,
+  type TicketContextRecord,
   ticketContextRecord,
   trackerTicketMarkdown,
-  type TicketContextRecord,
 } from "./tracker/tracker.js";
-import { runBranchName, worktreesRootForRepository } from "./platform/worktree.js";
 
 // Every command that speaks to the forge starts here — the pipeline and the subcommands alike —
 // so none of them acts on a record the repository's remote has since contradicted.
@@ -134,10 +134,7 @@ async function main(): Promise<void> {
       process.exit(1);
     }
     recordProjectForgeAtCommandStart();
-    const worktreeSpecDirectory = specDirectoryPath(
-      join(worktreesRootForRepository(process.cwd()), specDirectoryName),
-      specDirectoryName,
-    );
+    const worktreeSpecDirectory = specDirectoryPath(join(worktreesRootForRepository(process.cwd()), specDirectoryName), specDirectoryName);
     const checkoutSpecDirectory = specDirectoryPath(process.cwd(), specDirectoryName);
     const specDirectory = existsSync(worktreeSpecDirectory) ? worktreeSpecDirectory : checkoutSpecDirectory;
     publishMergeRequestTicketNote(process.cwd(), ticketReference, specDirectory, runBranchName(specDirectoryName));

@@ -2,7 +2,7 @@
 // real tool does for every route the implementation may reasonably take (gh issue view --json,
 // gh api REST, glab api, Jira REST v2 through curl), so the tests pin behavior, not call shape.
 // Every call is appended to a log; failures are injected per call target from the fixture.
-import { mkdtempSync, readFileSync, writeFileSync, appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -41,7 +41,10 @@ export function installFakeTrackerClis(fixture) {
     fakeEnvironment,
     calls() {
       if (!existsSync(callLogPath)) return [];
-      return readFileSync(callLogPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+      return readFileSync(callLogPath, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line));
     },
     restore() {
       for (const [name, value] of Object.entries(savedEnvironment)) {
@@ -208,9 +211,33 @@ function fieldParameters(fieldValues) {
 // ---------------------------------------------------------------- gh
 
 const ghIssueJsonFields = [
-  "assignees", "author", "blockedBy", "blocking", "body", "closed", "closedAt", "closedByPullRequestsReferences",
-  "comments", "createdAt", "id", "isPinned", "issueType", "labels", "milestone", "number", "parent", "projectCards",
-  "projectItems", "reactionGroups", "state", "stateReason", "subIssues", "subIssuesSummary", "title", "updatedAt", "url",
+  "assignees",
+  "author",
+  "blockedBy",
+  "blocking",
+  "body",
+  "closed",
+  "closedAt",
+  "closedByPullRequestsReferences",
+  "comments",
+  "createdAt",
+  "id",
+  "isPinned",
+  "issueType",
+  "labels",
+  "milestone",
+  "number",
+  "parent",
+  "projectCards",
+  "projectItems",
+  "reactionGroups",
+  "state",
+  "stateReason",
+  "subIssues",
+  "subIssuesSummary",
+  "title",
+  "updatedAt",
+  "url",
 ];
 
 function ghQualifiedKey(fixture, reference, repositoryOption) {
@@ -376,9 +403,16 @@ function fakeGh(fixture, cliArguments) {
     const qualifiedKey = ghQualifiedKey(fixture, reference, repositoryOption);
     applyInjectedFailure(injectedFailure(fixture, "gh", `pr:${qualifiedKey}`));
     const pullRequest = fixture.github.pullRequests?.[qualifiedKey];
-    if (!pullRequest) failWith(`GraphQL: Could not resolve to a PullRequest with the number of ${ghRepositoryAndNumber(qualifiedKey).number}.`);
+    if (!pullRequest)
+      failWith(`GraphQL: Could not resolve to a PullRequest with the number of ${ghRepositoryAndNumber(qualifiedKey).number}.`);
     const { repository, number } = ghRepositoryAndNumber(qualifiedKey);
-    const fullPullRequest = { number, title: pullRequest.title, body: pullRequest.body, url: `https://github.com/${repository}/pull/${number}`, state: "MERGED" };
+    const fullPullRequest = {
+      number,
+      title: pullRequest.title,
+      body: pullRequest.body,
+      url: `https://github.com/${repository}/pull/${number}`,
+      state: "MERGED",
+    };
     return { stdout: JSON.stringify(Object.fromEntries(jsonFields.split(",").map((field) => [field, fullPullRequest[field] ?? null]))) };
   }
   if (command === "api") return fakeGhApi(fixture, argumentList.slice(1));
@@ -406,7 +440,14 @@ function fakeGhApi(fixture, apiArguments) {
   if (collection === "pulls") {
     const pullRequest = fixture.github.pullRequests?.[qualifiedKey];
     if (!pullRequest) failWith("gh: Not Found (HTTP 404)");
-    return { stdout: JSON.stringify({ number: Number(number), title: pullRequest.title, body: pullRequest.body, html_url: `https://github.com/${repository}/pull/${number}` }) };
+    return {
+      stdout: JSON.stringify({
+        number: Number(number),
+        title: pullRequest.title,
+        body: pullRequest.body,
+        html_url: `https://github.com/${repository}/pull/${number}`,
+      }),
+    };
   }
   const issue = ghIssueRecord(fixture, qualifiedKey);
   if (!issue) failWith("gh: Not Found (HTTP 404)");
@@ -425,11 +466,22 @@ function fakeGhApi(fixture, apiArguments) {
     if (!issue.parent) failWith("gh: Not Found (HTTP 404)");
     return { stdout: JSON.stringify(ghRestIssueOrStub(fixture, issue.parent)) };
   }
-  const relationKeys = { sub_issues: issue.subIssues, "dependencies/blocked_by": issue.blockedBy, "dependencies/blocking": issue.blocking }[subresource];
+  const relationKeys = { sub_issues: issue.subIssues, "dependencies/blocked_by": issue.blockedBy, "dependencies/blocking": issue.blocking }[
+    subresource
+  ];
   if (relationKeys === undefined && !(subresource in { sub_issues: 1, "dependencies/blocked_by": 1, "dependencies/blocking": 1 })) {
     failWith("gh: Not Found (HTTP 404)");
   }
-  return { stdout: JSON.stringify(pageOf((relationKeys ?? []).map((key) => ghRestIssueOrStub(fixture, key)), parameters, 30, paginateAll)) };
+  return {
+    stdout: JSON.stringify(
+      pageOf(
+        (relationKeys ?? []).map((key) => ghRestIssueOrStub(fixture, key)),
+        parameters,
+        30,
+        paginateAll,
+      ),
+    ),
+  };
 }
 
 // ---------------------------------------------------------------- glab
@@ -543,7 +595,12 @@ function fakeGlabApi(fixture, apiArguments) {
       stdout: JSON.stringify(
         (issue.links ?? []).map((link) => {
           const { description, ...linkedIssue } = gitlabIssueJson(fixture, link.iid);
-          return { ...linkedIssue, issue_link_id: 900 + Number(link.iid), link_type: link.linkType, link_created_at: "2026-10-02T00:00:00Z" };
+          return {
+            ...linkedIssue,
+            issue_link_id: 900 + Number(link.iid),
+            link_type: link.linkType,
+            link_created_at: "2026-10-02T00:00:00Z",
+          };
         }),
       ),
     };
@@ -572,12 +629,35 @@ function gitlabMergeRequestJson(fixture, iid) {
 // ---------------------------------------------------------------- curl (Jira REST v2)
 
 function parseCurlArguments(cliArguments) {
-  const parsed = { failOnHttpError: false, headers: [], method: undefined, data: undefined, outputPath: undefined, writeOut: undefined, url: undefined };
+  const parsed = {
+    failOnHttpError: false,
+    headers: [],
+    method: undefined,
+    data: undefined,
+    outputPath: undefined,
+    writeOut: undefined,
+    url: undefined,
+  };
   const optionsWithValue = {
-    "-u": "user", "--user": "user", "-X": "method", "--request": "method", "-H": "header", "--header": "header",
-    "-d": "data", "--data": "data", "--data-raw": "data", "--data-binary": "data", "-o": "outputPath", "--output": "outputPath",
-    "-w": "writeOut", "--write-out": "writeOut", "--max-time": "ignored", "-m": "ignored", "--connect-timeout": "ignored",
-    "--retry": "ignored", "--data-urlencode": "dataUrlencode",
+    "-u": "user",
+    "--user": "user",
+    "-X": "method",
+    "--request": "method",
+    "-H": "header",
+    "--header": "header",
+    "-d": "data",
+    "--data": "data",
+    "--data-raw": "data",
+    "--data-binary": "data",
+    "-o": "outputPath",
+    "--output": "outputPath",
+    "-w": "writeOut",
+    "--write-out": "writeOut",
+    "--max-time": "ignored",
+    "-m": "ignored",
+    "--connect-timeout": "ignored",
+    "--retry": "ignored",
+    "--data-urlencode": "dataUrlencode",
   };
   const dataUrlencodeValues = [];
   for (let argumentIndex = 0; argumentIndex < cliArguments.length; argumentIndex++) {
@@ -611,7 +691,7 @@ function parseCurlArguments(cliArguments) {
 
 function jiraIssueJson(fixture, issueKey, requestedFields) {
   const issue = fixture.jira.issues[issueKey];
-  const comments = (issue.comments ?? []).map((comment) => jiraCommentJson(fixture, issueKey, comment));
+  const comments = (issue.comments ?? []).map((comment) => jiraCommentJson(issueKey, comment));
   const embeddedLimit = fixture.jira.embeddedCommentLimit ?? comments.length;
   const allFields = {
     summary: issue.summary,
@@ -621,7 +701,11 @@ function jiraIssueJson(fixture, issueKey, requestedFields) {
     comment: { startAt: 0, maxResults: embeddedLimit, total: comments.length, comments: comments.slice(0, embeddedLimit) },
     issuelinks: (issue.links ?? []).map((link, linkIndex) => {
       const linkType = fixture.jira.linkTypes[link.type];
-      const linkedIssue = { id: `1${linkIndex}`, key: link.key, fields: { summary: fixture.jira.issues[link.key]?.summary ?? link.key, status: { name: "To Do" } } };
+      const linkedIssue = {
+        id: `1${linkIndex}`,
+        key: link.key,
+        fields: { summary: fixture.jira.issues[link.key]?.summary ?? link.key, status: { name: "To Do" } },
+      };
       return {
         id: `70${linkIndex}`,
         type: { name: link.type, inward: linkType.inward, outward: linkType.outward },
@@ -629,9 +713,17 @@ function jiraIssueJson(fixture, issueKey, requestedFields) {
       };
     }),
     parent: issue.parent
-      ? { id: "100", key: issue.parent, fields: { summary: fixture.jira.issues[issue.parent]?.summary ?? issue.parent, status: { name: "To Do" } } }
+      ? {
+          id: "100",
+          key: issue.parent,
+          fields: { summary: fixture.jira.issues[issue.parent]?.summary ?? issue.parent, status: { name: "To Do" } },
+        }
       : undefined,
-    subtasks: (issue.subtasks ?? []).map((subtaskKey) => ({ id: "200", key: subtaskKey, fields: { summary: fixture.jira.issues[subtaskKey]?.summary ?? subtaskKey } })),
+    subtasks: (issue.subtasks ?? []).map((subtaskKey) => ({
+      id: "200",
+      key: subtaskKey,
+      fields: { summary: fixture.jira.issues[subtaskKey]?.summary ?? subtaskKey },
+    })),
   };
   const fields = {};
   const wantsAll = !requestedFields || requestedFields.includes("*all") || requestedFields.includes("*navigable");
@@ -642,7 +734,7 @@ function jiraIssueJson(fixture, issueKey, requestedFields) {
   return { id: `10${issueKey.split("-")[1]}`, key: issueKey, self: `${process.env.JIRA_BASE_URL}/rest/api/2/issue/${issueKey}`, fields };
 }
 
-function jiraCommentJson(fixture, issueKey, comment) {
+function jiraCommentJson(issueKey, comment) {
   return {
     id: String(comment.id),
     self: `${process.env.JIRA_BASE_URL}/rest/api/2/issue/${issueKey}/comment/${comment.id}`,
@@ -698,7 +790,7 @@ function jiraResponse(fixture, method, url, requestData) {
       })),
     };
   }
-  let comments = (issue.comments ?? []).map((comment) => jiraCommentJson(fixture, issueKey, comment));
+  const comments = (issue.comments ?? []).map((comment) => jiraCommentJson(issueKey, comment));
   comments.sort((left, right) => left.created.localeCompare(right.created));
   if (searchParameters.orderBy === "-created") comments.reverse();
   const pageLimit = fixture.jira.commentPageLimit ?? 5000;
@@ -720,9 +812,10 @@ function fakeCurl(fixture, cliArguments) {
   const failure = injectedFailure(fixture, "curl", callTarget);
   if (failure?.kind === "interrupt") throw new FakeExit({ interrupt: true });
   if (failure?.kind === "error") failWith("curl: (7) Failed to connect to jira.example.com port 443: Connection refused", 7);
-  const response = failure?.kind === "status"
-    ? { status: failure.status, body: { errorMessages: [`fake status ${failure.status}`] } }
-    : jiraResponse(fixture, effectiveMethod, parsed.url, parsed.data);
+  const response =
+    failure?.kind === "status"
+      ? { status: failure.status, body: { errorMessages: [`fake status ${failure.status}`] } }
+      : jiraResponse(fixture, effectiveMethod, parsed.url, parsed.data);
   if (parsed.failOnHttpError && response.status >= 400) {
     failWith(`curl: (22) The requested URL returned error: ${response.status}`, 22);
   }

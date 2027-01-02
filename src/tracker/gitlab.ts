@@ -1,5 +1,4 @@
 import { GitlabForge, type GitlabIssueViewJson } from "../forge/gitlab.js";
-import type { TrackerTicket } from "./tracker.js";
 import { ForgeIssueTracker } from "./forgeIssueTracker.js";
 import {
   childTicketRelation,
@@ -7,11 +6,12 @@ import {
   forgeMentionKeys,
   maximumRecordedComments,
   projectRelativeReference,
+  type RelatedTicketCandidate,
   readContextPart,
   readTrackerJson,
   ticketWithContext,
-  type RelatedTicketCandidate,
 } from "./ticketContext.js";
+import type { TrackerTicket } from "./tracker.js";
 
 export class GitlabTracker extends ForgeIssueTracker {
   constructor(private readonly repositoryDirectory: string) {
@@ -103,7 +103,11 @@ function gitlabWorkItemCandidate(
 }
 
 function fetchGitlabTicket(repositoryDirectory: string, ticketReference: string): TrackerTicket {
-  const issueJson = readTrackerJson<GitlabIssueViewJson>("glab", ["issue", "view", ticketReference, "--output", "json"], repositoryDirectory);
+  const issueJson = readTrackerJson<GitlabIssueViewJson>(
+    "glab",
+    ["issue", "view", ticketReference, "--output", "json"],
+    repositoryDirectory,
+  );
   const ticketUrl = issueJson.web_url;
   const baseTicket: TrackerTicket = {
     trackerType: "gitlab",
@@ -129,10 +133,20 @@ function fetchGitlabTicket(repositoryDirectory: string, ticketReference: string)
     ) ?? [];
   const fetchedComments = notes
     .filter((note) => note?.system !== true)
-    .map((note) => ({ author: note.author?.username ?? "", createdAt: note.created_at ?? "", body: note.body ?? "", url: `${ticketUrl}#note_${note.id}` }));
-  const issueLinks = readContextPart("issue links", () => readTrackerJson<GitlabRelatedJson[]>("glab", ["api", `${issueApiPath}/links`], repositoryDirectory)) ?? [];
+    .map((note) => ({
+      author: note.author?.username ?? "",
+      createdAt: note.created_at ?? "",
+      body: note.body ?? "",
+      url: `${ticketUrl}#note_${note.id}`,
+    }));
+  const issueLinks =
+    readContextPart("issue links", () =>
+      readTrackerJson<GitlabRelatedJson[]>("glab", ["api", `${issueApiPath}/links`], repositoryDirectory),
+    ) ?? [];
   const closingMergeRequests =
-    readContextPart("closing merge requests", () => readTrackerJson<GitlabRelatedJson[]>("glab", ["api", `${issueApiPath}/closed_by`], repositoryDirectory)) ?? [];
+    readContextPart("closing merge requests", () =>
+      readTrackerJson<GitlabRelatedJson[]>("glab", ["api", `${issueApiPath}/closed_by`], repositoryDirectory),
+    ) ?? [];
   // Free-tier instances and older GitLab answer without a hierarchy widget: absent, silently.
   const hierarchyResponse = readContextPart("parent and child tickets", () =>
     readTrackerJson<GitlabHierarchyResponseJson>(
@@ -164,7 +178,10 @@ function fetchGitlabTicket(repositoryDirectory: string, ticketReference: string)
   const mentionTexts = [baseTicket.body, ...fetchedComments.map((comment) => comment.body)];
   const mentionCandidates = forgeMentionKeys(mentionTexts, ticketProjectPath, issueUrlPattern).flatMap((mentionKey) => {
     const [mentionProjectPath, mentionIid] = mentionKey.split("#");
-    const mentionUrl = mentionProjectPath === ticketProjectPath ? `${projectWebUrl}/-/issues/${mentionIid}` : `${ticketOrigin}/${mentionProjectPath}/-/issues/${mentionIid}`;
+    const mentionUrl =
+      mentionProjectPath === ticketProjectPath
+        ? `${projectWebUrl}/-/issues/${mentionIid}`
+        : `${ticketOrigin}/${mentionProjectPath}/-/issues/${mentionIid}`;
     return relatedCandidate("mentioned", mentionUrl, "");
   });
 
@@ -180,7 +197,9 @@ function fetchGitlabTicket(repositoryDirectory: string, ticketReference: string)
       children,
       childTotal: hierarchyWidget?.children?.count ?? children.length,
       linked: [
-        ...issueLinks.flatMap((issueLink) => relatedCandidate(issueLink.link_type ?? "relates_to", issueLink.web_url, issueLink.title ?? "")),
+        ...issueLinks.flatMap((issueLink) =>
+          relatedCandidate(issueLink.link_type ?? "relates_to", issueLink.web_url, issueLink.title ?? ""),
+        ),
         ...closingMergeRequests.flatMap((mergeRequest) =>
           relatedCandidate("closed by", mergeRequest.web_url, mergeRequest.title ?? "", mergeRequest.description ?? ""),
         ),
@@ -192,7 +211,11 @@ function fetchGitlabTicket(repositoryDirectory: string, ticketReference: string)
       const [, projectPath, separator, iid] = /^(.+)([#!])(\d+)$/.exec(candidate.canonicalKey) ?? [];
       if (!projectPath) throw new Error(`no GitLab reference in ${candidate.canonicalKey}`);
       const collection = separator === "!" ? "merge_requests" : "issues";
-      const relatedJson = readTrackerJson<GitlabRelatedJson>("glab", ["api", `${gitlabProjectApiPath(projectPath)}/${collection}/${iid}`], repositoryDirectory);
+      const relatedJson = readTrackerJson<GitlabRelatedJson>(
+        "glab",
+        ["api", `${gitlabProjectApiPath(projectPath)}/${collection}/${iid}`],
+        repositoryDirectory,
+      );
       return { title: relatedJson.title ?? "", body: relatedJson.description ?? "" };
     },
     trackerRemoteLinks: [],

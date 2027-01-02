@@ -2,13 +2,13 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { gitRawOutput } from "../platform/git.js";
+import { isStringArray, parseJsonRecord, type UnknownRecord } from "../platform/narrowing.js";
+import { interruptSignalOfChildError, RunInterruptedError } from "../platform/runInterruption.js";
+import { paint } from "../platform/terminal.js";
+import { devpipeConfigFileName } from "../platform/worktree.js";
 import { tddValidationFailures } from "../tdd/tddRecord.js";
 import type { SuiteResult } from "../tdd/tddRedCheck.js";
-import { gitRawOutput } from "../platform/git.js";
-import { paint } from "../platform/terminal.js";
-import { interruptSignalOfChildError, RunInterruptedError } from "../platform/runInterruption.js";
-import { devpipeConfigFileName } from "../platform/worktree.js";
-import { isStringArray, parseJsonRecord, type UnknownRecord } from "../platform/narrowing.js";
 import { defaultMaximumLoopBacksPerRun } from "./nodes.js";
 
 // The default 1 MB output buffer ends a passing but chatty suite with ENOBUFS, which
@@ -55,7 +55,11 @@ export interface InvalidValidationCommands {
 
 // Worded by the copy that was read: editing the worktree's file changes nothing when the base
 // commit's copy is the one in force.
-function invalidCommandList(validationCommands: unknown, baseCommitShaRead: string | undefined, configPath: string): InvalidValidationCommands {
+function invalidCommandList(
+  validationCommands: unknown,
+  baseCommitShaRead: string | undefined,
+  configPath: string,
+): InvalidValidationCommands {
   const valueText = `${JSON.stringify(validationCommands)}, not a list of command strings`;
   return baseCommitShaRead === undefined
     ? { invalidReason: `validationCommands in ${configPath} is ${valueText}`, fixAdvice: "Fix it in that file." }
@@ -84,7 +88,9 @@ export function invalidValidationCommands(workingDirectory: string, baseCommitSh
     }
   }
   const { validationCommands = [] } = parsedConfig;
-  return isStringArray(validationCommands) ? undefined : invalidCommandList(validationCommands, usesBaseCommitCopy ? baseCommitSha : undefined, configPath);
+  return isStringArray(validationCommands)
+    ? undefined
+    : invalidCommandList(validationCommands, usesBaseCommitCopy ? baseCommitSha : undefined, configPath);
 }
 
 export function readValidationConfig(workingDirectory: string, baseCommitSha?: string): ValidationConfig {
@@ -283,7 +289,9 @@ export function normalizedFailureReport(failureReport: string): string {
 // a missed stall only spends a retry the cap bounds, a crash here would end the run.
 export function worktreeFingerprint(workingDirectory: string): string | undefined {
   const outputHash = (gitArguments: string[]) =>
-    createHash("sha256").update(gitRawOutput(workingDirectory, gitArguments, validationOutputBufferBytes)).digest("hex");
+    createHash("sha256")
+      .update(gitRawOutput(workingDirectory, gitArguments, validationOutputBufferBytes))
+      .digest("hex");
   try {
     return [
       gitRawOutput(workingDirectory, ["rev-parse", "HEAD"]).trim(),

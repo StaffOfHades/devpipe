@@ -1,16 +1,18 @@
 import { join } from "node:path";
 import { gitOutput } from "../platform/git.js";
-import { readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
 import { baseCommitFileName } from "../specification/specFileNames.js";
-import { extractMarkerLines } from "../specification/specMarkers.js";
 import { specFormatStampLines } from "../specification/specFormat.js";
+import { extractMarkerLines } from "../specification/specMarkers.js";
+import { readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
 
 export function recordedBaseCommitSha(specDirectory: string): string | undefined {
   return parseBaseCommitSha(readSpecArtifact(specDirectory, baseCommitFileName));
 }
 
 export function parseBaseCommitSha(documentText: string): string | undefined {
-  const shaCandidate = extractMarkerLines(documentText, "BASE-COMMIT:")[0]?.replace(/^\s*BASE-COMMIT:\s*/, "").trim();
+  const shaCandidate = extractMarkerLines(documentText, "BASE-COMMIT:")[0]
+    ?.replace(/^\s*BASE-COMMIT:\s*/, "")
+    .trim();
   return shaCandidate && /^[0-9a-f]{7,40}$/i.test(shaCandidate) ? shaCandidate : undefined;
 }
 

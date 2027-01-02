@@ -89,7 +89,12 @@ export function installFakeStageClaude() {
   const callLogPath = join(scratchDirectory, "calls.jsonl");
   const scriptPath = join(scratchDirectory, "fake-claude.mjs");
   const stagePromptHeads = Object.fromEntries(
-    fakeStageNames.map((stageName) => [stageName, readFileSync(join(promptsDirectory, `${stageName}.md`), "utf8").trim().slice(0, stagePromptHeadLength)]),
+    fakeStageNames.map((stageName) => [
+      stageName,
+      readFileSync(join(promptsDirectory, `${stageName}.md`), "utf8")
+        .trim()
+        .slice(0, stagePromptHeadLength),
+    ]),
   );
   writeFileSync(scriptPath, fakeClaudeScriptSource(configPath, callLogPath));
   process.env.DEVPIPE_CLAUDE_BINARY = scriptPath;

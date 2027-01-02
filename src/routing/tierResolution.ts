@@ -1,31 +1,31 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { UsageLimitReachedError } from "../agent/claudeCli.js";
+import { letPendingSignalArrive, rethrowRunInterruption } from "../platform/runInterruption.js";
+import { complexityFileName, requirementsFileName } from "../specification/specFileNames.js";
+import { readSpecArtifact, specFileEditedSinceCodeWrote, writeSpecFile } from "../specification/specRepository.js";
+import type { StageRunResult } from "../stage/stageSession.js";
 import {
+  type ComplexityTier,
   classifyRequirementsComplexity,
   classifyTaskComplexity,
   complexityTierRungDistance,
-  requirementsRoutingStepName,
   parseComplexityTier,
+  requirementsRoutingStepName,
   routerModelIdentifier,
-  type ComplexityTier,
 } from "./router.js";
-import type { StageRunResult } from "../stage/stageSession.js";
-import { specFileEditedSinceCodeWrote, readSpecArtifact, writeSpecFile } from "../specification/specRepository.js";
-import { letPendingSignalArrive, rethrowRunInterruption } from "../platform/runInterruption.js";
 import {
   approvedRouteTierRecordText,
   complexityRecordSettlesRouting,
   complexityRecordText,
   heldSecondRatingTier,
+  type RatedRoutingDecision,
+  type RouterInput,
+  type RoutingDecision,
   requirementsRouterInput,
   twoRatingRecordText,
-  type RouterInput,
-  type RatedRoutingDecision,
-  type RoutingDecision,
   type UnratedRoutingDecision,
 } from "./routerInput.js";
-import { complexityFileName, requirementsFileName } from "../specification/specFileNames.js";
 
 export async function resolveComplexityTier(
   routerInput: RouterInput,
@@ -87,8 +87,7 @@ export async function resolveComplexityTier(
 }
 
 export type RequirementsRouting =
-  | { routing: "applied" | "held"; decision: RatedRoutingDecision }
-  | { routing: "failed"; haltReason: string };
+  { routing: "applied" | "held"; decision: RatedRoutingDecision } | { routing: "failed"; haltReason: string };
 
 // The record is the idempotence check (AC13): a second rating applied or held, or a pin, means
 // no call; so does a hand-edited complexity.md (AC12), whose tier binds as written.

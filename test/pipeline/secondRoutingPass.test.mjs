@@ -1,12 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
 import { installFakeStageClaude } from "../helpers/fakeStageClaude.mjs";
+import { captureConsoleLines } from "../helpers/fakeTrackerCli.mjs";
 
 // specs/0032: a second router call rates requirements.md once plan's gate passes; its tier
 // sets every node after plan. Both router calls are replaced through RunPipelineOptions
@@ -30,7 +30,8 @@ const { haikuModelIdentifier, sonnetModelIdentifier, opusModelIdentifier } = awa
 const routerRequirementsPromptPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "prompts", "router-requirements.md");
 
 const taskText = "Add a clamp function constraining a number to an inclusive range.";
-const requirementsHead = "# 0001 — Add clamp\n\n## Acceptance criteria\n\n1. clamp(value, low, high) bounds value to [low, high].\n\n## Open questions\n\n";
+const requirementsHead =
+  "# 0001 — Add clamp\n\n## Acceptance criteria\n\n1. clamp(value, low, high) bounds value to [low, high].\n\n## Open questions\n\n";
 const openRequirements = `${requirementsHead}OPEN: Inclusive bounds?\n`;
 const resolvedRequirements = `${requirementsHead}OPEN: Inclusive bounds?\nDECIDED: inclusive — owner.\n`;
 const needsWebRequirements = `${requirementsHead}NEEDS-WEB: Does Math.min coerce strings?\n`;
@@ -127,11 +128,15 @@ async function runDevpipe({
   });
   const specsDirectory = join(checkoutDirectory, "specs");
   const specDirectoryName =
-    resumeSpecDirectoryName ?? (existsSync(specsDirectory) ? readdirSync(specsDirectory).find((entry) => /^\d{4}-/.test(entry)) : undefined);
+    resumeSpecDirectoryName ??
+    (existsSync(specsDirectory) ? readdirSync(specsDirectory).find((entry) => /^\d{4}-/.test(entry)) : undefined);
   const specDirectory = specDirectoryName ? join(specsDirectory, specDirectoryName) : undefined;
   const complexityPath = specDirectory ? join(specDirectory, "complexity.md") : undefined;
   const runLogLines = existsSync(runLogPath)
-    ? readFileSync(runLogPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line))
+    ? readFileSync(runLogPath, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line))
     : [];
   return {
     checkoutDirectory,
@@ -174,7 +179,11 @@ async function heldFolder() {
 
 let oneRungDowngradePromise;
 const oneRungDowngradeRun = () =>
-  (oneRungDowngradePromise ??= runDevpipe({ checkoutDirectory: committedCheckout(), firstTier: "deep", secondAnswer: secondRating("standard") }));
+  (oneRungDowngradePromise ??= runDevpipe({
+    checkoutDirectory: committedCheckout(),
+    firstTier: "deep",
+    secondAnswer: secondRating("standard"),
+  }));
 
 test("the first pass rates the task text before plan; the second rates once, after plan's gate and before research (AC1, AC2)", async () => {
   const run = await oneRungDowngradeRun();
@@ -265,7 +274,11 @@ test("the second pass waits for plan's NEEDS-WEB round: plan, web-research, plan
 
 test("a plan OPEN halt makes no second call; resumed --from research it rates first, and an upgrade from trivial runs solution and tdd (AC2, AC3, AC6a, AC8)", async () => {
   const checkoutDirectory = committedCheckout();
-  const halted = await runDevpipe({ checkoutDirectory, firstTier: "trivial", stages: { plan: { write: { "requirements.md": openRequirements } } } });
+  const halted = await runDevpipe({
+    checkoutDirectory,
+    firstTier: "trivial",
+    stages: { plan: { write: { "requirements.md": openRequirements } } },
+  });
   assert.match(halted.outcome, /^halt: open questions in requirements\.md/, describeRun(halted));
   assert.equal(halted.secondCalls.length, 0, "no rating while OPEN: lines stand");
   assert.doesNotMatch(halted.complexityRecord, /Second rating:/);
@@ -449,7 +462,10 @@ test("a hand edit of complexity.md made while plan runs binds in the same run: i
   assert.equal(run.secondCalls.length, 0, describeRun(run));
   assert.deepEqual(stageModels(run, "plan"), [opusModelIdentifier], "plan ran on the first tier, before the edit");
   assert.deepEqual(stageModels(run, "solution"), [sonnetModelIdentifier], "the edited tier, standard");
-  assert.ok(run.consoleLines.some((line) => /^route: standard binds — complexity\.md was edited by hand/.test(line)), describeRun(run));
+  assert.ok(
+    run.consoleLines.some((line) => /^route: standard binds — complexity\.md was edited by hand/.test(line)),
+    describeRun(run),
+  );
   assert.equal(run.runLogLine.complexityTier, "standard");
 });
 
@@ -457,7 +473,17 @@ test("a committed human edit that keeps the tier still binds: no second call (AC
   const folder = await firstRatedFolder({ files: { "requirements.md": resolvedRequirements, "research.md": researchDocument } });
   const complexityPath = join(folder.specDirectory, "complexity.md");
   writeFileSync(complexityPath, `${readFileSync(complexityPath, "utf8")}Kept deep by hand: the parser rework is cross-cutting.\n`);
-  git(folder.specDirectory, "-c", "user.name=human", "-c", "user.email=human@example.com", "commit", "-q", "-am", "human: edit complexity.md");
+  git(
+    folder.specDirectory,
+    "-c",
+    "user.name=human",
+    "-c",
+    "user.email=human@example.com",
+    "commit",
+    "-q",
+    "-am",
+    "human: edit complexity.md",
+  );
   const resumed = await runDevpipe({ ...folder, resumeSpecDirectoryName: folder.specDirectoryName, startNode: "research" });
   assert.equal(resumed.secondCalls.length, 0, describeRun(resumed));
   assert.deepEqual(stageModels(resumed, "solution"), [opusModelIdentifier]);
@@ -544,10 +570,16 @@ test("a usage limit on the second call halts with a --from research resume and l
   });
   assert.ok(run.settled.result, describeRun(run));
   assert.equal(run.outcome, "halt: usage limit reached during route-requirements");
-  assert.ok(resumeLines(run).some((line) => /--from research$/.test(line)), describeRun(run));
+  assert.ok(
+    resumeLines(run).some((line) => /--from research$/.test(line)),
+    describeRun(run),
+  );
   assert.deepEqual(stageNames(run), ["plan"]);
   const limitEntries = run.runLogLine.stages.filter((stageEntry) => stageEntry.stageName === "route-requirements");
-  assert.deepEqual(limitEntries.map((stageEntry) => stageEntry.costUsd), [0.0004]);
+  assert.deepEqual(
+    limitEntries.map((stageEntry) => stageEntry.costUsd),
+    [0.0004],
+  );
 });
 
 test("a usage limit on the second call of a --stages run resumes the listed stages after plan (AC3b, AC17)", async () => {
@@ -560,7 +592,10 @@ test("a usage limit on the second call of a --stages run resumes the listed stag
     },
   });
   assert.equal(run.outcome, "halt: usage limit reached during route-requirements", describeRun(run));
-  assert.ok(resumeLines(run).some((line) => /--stages research,solution$/.test(line)), describeRun(run));
+  assert.ok(
+    resumeLines(run).some((line) => /--stages research,solution$/.test(line)),
+    describeRun(run),
+  );
 });
 
 test("an interrupt during the second call logs the run as interrupted during route-requirements (AC17)", async () => {
@@ -584,11 +619,18 @@ test("an unparseable second answer halts --from research with no fallback tier (
   assert.ok(run.settled.result, describeRun(run));
   assert.match(run.outcome, /^halt: /);
   assert.doesNotMatch(run.outcome, /route tier jump/);
-  assert.ok(resumeLines(run).some((line) => /--from research$/.test(line)), describeRun(run));
+  assert.ok(
+    resumeLines(run).some((line) => /--from research$/.test(line)),
+    describeRun(run),
+  );
   assert.deepEqual(stageNames(run), ["plan"]);
   assert.doesNotMatch(run.complexityRecord, /Second rating:/);
   const secondEntries = run.runLogLine.stages.filter((stageEntry) => stageEntry.stageName === "route-requirements");
-  assert.deepEqual(secondEntries.map((stageEntry) => stageEntry.costUsd), [0.0009], "the paid call is logged");
+  assert.deepEqual(
+    secondEntries.map((stageEntry) => stageEntry.costUsd),
+    [0.0009],
+    "the paid call is logged",
+  );
 });
 
 test("a failed second call halts --from research naming the error, instead of erroring the run (AC17a)", async () => {
@@ -600,7 +642,10 @@ test("a failed second call halts --from research naming the error, instead of er
   });
   assert.ok(run.settled.result, describeRun(run));
   assert.match(run.outcome, /^halt: .*router transport broke/);
-  assert.ok(resumeLines(run).some((line) => /--from research$/.test(line)), describeRun(run));
+  assert.ok(
+    resumeLines(run).some((line) => /--from research$/.test(line)),
+    describeRun(run),
+  );
   assert.deepEqual(stageNames(run), ["plan"]);
 });
 
@@ -632,6 +677,9 @@ test("a real second answer without a COMPLEXITY line halts through the strict re
   });
   assert.equal(run.routerCalls.length, 1, describeRun(run));
   assert.match(run.outcome, /^halt: /);
-  assert.ok(resumeLines(run).some((line) => /--from research$/.test(line)), describeRun(run));
+  assert.ok(
+    resumeLines(run).some((line) => /--from research$/.test(line)),
+    describeRun(run),
+  );
   assert.deepEqual(stageNames(run), ["plan"]);
 });

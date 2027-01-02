@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BitbucketForge } from "./bitbucket.js";
 import { isOneOf, parseJsonRecord } from "../platform/narrowing.js";
+import { devpipeConfigFileName } from "../platform/worktree.js";
+import { BitbucketForge } from "./bitbucket.js";
 import { originRemoteUrl, runForgeCommand } from "./forgeCommand.js";
 import { GithubForge } from "./github.js";
 import { GitlabForge } from "./gitlab.js";
-import { devpipeConfigFileName } from "../platform/worktree.js";
 
 export const forgeNames = ["github", "gitlab", "bitbucket"] as const;
 
@@ -70,8 +70,7 @@ export interface Forge {
   postMergeRequestReview(mergeRequestNumber: string, reviewBody: string, formalReviewAction?: FormalReviewAction): boolean;
 }
 
-const undetectableForgeMessage =
-  'cannot detect forge: origin remote host matches no known forge and .devpipe.json has no "forge" key';
+const undetectableForgeMessage = 'cannot detect forge: origin remote host matches no known forge and .devpipe.json has no "forge" key';
 
 function configuredForgeName(repositoryDirectory: string): ForgeName | undefined {
   const configPath = join(repositoryDirectory, devpipeConfigFileName);
@@ -90,7 +89,10 @@ function remoteForgeName(repositoryDirectory: string): ForgeName | undefined {
   // Extract the bare host from any remote URL shape — https://host/…,
   // ssh://git@host/…, or scp-style git@host:… — by stripping the scheme,
   // then the user@ prefix, then cutting at the first / or : separator.
-  const remoteHost = remoteUrl.replace(/^[a-z+]+:\/\//, "").replace(/^[^@]+@/, "").split(/[/:]/)[0];
+  const remoteHost = remoteUrl
+    .replace(/^[a-z+]+:\/\//, "")
+    .replace(/^[^@]+@/, "")
+    .split(/[/:]/)[0];
   return forgeNames.find((forgeName) => remoteHost.includes(forgeName));
 }
 

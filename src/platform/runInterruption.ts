@@ -53,9 +53,7 @@ export async function letPendingSignalArrive(): Promise<void> {
 // caller writes its record and exits itself. The returned remover matters when one process
 // runs many pipelines (the eval harness).
 export function installRunInterruptListeners(onInterrupt: (signal: RunInterruptSignal) => void): () => void {
-  const signalListeners = keysOf(runInterruptSignalNumbers).map(
-    (signal) => [signal, () => onInterrupt(signal)] as const,
-  );
+  const signalListeners = keysOf(runInterruptSignalNumbers).map((signal) => [signal, () => onInterrupt(signal)] as const);
   for (const [signal, listener] of signalListeners) process.once(signal, listener);
   return () => {
     for (const [signal, listener] of signalListeners) process.removeListener(signal, listener);

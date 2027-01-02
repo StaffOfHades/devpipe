@@ -1,8 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { reviewMapFileNames } from "../../dist/specification/specFileNames.js";
 import { specDocumentLineCap } from "../../dist/specification/specFormat.js";
 import { promptSpecDirectory as specDirectory, specWritingPrompts, stageByName } from "../helpers/stagePrompts.mjs";
@@ -62,7 +62,10 @@ test("AC5: implement names plan.md and tdd's files only when plan.md exists", ()
 test("AC7: review is pointed at plan.md only when it exists, and names the tdd files implement changed", () => {
   const runSpecDirectory = mkdtempSync(join(tmpdir(), "devpipe-stages-test-"));
   const reviewStage = stageByName("review");
-  assert.doesNotMatch(reviewStage.buildPrompt(runSpecDirectory, "task", "0123abcd", { tddFilesChangedSinceUnmark: ["test/a.test.js"] }), /plan\.md/);
+  assert.doesNotMatch(
+    reviewStage.buildPrompt(runSpecDirectory, "task", "0123abcd", { tddFilesChangedSinceUnmark: ["test/a.test.js"] }),
+    /plan\.md/,
+  );
   writeFileSync(join(runSpecDirectory, "plan.md"), "# Plan\n");
   const reviewPrompt = reviewStage.buildPrompt(runSpecDirectory, "task", "0123abcd", { tddFilesChangedSinceUnmark: ["test/a.test.js"] });
   assert.ok(reviewPrompt.includes(`${runSpecDirectory}/plan.md`));

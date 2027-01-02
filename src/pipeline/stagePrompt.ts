@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { tddPlanFileName } from "../specification/specFileNames.js";
 import type { PipelineStageDefinition, StageName, TddPromptContext } from "../stage/stages.js";
 import { existingTestFilesChangedByTdd, readTddRecord, tddFilesChangedSinceUnmark } from "../tdd/tddRecord.js";
 import { detectTestFrameworks } from "../tdd/testFrameworks.js";
-import { tddPlanFileName } from "../specification/specFileNames.js";
 import { readBaseCommitSha, tddBaseCommitSha } from "./baseCommit.js";
 
 // Only a run whose spec folder holds plan.md hands implement and review anything about tdd,
@@ -26,8 +26,7 @@ function defaultStagePrompt(
   taskDescription: string,
   executionDirectory: string,
 ): string {
-  const baseCommitSha =
-    stageDefinition.stageName === "review" ? readBaseCommitSha(specDirectory, executionDirectory) : undefined;
+  const baseCommitSha = stageDefinition.stageName === "review" ? readBaseCommitSha(specDirectory, executionDirectory) : undefined;
   return stageDefinition.buildPrompt(
     specDirectory,
     taskDescription,

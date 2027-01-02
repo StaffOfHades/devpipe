@@ -1,7 +1,6 @@
-import type { EffortLevel, Options } from "@anthropic-ai/claude-agent-sdk";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { WriteScope } from "./guardrails.js";
+import type { EffortLevel, Options } from "@anthropic-ai/claude-agent-sdk";
 import { loadPromptFile } from "../platform/prompts.js";
 import {
   implementationNotesFileName,
@@ -20,6 +19,7 @@ import {
 import { specDocumentLineCap } from "../specification/specFormat.js";
 import { tddStubToken } from "../tdd/tddPaths.js";
 import type { TestFramework } from "../tdd/testFrameworks.js";
+import type { WriteScope } from "./guardrails.js";
 
 // What code knows about the tdd stage's work, computed by the pipeline from the worktree;
 // each stage's prompt takes only the part it needs.
@@ -67,14 +67,12 @@ export function stageToolSet(stageDefinition: PipelineStageDefinition): string[]
   return [...stageDefinition.allowedTools, "Skill"];
 }
 
-const editInPlaceInstruction =
-  "Apply each adjustment with Edit, in place; never rewrite the whole file. ";
+const editInPlaceInstruction = "Apply each adjustment with Edit, in place; never rewrite the whole file. ";
 
 // Naming the skill is the fix (specs/0020): a bare line cap without it was ignored, and the
 // stages that never named it produced every fence and most overruns found at archive time.
 // The cap comes from the lint's own constant, so prompt and lint cannot disagree.
-const specAuthoringInstruction =
-  `Follow the spec-authoring skill: under ${specDocumentLineCap} lines, no fenced blocks of any kind.`;
+const specAuthoringInstruction = `Follow the spec-authoring skill: under ${specDocumentLineCap} lines, no fenced blocks of any kind.`;
 
 // One instruction for both review modes, built from the file list code checks, so the files
 // the reviewer is asked for and the files the map check and halts read cannot disagree.
@@ -103,8 +101,7 @@ const openQuestionsInFileInstruction =
   "Every question you ask me must also stand in the file as an OPEN: line until I answer it — " +
   "I am shown the file's open questions, not your chat, when asked to reply.";
 
-const requirementsAmendmentInstruction =
-  `If you amend requirements.md, it stays under its ${specDocumentLineCap}-line cap afterwards.`;
+const requirementsAmendmentInstruction = `If you amend requirements.md, it stays under its ${specDocumentLineCap}-line cap afterwards.`;
 
 function implementationNotesInstruction(specDirectory: string): string {
   return (

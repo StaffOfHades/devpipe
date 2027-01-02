@@ -1,10 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createBashSpecCheckpointHook, createGitCheckpointHook } from "../../dist/stage/hooks.js";
+import { test } from "node:test";
 import {
   archiveSpecFolder,
   collectHumanSpecEdits,
@@ -14,6 +13,7 @@ import {
   specDirectoryPath,
   writeSpecFile,
 } from "../../dist/specification/specRepository.js";
+import { createBashSpecCheckpointHook, createGitCheckpointHook } from "../../dist/stage/hooks.js";
 
 const specDirectoryName = "0002-add-thing";
 
@@ -240,7 +240,9 @@ test("non-owning stages checkpoint only the file they wrote; each review round s
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { createGitCheckpointHook } = await import("../../dist/stage/hooks.js");
-  const { ensureSpecRepository, retirePreviousReview, uncommittedRepositoryEntries, commitAllRepositoryChanges } = await import("../../dist/specification/specRepository.js");
+  const { ensureSpecRepository, retirePreviousReview, uncommittedRepositoryEntries, commitAllRepositoryChanges } = await import(
+    "../../dist/specification/specRepository.js"
+  );
   const repositoryDirectory = mkdtempSync(join(tmpdir(), "devpipe-sweep-test-"));
   const gitHere = (...gitArguments) => execFileSync("git", gitArguments, { cwd: repositoryDirectory, stdio: "pipe" }).toString().trim();
   gitHere("init", "--quiet");
@@ -250,7 +252,12 @@ test("non-owning stages checkpoint only the file they wrote; each review round s
   mkdirSync(join(repositoryDirectory, "specs"), { recursive: true });
   writeFileSync(join(repositoryDirectory, "scratch-probe.test.js"), "reviewer probe\n");
   writeFileSync(join(repositoryDirectory, "specs", "0001-x.md"), "summary\n");
-  await createGitCheckpointHook("merge-request", repositoryDirectory, specDirectory, false)({
+  await createGitCheckpointHook(
+    "merge-request",
+    repositoryDirectory,
+    specDirectory,
+    false,
+  )({
     tool_input: { file_path: join(repositoryDirectory, "specs", "0001-x.md") },
   });
   assert.equal(gitHere("show", "--name-only", "--format=", "HEAD"), "specs/0001-x.md");
@@ -280,11 +287,7 @@ test("the review map retires with review.md under the same round number, even wh
   writeFileSync(join(specDirectory, "review.md"), "VERDICT: APPROVE\n");
   writeFileSync(join(specDirectory, "review-tier-1.md"), "# Tier 1\n");
   writeFileSync(join(specDirectory, "review-coverage.md"), "# Coverage\n");
-  assert.deepEqual(retirePreviousReview(specDirectory), [
-    "review-round-1.md",
-    "review-tier-1-round-1.md",
-    "review-coverage-round-1.md",
-  ]);
+  assert.deepEqual(retirePreviousReview(specDirectory), ["review-round-1.md", "review-tier-1-round-1.md", "review-coverage-round-1.md"]);
   writeFileSync(join(specDirectory, "review-tier-2.md"), "# Tier 2\n");
   assert.deepEqual(retirePreviousReview(specDirectory), ["review-tier-2-round-2.md"]);
   writeFileSync(join(specDirectory, "review.md"), "VERDICT: APPROVE\n");
@@ -300,7 +303,9 @@ test("what a non-owning stage left in the worktree is set aside in the spec fold
   const { mkdtempSync, writeFileSync, existsSync, readFileSync, mkdirSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
-  const { ensureSpecRepository, setAsideStageLeftovers, uncommittedRepositoryEntries } = await import("../../dist/specification/specRepository.js");
+  const { ensureSpecRepository, setAsideStageLeftovers, uncommittedRepositoryEntries } = await import(
+    "../../dist/specification/specRepository.js"
+  );
   const repositoryDirectory = mkdtempSync(join(tmpdir(), "devpipe-leftovers-test-"));
   const gitHere = (...gitArguments) => execFileSync("git", gitArguments, { cwd: repositoryDirectory, stdio: "pipe" }).toString().trim();
   gitHere("init", "--quiet");

@@ -1,6 +1,6 @@
+import { isAbsolute, relative } from "node:path";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { isRecord, stringField } from "./narrowing.js";
-import { isAbsolute, relative } from "node:path";
 
 const ansiCodes = {
   bold: "\x1b[1m",
@@ -17,10 +17,7 @@ const clearCurrentLine = "\r\x1b[2K";
 
 export type TerminalStyle = keyof typeof ansiCodes;
 
-export function colorEnabled(
-  environment: NodeJS.ProcessEnv = process.env,
-  outputStream: { isTTY?: boolean } = process.stdout,
-): boolean {
+export function colorEnabled(environment: NodeJS.ProcessEnv = process.env, outputStream: { isTTY?: boolean } = process.stdout): boolean {
   if (environment.NO_COLOR) return false;
   if (environment.FORCE_COLOR !== undefined) return environment.FORCE_COLOR !== "0";
   return outputStream.isTTY === true && environment.TERM !== "dumb";
@@ -89,23 +86,14 @@ export function formatStageBanner(
   );
 }
 
-export function formatStageDone(
-  stageName: string,
-  costUsd: number,
-  numTurns: number,
-  durationMs: number,
-): string {
+export function formatStageDone(stageName: string, costUsd: number, numTurns: number, durationMs: number): string {
   return (
     `${paint("✓", "green", "bold")} ${paint(stageName, "green")} ` +
     paint(`$${costUsd.toFixed(4)} · ${numTurns} turns · ${formatDuration(durationMs)}`, "dim")
   );
 }
 
-export function describeToolUse(
-  toolName: string,
-  toolInput: unknown,
-  workingDirectory: string,
-): string {
+export function describeToolUse(toolName: string, toolInput: unknown, workingDirectory: string): string {
   const input = isRecord(toolInput) ? toolInput : {};
   const filePath = stringField(input, "file_path");
   const command = stringField(input, "command");
@@ -187,9 +175,7 @@ export class StageProgress {
         }
       }
     } else if (message.type === "system" && message.subtype === "api_retry") {
-      this.print(
-        paint(`  ⚠ API retry ${message.attempt}/${message.max_retries} (${message.error})`, "yellow"),
-      );
+      this.print(paint(`  ⚠ API retry ${message.attempt}/${message.max_retries} (${message.error})`, "yellow"));
     } else if (message.type === "rate_limit_event" && message.rate_limit_info.status === "allowed_warning") {
       const limitType = message.rate_limit_info.rateLimitType ?? "plan";
       if (!this.warnedRateLimitTypes.has(limitType)) {
@@ -212,9 +198,7 @@ export class StageProgress {
     const columns = process.stdout.columns ?? 100;
     const activityBudget = columns - summary.length - 6;
     const activity = activityBudget > 8 ? ` · ${truncate(this.latestActivity, activityBudget)}` : "";
-    process.stdout.write(
-      `${clearCurrentLine}${paint(spinnerFrames[this.spinnerFrameIndex], "cyan")} ${paint(summary + activity, "dim")}`,
-    );
+    process.stdout.write(`${clearCurrentLine}${paint(spinnerFrames[this.spinnerFrameIndex], "cyan")} ${paint(summary + activity, "dim")}`);
     this.statusLineVisible = true;
   }
 

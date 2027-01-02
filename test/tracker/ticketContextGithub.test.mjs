@@ -1,5 +1,11 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  maximumFullChildTickets,
+  maximumFullLinkedTickets,
+  maximumRecordedComments,
+  maximumRecordedTextCharacters,
+} from "../../dist/tracker/ticketContext.js";
 import {
   captureConsoleLines,
   countOccurrences,
@@ -8,12 +14,6 @@ import {
   markdownSection,
   trackerRepository,
 } from "../helpers/fakeTrackerCli.mjs";
-import {
-  maximumFullChildTickets,
-  maximumFullLinkedTickets,
-  maximumRecordedComments,
-  maximumRecordedTextCharacters,
-} from "../../dist/tracker/ticketContext.js";
 
 const trackerModulePath = "../../dist/tracker/tracker.js";
 const truncationMarker = (fullTextUrl) => `[truncated at ${maximumRecordedTextCharacters} chars — full text: ${fullTextUrl}]`;
@@ -80,7 +80,9 @@ async function fetchGithubTicket(fixture, ticketReference = "27") {
   const fakeClis = installFakeTrackerClis(fixture);
   try {
     const repositoryDirectory = trackerRepository("github");
-    const { result: trackerTicket, capturedLines } = await captureConsoleLines(() => projectTracker(repositoryDirectory).fetchTicket(ticketReference));
+    const { result: trackerTicket, capturedLines } = await captureConsoleLines(() =>
+      projectTracker(repositoryDirectory).fetchTicket(ticketReference),
+    );
     // Read lazily: a test about issue.md alone fails on its own behavior, not on the extras export.
     return {
       trackerTicket,
@@ -100,9 +102,12 @@ async function fetchGithubTicket(fixture, ticketReference = "27") {
 function callsReadingIssue(calls, issueNumber, repository = "owner/repo") {
   return calls.filter(({ cli, args }) => {
     if (cli !== "gh") return false;
-    if (args[0] === "api") return new RegExp(`repos/(${repository}|\\{owner\\}/\\{repo\\})/issues/${issueNumber}(/|$|\\?|\\s)`).test(args.join(" "));
+    if (args[0] === "api")
+      return new RegExp(`repos/(${repository}|\\{owner\\}/\\{repo\\})/issues/${issueNumber}(/|$|\\?|\\s)`).test(args.join(" "));
     if (args[0] !== "issue" || args[1] !== "view") return false;
-    const reference = args.slice(2).find((argument, index, rest) => !argument.startsWith("-") && !["-R", "--repo", "--json"].includes(rest[index - 1]));
+    const reference = args
+      .slice(2)
+      .find((argument, index, rest) => !argument.startsWith("-") && !["-R", "--repo", "--json"].includes(rest[index - 1]));
     return reference === String(issueNumber) || reference === `#${issueNumber}` || reference === issueUrl(`${repository}#${issueNumber}`);
   });
 }
@@ -151,9 +156,21 @@ test("github: sub-issues, blocked-by, blocking, closing PRs and mentions each ge
   const expectedLinkedTickets = [
     { relation: "child", reference: "#32", title: "Child task", url: issueUrl("owner/repo#32"), body: "Body of 32." },
     { relation: "child", reference: "owner/other#7", title: "Cross-repo child", url: issueUrl("owner/other#7"), body: "Body of other 7." },
-    { relation: "blocked by", reference: "#31", title: "Blocking prerequisite", url: issueUrl("owner/repo#31"), body: "Body of 31, which mentions #40." },
+    {
+      relation: "blocked by",
+      reference: "#31",
+      title: "Blocking prerequisite",
+      url: issueUrl("owner/repo#31"),
+      body: "Body of 31, which mentions #40.",
+    },
     { relation: "blocking", reference: "#34", title: "Downstream work", url: issueUrl("owner/repo#34"), body: "Body of 34." },
-    { relation: "closed by", reference: "#45", title: "Implement ticket context", url: "https://github.com/owner/repo/pull/45", body: "Body of PR 45." },
+    {
+      relation: "closed by",
+      reference: "#45",
+      title: "Implement ticket context",
+      url: "https://github.com/owner/repo/pull/45",
+      body: "Body of PR 45.",
+    },
     { relation: "mentioned", reference: "#33", title: "Mentioned sibling", url: issueUrl("owner/repo#33"), body: "Body of 33." },
   ];
   const extrasText = fetched.extrasText;
@@ -165,7 +182,9 @@ test("github: sub-issues, blocked-by, blocking, closing PRs and mentions each ge
     assert.ok(linkedLine.includes(linkedTicket.title), `title missing: ${linkedLine}`);
     assert.equal(countOccurrences(issueText, linkedTicket.body), 0, `a linked body belongs in issue-extras.md only: ${linkedTicket.body}`);
     assert.equal(countOccurrences(extrasText, linkedTicket.body), 1, `body once in issue-extras.md: ${linkedTicket.body}`);
-    assert.ok(extrasText.includes(linkedTicket.url) && extrasText.includes(linkedTicket.title) && extrasText.includes(linkedTicket.reference));
+    assert.ok(
+      extrasText.includes(linkedTicket.url) && extrasText.includes(linkedTicket.title) && extrasText.includes(linkedTicket.reference),
+    );
   }
   // #32 is both a sub-issue and mentioned in a comment: child wins; #10 is the parent, never a linked line.
   assert.ok(linkedLineFor(linkedSection, issueUrl("owner/repo#32")).includes("child"));
@@ -213,11 +232,18 @@ test("github: an enriched issue.md keeps its header, names issue-extras.md, and 
     ),
     issueText.slice(0, 300),
   );
-  const sectionIndexes = ["Fetch everything around the ticket.", "## Parent", "## Linked tickets", "## Remote links", "## Comments"].map((marker) =>
-    issueText.indexOf(marker),
+  const sectionIndexes = ["Fetch everything around the ticket.", "## Parent", "## Linked tickets", "## Remote links", "## Comments"].map(
+    (marker) => issueText.indexOf(marker),
   );
-  assert.ok(sectionIndexes.every((sectionIndex) => sectionIndex !== -1), `a section is missing: ${sectionIndexes}`);
-  assert.deepEqual([...sectionIndexes].sort((left, right) => left - right), sectionIndexes, "body, parent, linked, remote links, comments in that order");
+  assert.ok(
+    sectionIndexes.every((sectionIndex) => sectionIndex !== -1),
+    `a section is missing: ${sectionIndexes}`,
+  );
+  assert.deepEqual(
+    [...sectionIndexes].sort((left, right) => left - right),
+    sectionIndexes,
+    "body, parent, linked, remote links, comments in that order",
+  );
   assert.equal(
     issueTaskDescription(trackerTicket, ""),
     "Implement github ticket #27: Fetch ticket context. The full ticket text is in the spec directory's issue.md.",
@@ -245,7 +271,10 @@ test("github: a ticket with a parent but no comments has no comment section and 
 
 test("github: a ticket with no extra context renders today's issue.md byte for byte and no issue-extras.md (R6, AC9)", async () => {
   const { issueText, extrasText, capturedLines } = await fetchGithubTicket(githubFixtureWith({}));
-  assert.equal(issueText, "# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\n\nPlain body.\n");
+  assert.equal(
+    issueText,
+    "# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\n\nPlain body.\n",
+  );
   assert.equal(extrasText, undefined);
   assert.deepEqual(failureLines(capturedLines), []);
 });
@@ -268,9 +297,14 @@ test("github: mentioned tickets 3 over the cap are recorded in full up to it and
 
 test("github: the child omitted count comes from the tracker's total, not the page it returned (AC8c, R5a)", async () => {
   const childNumbers = Array.from({ length: maximumFullChildTickets + 1 }, (_, index) => 201 + index);
-  const childIssues = Object.fromEntries(childNumbers.map((number) => [`owner/repo#${number}`, { title: `Child ${number}`, body: `Body of child ${number}.` }]));
+  const childIssues = Object.fromEntries(
+    childNumbers.map((number) => [`owner/repo#${number}`, { title: `Child ${number}`, body: `Body of child ${number}.` }]),
+  );
   const fetched = await fetchGithubTicket(
-    githubFixtureWith({ subIssues: childNumbers.map((number) => `owner/repo#${number}`), subIssuesTotal: maximumFullChildTickets + 3 }, childIssues),
+    githubFixtureWith(
+      { subIssues: childNumbers.map((number) => `owner/repo#${number}`), subIssuesTotal: maximumFullChildTickets + 3 },
+      childIssues,
+    ),
   );
   const linkedSection = markdownSection(fetched.issueText, "Linked tickets");
   assert.ok(linkedSection, fetched.issueText);
@@ -289,11 +323,23 @@ test("github: comments 10 over the cap keep the newest up to it, oldest first, w
   const commentsSection = markdownSection(issueText, "Comments");
   assert.ok(commentsSection, issueText);
   for (let commentNumber = 1; commentNumber <= 10; commentNumber++) {
-    assert.ok(!commentsSection.includes(`c${String(commentNumber).padStart(3, "0")}`), `comment ${commentNumber} is older than the newest ${maximumRecordedComments}`);
+    assert.ok(
+      !commentsSection.includes(`c${String(commentNumber).padStart(3, "0")}`),
+      `comment ${commentNumber} is older than the newest ${maximumRecordedComments}`,
+    );
   }
-  const keptPositions = Array.from({ length: maximumRecordedComments }, (_, index) => commentsSection.indexOf(`c${String(index + 11).padStart(3, "0")}`));
-  assert.ok(keptPositions.every((position) => position !== -1), "the newest up to the cap are all kept");
-  assert.deepEqual([...keptPositions].sort((left, right) => left - right), keptPositions, "oldest first");
+  const keptPositions = Array.from({ length: maximumRecordedComments }, (_, index) =>
+    commentsSection.indexOf(`c${String(index + 11).padStart(3, "0")}`),
+  );
+  assert.ok(
+    keptPositions.every((position) => position !== -1),
+    "the newest up to the cap are all kept",
+  );
+  assert.deepEqual(
+    [...keptPositions].sort((left, right) => left - right),
+    keptPositions,
+    "oldest first",
+  );
   assert.match(commentsSection, /10 earlier comments omitted/);
 });
 
@@ -301,11 +347,16 @@ test("github: a body or comment over the text cap is cut at it with a marker nam
   const { issueText } = await fetchGithubTicket(
     githubFixtureWith({
       body: "A".repeat(maximumRecordedTextCharacters) + "B".repeat(5000),
-      comments: [{ id: 1, author: "ana", createdAt: "2026-11-01T10:00:00Z", body: "C".repeat(maximumRecordedTextCharacters) + "D".repeat(2000) }],
+      comments: [
+        { id: 1, author: "ana", createdAt: "2026-11-01T10:00:00Z", body: "C".repeat(maximumRecordedTextCharacters) + "D".repeat(2000) },
+      ],
     }),
   );
   assert.ok(issueText.includes("A".repeat(maximumRecordedTextCharacters)) && !issueText.includes("BBBBB"));
-  assert.ok(issueText.includes(truncationMarker("https://github.com/owner/repo/issues/27")), issueText.slice(maximumRecordedTextCharacters, maximumRecordedTextCharacters + 400));
+  assert.ok(
+    issueText.includes(truncationMarker("https://github.com/owner/repo/issues/27")),
+    issueText.slice(maximumRecordedTextCharacters, maximumRecordedTextCharacters + 400),
+  );
   assert.ok(issueText.includes("C".repeat(maximumRecordedTextCharacters)) && !issueText.includes("DDDDD"));
   assert.ok(issueText.includes(truncationMarker("https://github.com/owner/repo/issues/27#issuecomment-1")));
 });
@@ -396,8 +447,15 @@ test("github: a gh release that rejects parent, subIssues, blockedBy and blockin
 
 test("github: a ticket with no extra context but a body over the text cap is still cut at it with the marker (R5a over R6)", async () => {
   const fetched = await fetchGithubTicket(githubFixtureWith({ body: "A".repeat(maximumRecordedTextCharacters) + "B".repeat(5000) }));
-  assert.ok(fetched.issueText.startsWith("# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\n\n"));
-  assert.ok(fetched.issueText.includes("A".repeat(maximumRecordedTextCharacters)) && !fetched.issueText.includes("BBBBB"), "cut at the cap");
+  assert.ok(
+    fetched.issueText.startsWith(
+      "# Ticket #27 — Fetch ticket context\n\nTracker: github\nURL: https://github.com/owner/repo/issues/27\n\n",
+    ),
+  );
+  assert.ok(
+    fetched.issueText.includes("A".repeat(maximumRecordedTextCharacters)) && !fetched.issueText.includes("BBBBB"),
+    "cut at the cap",
+  );
   assert.ok(fetched.issueText.includes(truncationMarker("https://github.com/owner/repo/issues/27")));
   assert.equal(fetched.extrasText, undefined);
 });

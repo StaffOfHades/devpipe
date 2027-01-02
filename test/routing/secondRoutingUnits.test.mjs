@@ -1,9 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 // specs/0032 units: the level-3 self-report, the --route-tier flag and its CLI wiring, and the
@@ -50,7 +50,11 @@ async function checkoutWithFirstRatedSpec() {
   const specDirectory = join(checkoutDirectory, "specs", "0001-add-clamp");
   ensureSpecRepository(checkoutDirectory, specDirectory);
   writeSpecFile(specDirectory, "task.md", "Add clamp.\n");
-  writeSpecFile(specDirectory, "complexity.md", "COMPLEXITY: deep\nGiven context level: 1\nJudged context level: unreported\nContext sufficiency: unreported\n");
+  writeSpecFile(
+    specDirectory,
+    "complexity.md",
+    "COMPLEXITY: deep\nGiven context level: 1\nJudged context level: unreported\nContext sufficiency: unreported\n",
+  );
   writeSpecFile(specDirectory, "requirements.md", "# 0001 — Add clamp\n\n## Acceptance criteria\n\n1. clamp bounds a number.\n");
   return checkoutDirectory;
 }
@@ -76,14 +80,28 @@ function runDevpipeCli(checkoutDirectory, commandLineArguments) {
 
 test("devpipe refuses an invalid --route-tier value before any run starts (AC6a)", async () => {
   const checkoutDirectory = await checkoutWithFirstRatedSpec();
-  const { exitCode, output } = runDevpipeCli(checkoutDirectory, ["--spec", "0001-add-clamp", "--from", "research", "--route-tier", "huge", "--no-worktree"]);
+  const { exitCode, output } = runDevpipeCli(checkoutDirectory, [
+    "--spec",
+    "0001-add-clamp",
+    "--from",
+    "research",
+    "--route-tier",
+    "huge",
+    "--no-worktree",
+  ]);
   assert.notEqual(exitCode, 0, output);
   assert.match(output, /--route-tier must be trivial, standard or deep, got huge/);
 });
 
 test("devpipe refuses --route-tier without --spec before a run starts: no spec folder is created (AC6a)", async () => {
   const checkoutDirectory = await checkoutWithFirstRatedSpec();
-  const { exitCode, output } = runDevpipeCli(checkoutDirectory, ["Add a clamp function", "--route-tier", "trivial", "--no-worktree", "--no-interactive"]);
+  const { exitCode, output } = runDevpipeCli(checkoutDirectory, [
+    "Add a clamp function",
+    "--route-tier",
+    "trivial",
+    "--no-worktree",
+    "--no-interactive",
+  ]);
   assert.notEqual(exitCode, 0, output);
   assert.match(output, /--route-tier answers a held second rating, so it requires --spec/);
   assert.deepEqual(readdirSync(join(checkoutDirectory, "specs")), ["0001-add-clamp"]);

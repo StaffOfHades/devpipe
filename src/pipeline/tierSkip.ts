@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { PipelineNodeName } from "./nodes.js";
 import { paint } from "../platform/terminal.js";
 import type { ComplexityTier } from "../routing/router.js";
-import { writeSpecFile } from "../specification/specRepository.js";
 import { solutionFileName } from "../specification/specFileNames.js";
+import { writeSpecFile } from "../specification/specRepository.js";
+import type { PipelineNodeName } from "./nodes.js";
 
 // Trivial runs skip the stages that pay off only on intermediate and complex work. tdd needs
 // no stub: a spec folder without plan.md is exactly today's implement (AC5). The transition

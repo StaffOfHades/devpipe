@@ -1,12 +1,12 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 import { cleanupRuns, formatCleanupDecision, listRunWorkspaces, mergeRequestUrlFromPublish } from "../../dist/commands/cleanup.js";
+import { archivedRunNumbers, archiveRootForRepository, ensureRunWorktree, runBranchName } from "../../dist/platform/worktree.js";
 import { ensureSpecRepository, specDirectoryPath, writeSpecFile } from "../../dist/specification/specRepository.js";
-import { archiveRootForRepository, archivedRunNumbers, ensureRunWorktree, runBranchName } from "../../dist/platform/worktree.js";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 
@@ -47,7 +47,12 @@ function finishedRun(checkoutDirectory, specDirectoryName, { publish = true } = 
   ensureSpecRepository(checkoutDirectory, specDirectory);
   configureIdentity(specDirectory);
   writeSpecFile(specDirectory, "requirements.md", "# Reqs\n\nDECIDED: thing — because\n");
-  if (publish) writeSpecFile(specDirectory, "publish.md", `# Publish\n\nPUSHED: ${runBranchName(specDirectoryName)} to origin\nMR: ${mergeRequestUrl}\n`);
+  if (publish)
+    writeSpecFile(
+      specDirectory,
+      "publish.md",
+      `# Publish\n\nPUSHED: ${runBranchName(specDirectoryName)} to origin\nMR: ${mergeRequestUrl}\n`,
+    );
   return { worktreePath, specDirectory };
 }
 
@@ -162,7 +167,7 @@ test("cleanup.md records the run's format version and lint findings, printed und
   assert.match(cleanupMarkdown, /^FORMAT-LINT: review\.md — no VERDICT: line$/m);
   assert.doesNotMatch(cleanupMarkdown, /FORMAT-LINT: clean/);
   assert.deepEqual(decisions[0].formatFindings, [{ fileName: "review.md", finding: "no VERDICT: line" }]);
-  assert.match(formatCleanupDecision(decisions[0]), /\n  format: review\.md — no VERDICT: line$/);
+  assert.match(formatCleanupDecision(decisions[0]), /\n {2}format: review\.md — no VERDICT: line$/);
 });
 
 test("--force removes only a named run regardless of MR state and dirty worktree, and records FORCED", () => {

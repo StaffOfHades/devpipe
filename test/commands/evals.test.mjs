@@ -1,8 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   evalPipelineOptions,
@@ -13,9 +13,9 @@ import {
   scoreRouterAnswer,
   selectComparisonResults,
 } from "../../dist/commands/evals.js";
-import { resolveComplexityTier } from "../../dist/routing/tierResolution.js";
 import { parseComplexityAnswer } from "../../dist/routing/router.js";
 import { levelOneRouterInput, renderRouterPrompt } from "../../dist/routing/routerInput.js";
+import { resolveComplexityTier } from "../../dist/routing/tierResolution.js";
 
 const committedTasksDirectory = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "evals", "tasks");
 
@@ -105,7 +105,10 @@ test("a ticket router eval loads and routes through the --issue composition", ()
   const routerInput = evalRouterInput(definition);
   assert.equal(routerInput.givenContextLevel, 2);
   const routerPrompt = renderRouterPrompt(routerInput);
-  assert.match(routerPrompt, /^Task: Implement github ticket #1: Fix a typo\. The full ticket text is in the spec directory's issue\.md\.\n/);
+  assert.match(
+    routerPrompt,
+    /^Task: Implement github ticket #1: Fix a typo\. The full ticket text is in the spec directory's issue\.md\.\n/,
+  );
   assert.match(routerPrompt, /Ticket:\n# Ticket #1 — Fix a typo\n/);
   assert.ok(routerPrompt.includes("Rework every function's error contract."));
 
@@ -120,7 +123,10 @@ test("a ticket router eval loads and routes through the --issue composition", ()
 test("malformed ticket evals fail at load naming the problem", () => {
   const rejects = (task, pattern) => assert.throws(() => loadEvalDefinitions(tasksDirectory({ "router-bad": task })), pattern);
   rejects(ticketRouterTask({ ticket: "Fix a typo" }), /router-bad\.json: ticket must be an object with title and body/);
-  rejects(ticketRouterTask({ ticket: { title: "Fix a typo" } }), /router-bad\.json: ticket\.body must be a non-empty string, got undefined/);
+  rejects(
+    ticketRouterTask({ ticket: { title: "Fix a typo" } }),
+    /router-bad\.json: ticket\.body must be a non-empty string, got undefined/,
+  );
   rejects(ticketRouterTask({ ticket: { title: "", body: "x" } }), /ticket\.title must be a non-empty string/);
   rejects(ticketRouterTask({ ticket: { title: "t", body: "b", labels: [] } }), /unknown key "labels" in ticket/);
   rejects(ticketRouterTask({ taskDescription: 7 }), /taskDescription must be a string, got 7/);
@@ -338,7 +344,10 @@ test("router track record counts exact and over-shoot across every recorded rout
     routerEvaluation: { rungDistance },
   });
   assert.deepEqual(
-    routerTrackRecord([routerResult(0), routerResult(1), routerResult(2), routerResult(null), routerResult(-1), legacyLine("router-x", "trivial", true)], "router-x"),
+    routerTrackRecord(
+      [routerResult(0), routerResult(1), routerResult(2), routerResult(null), routerResult(-1), legacyLine("router-x", "trivial", true)],
+      "router-x",
+    ),
     { recordedCount: 5, exactCount: 1, overshootCount: 2 },
   );
 });

@@ -1,15 +1,9 @@
-import { query, type Options, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
-import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
-import { paint, StageProgress } from "../platform/terminal.js";
+import { type Options, query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { isRecord, type UnknownRecord } from "../platform/narrowing.js";
+import { paint, StageProgress } from "../platform/terminal.js";
+import { claudeExecutableOptions, UsageLimitWatcher } from "./claudeCli.js";
 
-const tokenUsageKinds = [
-  "inputTokens",
-  "outputTokens",
-  "thinkingTokens",
-  "cacheReadInputTokens",
-  "cacheCreationInputTokens",
-] as const;
+const tokenUsageKinds = ["inputTokens", "outputTokens", "thinkingTokens", "cacheReadInputTokens", "cacheCreationInputTokens"] as const;
 
 // Cost blends four differently priced quantities; these are the quantities. Summed over
 // every model the stage's session used. thinkingTokens are already inside outputTokens.

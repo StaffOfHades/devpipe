@@ -63,7 +63,8 @@ const metricColumns = [
 const ansiEscapePattern = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 // Node's own diagnostic line and nothing else: a failing test can print the same words in
 // a name, an assertion message or a diff, which would name a floor that was never missed.
-const thresholdDiagnosticPattern = /^\s*(?:ℹ\s*)?(?:Error:\s*)?(\d+(?:\.\d+)?% (?:line|branch|function) coverage does not meet threshold of \d+(?:\.\d+)?%\.)\s*$/u;
+const thresholdDiagnosticPattern =
+  /^\s*(?:ℹ\s*)?(?:Error:\s*)?(\d+(?:\.\d+)?% (?:line|branch|function) coverage does not meet threshold of \d+(?:\.\d+)?%\.)\s*$/u;
 const failingTestCountPattern = /^\s*(?:ℹ\s*)?fail (\d+)\s*$/mu;
 
 function readCoverageTotals(childOutput) {
@@ -87,9 +88,13 @@ export function coverageVerdict({ childExitCode, childOutput: colouredChildOutpu
       .map((thresholdMessage) => `coverage floor: ${thresholdMessage}`);
     const failingTestCount = Number(childOutput.match(failingTestCountPattern)?.[1] ?? 0);
     if (thresholdMessages.length === 0) {
-      return { exitCode: childExitCode, closingLines: [`coverage: the suite failed (exit ${childExitCode}) with no coverage floor named — see the test output above`] };
+      return {
+        exitCode: childExitCode,
+        closingLines: [`coverage: the suite failed (exit ${childExitCode}) with no coverage floor named — see the test output above`],
+      };
     }
-    const failingTestsLine = failingTestCount > 0 ? [`coverage: ${failingTestCount} failing test(s) besides the floor — see the test output above`] : [];
+    const failingTestsLine =
+      failingTestCount > 0 ? [`coverage: ${failingTestCount} failing test(s) besides the floor — see the test output above`] : [];
     return { exitCode: childExitCode, closingLines: [...new Set(thresholdMessages), ...failingTestsLine] };
   }
 

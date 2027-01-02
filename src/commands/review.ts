@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { forgeIssueMarkdown, parseMergeRequestNumber, requireProjectForge, type Forge, type ForgeMergeRequest } from "../forge/forge.js";
+import { type Forge, type ForgeMergeRequest, forgeIssueMarkdown, parseMergeRequestNumber, requireProjectForge } from "../forge/forge.js";
 import { gitOutput } from "../platform/git.js";
-import { installStageSkillsAnnounced } from "../stage/stageSkills.js";
+import { reviewsRootForRepository, worktreesRootForRepository } from "../platform/worktree.js";
+import { reviewMapHaltCondition } from "../specification/reviewMap.js";
 import { reviewMapChangedPaths, reviewMapReport } from "../specification/reviewMapReport.js";
-import { runStandaloneStage } from "./standaloneStage.js";
 import {
   issueFileName,
   mergeRequestRecordFileName,
@@ -13,18 +13,15 @@ import {
   reviewMapFiles,
   reviewPostBodyFileName,
 } from "../specification/specFileNames.js";
-import { reviewMapHaltCondition } from "../specification/reviewMap.js";
 import { reviewVerdict } from "../specification/specMarkers.js";
+import { installStageSkillsAnnounced } from "../stage/stageSkills.js";
 import { observationsInstruction, reviewMapInstruction } from "../stage/stages.js";
-import { reviewsRootForRepository, worktreesRootForRepository } from "../platform/worktree.js";
+import { runStandaloneStage } from "./standaloneStage.js";
 
 function ensureReviewWorktree(repositoryDirectory: string, forge: Forge, mergeRequest: ForgeMergeRequest): string {
   gitOutput(repositoryDirectory, ["fetch", "origin", forge.mergeRequestHeadFetchRef(mergeRequest)]);
   gitOutput(repositoryDirectory, ["fetch", "origin", mergeRequest.baseRefName]);
-  const worktreePath = join(
-    worktreesRootForRepository(repositoryDirectory),
-    `review-mr-${mergeRequest.mergeRequestNumber}`,
-  );
+  const worktreePath = join(worktreesRootForRepository(repositoryDirectory), `review-mr-${mergeRequest.mergeRequestNumber}`);
   if (existsSync(join(worktreePath, ".git"))) {
     gitOutput(worktreePath, ["checkout", "--detach", mergeRequest.headSha]);
     return worktreePath;
@@ -61,11 +58,7 @@ function mergeRequestMarkdown(mergeRequest: ForgeMergeRequest, diffStat: string)
   );
 }
 
-export function buildStandaloneReviewPrompt(
-  reviewWorkspace: string,
-  baseReference: string,
-  linkedIssuesPresent: boolean,
-): string {
+export function buildStandaloneReviewPrompt(reviewWorkspace: string, baseReference: string, linkedIssuesPresent: boolean): string {
   return (
     `Read ${reviewWorkspace}/mr.md — the merge request under review` +
     (linkedIssuesPresent ? ` — and ${reviewWorkspace}/issue.md for the linked ticket(s)` : "") +
@@ -116,8 +109,7 @@ export async function runStandaloneReview(
   const forge = injectedForge ?? requireProjectForge(repositoryDirectory);
   const mergeRequest = forge.fetchMergeRequest(mergeRequestNumber);
   console.log(
-    `review: ${mergeRequest.forgeName} #${mergeRequest.mergeRequestNumber} — ${mergeRequest.title} ` +
-      `(by ${mergeRequest.authorLogin})`,
+    `review: ${mergeRequest.forgeName} #${mergeRequest.mergeRequestNumber} — ${mergeRequest.title} ` + `(by ${mergeRequest.authorLogin})`,
   );
 
   const worktreePath = ensureReviewWorktree(repositoryDirectory, forge, mergeRequest);
@@ -139,9 +131,7 @@ export async function runStandaloneReview(
     repositoryDirectory,
     workingFolder: reviewWorkspace,
     executionDirectory: worktreePath,
-    routerTaskText:
-      `Review merge request: ${mergeRequest.title}\n${mergeRequest.body.slice(0, 2000)}\n\n` +
-      `Diff stat:\n${diffStat}`,
+    routerTaskText: `Review merge request: ${mergeRequest.title}\n${mergeRequest.body.slice(0, 2000)}\n\n` + `Diff stat:\n${diffStat}`,
     runLogTaskDescription: `standalone review: ${mergeRequest.url}`,
     bannerModelNote: "standalone",
     conversationalOnTerminal: false,
@@ -175,7 +165,9 @@ export function assembleReviewPostBody(reviewWorkspace: string): string {
   for (const { fileName, title } of reviewMapFiles) {
     const mapFilePath = join(reviewWorkspace, fileName);
     if (!existsSync(mapFilePath)) continue;
-    const mapFileBody = readFileSync(mapFilePath, "utf8").replace(/^# .*\n*/, "").trimEnd();
+    const mapFileBody = readFileSync(mapFilePath, "utf8")
+      .replace(/^# .*\n*/, "")
+      .trimEnd();
     bodySections.push(`## ${title}\n\n${mapFileBody || "(no entries)"}`);
   }
   return `${bodySections.join("\n\n")}\n`;
@@ -203,8 +195,7 @@ export function postStandaloneReview(
   const reviewFilePath = join(reviewWorkspace, reviewFileName);
   if (!existsSync(reviewFilePath)) {
     throw new Error(
-      `no review found at ${reviewFilePath} — run devpipe review ${mergeRequestNumber} first, ` +
-        `read the result, then --post`,
+      `no review found at ${reviewFilePath} — run devpipe review ${mergeRequestNumber} first, ` + `read the result, then --post`,
     );
   }
   const verdict = reviewVerdict(readFileSync(reviewFilePath, "utf8"));

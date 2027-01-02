@@ -1,5 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
+import { test } from "node:test";
+import { maximumRecordedComments } from "../../dist/tracker/ticketContext.js";
 import {
   captureConsoleLines,
   countOccurrences,
@@ -8,7 +9,6 @@ import {
   markdownSection,
   trackerRepository,
 } from "../helpers/fakeTrackerCli.mjs";
-import { maximumRecordedComments } from "../../dist/tracker/ticketContext.js";
 
 const trackerModulePath = "../../dist/tracker/tracker.js";
 const jiraBaseUrl = "https://jira.example.com";
@@ -53,7 +53,11 @@ function richJiraFixture() {
 }
 
 function withJiraEnvironment() {
-  const savedEnvironment = { JIRA_BASE_URL: process.env.JIRA_BASE_URL, JIRA_EMAIL: process.env.JIRA_EMAIL, JIRA_API_TOKEN: process.env.JIRA_API_TOKEN };
+  const savedEnvironment = {
+    JIRA_BASE_URL: process.env.JIRA_BASE_URL,
+    JIRA_EMAIL: process.env.JIRA_EMAIL,
+    JIRA_API_TOKEN: process.env.JIRA_API_TOKEN,
+  };
   Object.assign(process.env, { JIRA_BASE_URL: jiraBaseUrl, JIRA_EMAIL: "bot@example.com", JIRA_API_TOKEN: "token" });
   return () => {
     for (const [name, value] of Object.entries(savedEnvironment)) {
@@ -69,7 +73,9 @@ async function fetchJiraTicket(fixture) {
   const fakeClis = installFakeTrackerClis(fixture);
   try {
     const repositoryDirectory = trackerRepository({ type: "jira", projectKey: "PROJ" });
-    const { result: trackerTicket, capturedLines } = await captureConsoleLines(() => projectTracker(repositoryDirectory).fetchTicket("PROJ-27"));
+    const { result: trackerTicket, capturedLines } = await captureConsoleLines(() =>
+      projectTracker(repositoryDirectory).fetchTicket("PROJ-27"),
+    );
     return {
       trackerTicket,
       issueText: trackerTicketMarkdown(trackerTicket),
@@ -86,7 +92,10 @@ async function fetchJiraTicket(fixture) {
 }
 
 function curlCallsTo(calls, pathPattern) {
-  return calls.filter(({ cli, args }) => cli === "curl" && args.some((argument) => argument.startsWith("http") && pathPattern.test(new URL(argument).pathname)));
+  return calls.filter(
+    ({ cli, args }) =>
+      cli === "curl" && args.some((argument) => argument.startsWith("http") && pathPattern.test(new URL(argument).pathname)),
+  );
 }
 
 function linkedLineFor(linkedSection, url) {
@@ -156,7 +165,10 @@ test("jira: remote links are recorded as URL with their title, deduplicated agai
   assert.equal(designLines.length, 1);
   assert.ok(designLines[0].includes("Design doc"));
   assert.equal(countOccurrences(remoteLinksSection, "https://wiki.example.com/x"), 1);
-  assert.deepEqual(calls.filter(({ args }) => args.some((argument) => /confluence\.example|wiki\.example/.test(argument))), []);
+  assert.deepEqual(
+    calls.filter(({ args }) => args.some((argument) => /confluence\.example|wiki\.example/.test(argument))),
+    [],
+  );
 });
 
 test("jira: comments 10 over the cap behind a cap-sized page endpoint and a 20-comment embedded page yield the newest up to the cap, oldest first, with 10 omitted (AC8d, R5a)", async () => {
@@ -173,11 +185,23 @@ test("jira: comments 10 over the cap behind a cap-sized page endpoint and a 20-c
   const commentsSection = markdownSection(issueText, "Comments");
   assert.ok(commentsSection, issueText);
   for (let commentNumber = 1; commentNumber <= 10; commentNumber++) {
-    assert.ok(!commentsSection.includes(`n${String(commentNumber).padStart(3, "0")}`), `comment ${commentNumber} is older than the newest ${maximumRecordedComments}`);
+    assert.ok(
+      !commentsSection.includes(`n${String(commentNumber).padStart(3, "0")}`),
+      `comment ${commentNumber} is older than the newest ${maximumRecordedComments}`,
+    );
   }
-  const keptPositions = Array.from({ length: maximumRecordedComments }, (_, index) => commentsSection.indexOf(`n${String(index + 11).padStart(3, "0")}`));
-  assert.ok(keptPositions.every((position) => position !== -1), "the newest up to the cap are all kept");
-  assert.deepEqual([...keptPositions].sort((left, right) => left - right), keptPositions, "oldest first");
+  const keptPositions = Array.from({ length: maximumRecordedComments }, (_, index) =>
+    commentsSection.indexOf(`n${String(index + 11).padStart(3, "0")}`),
+  );
+  assert.ok(
+    keptPositions.every((position) => position !== -1),
+    "the newest up to the cap are all kept",
+  );
+  assert.deepEqual(
+    [...keptPositions].sort((left, right) => left - right),
+    keptPositions,
+    "oldest first",
+  );
   assert.match(commentsSection, /10 earlier comments omitted/);
 });
 

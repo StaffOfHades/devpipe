@@ -1,6 +1,6 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
+import { test } from "node:test";
 import { runValidationCommands } from "../../dist/pipeline/validation.js";
 
 test("a run expected to fail reports its failure as the good outcome", () => {

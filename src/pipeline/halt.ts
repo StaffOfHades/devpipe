@@ -1,11 +1,11 @@
 import { basename, join } from "node:path";
-import { paint } from "../platform/terminal.js";
 import type { UsageLimitReachedError } from "../agent/claudeCli.js";
-import { pipelineStages } from "../stage/stages.js";
-import { requirementsRoutingStepName, type ComplexityTier } from "../routing/router.js";
+import { paint } from "../platform/terminal.js";
+import { type ComplexityTier, requirementsRoutingStepName } from "../routing/router.js";
 import type { RequirementsRouting } from "../routing/tierResolution.js";
-import { writeSpecFile } from "../specification/specRepository.js";
 import { complexityFileName, validationFileName } from "../specification/specFileNames.js";
+import { writeSpecFile } from "../specification/specRepository.js";
+import { pipelineStages } from "../stage/stages.js";
 import type { PipelineNodeName } from "./nodes.js";
 
 export function issueResumeFlagsOf(issueReference: string | undefined): string {
@@ -42,8 +42,7 @@ export function resumeCommand(specDirectory: string, resumeFlags: string, resume
   return `devpipe${resumeFlags} --spec ${basename(specDirectory)} ${resumeTarget}`;
 }
 
-export const usageLimitHaltDetail =
-  "Resuming re-runs the halted stage from its start; any partial edits it made stay in place.";
+export const usageLimitHaltDetail = "Resuming re-runs the halted stage from its start; any partial edits it made stay in place.";
 
 export function haltManualStagesOnUsageLimit(
   usageLimitError: UsageLimitReachedError,
@@ -62,8 +61,7 @@ export function haltManualStagesOnUsageLimit(
     .map((stageDefinition) => stageDefinition.stageName);
   console.log(`\n${paint(`■ HALT: ${usageLimitError.message}`, "yellow", "bold")}\n${usageLimitHaltDetail}`);
   console.log(
-    `\nResume with:\n  devpipe${persistentResumeFlags} ` +
-      `--spec ${basename(specDirectory)} --stages ${remainingStages.join(",")}`,
+    `\nResume with:\n  devpipe${persistentResumeFlags} ` + `--spec ${basename(specDirectory)} --stages ${remainingStages.join(",")}`,
   );
   return `halt: ${usageLimitError.message}`;
 }
@@ -82,8 +80,7 @@ interface HaltResumeTarget {
 // attempt: the flags that reproduce the halting node's own attempt (implement's model);
 // implement-in-force: --retry-context and the implement model that just failed, so it names its file.
 type HaltResumeFlags =
-  | { resumeFlags?: "persistent" | "attempt"; retryContextFile?: string }
-  | { resumeFlags: "implement-in-force"; retryContextFile: string };
+  { resumeFlags?: "persistent" | "attempt"; retryContextFile?: string } | { resumeFlags: "implement-in-force"; retryContextFile: string };
 
 interface GuardDetailHaltFields {
   // Appends what the guard read: the failure report, the VERDICT lines, the NEEDS-WEB lines.
@@ -95,7 +92,7 @@ interface ValidationReportHaltFields {
   validationReportHeading?: string;
 }
 
-interface NoHaltFields {}
+type NoHaltFields = Record<never, never>;
 
 // What a row writes beside each kind's name; a field another kind reads is a type error.
 interface HaltFieldsByKind {
@@ -253,24 +250,28 @@ export function haltAtLoopBackCap(haltSite: TransitionHaltSite<"loop-back-cap">)
   return haltAt(
     haltSite,
     `${haltSite.haltData.reasonPrefix ?? ""}${decision.haltReason}`,
-    [...decision.detailLines, ...guardDetailLinesOf(haltSite), ...(haltSite.haltData.offersRoundSkip ? webResearchRoundSkipLines(haltSite) : [])],
+    [
+      ...decision.detailLines,
+      ...guardDetailLinesOf(haltSite),
+      ...(haltSite.haltData.offersRoundSkip ? webResearchRoundSkipLines(haltSite) : []),
+    ],
     haltSite.haltData.resumeNode ?? haltSite.haltNode,
   );
 }
 
 export function haltOnUnreadableRecord(haltSite: TransitionHaltSite<"unreadable-record">): string {
   const { decision } = haltSite;
-  return haltAt(haltSite, decision.haltReason, [...decision.detailLines, ...guardDetailLinesOf(haltSite)], haltSite.haltData.resumeNode ?? haltSite.haltNode);
+  return haltAt(
+    haltSite,
+    decision.haltReason,
+    [...decision.detailLines, ...guardDetailLinesOf(haltSite)],
+    haltSite.haltData.resumeNode ?? haltSite.haltNode,
+  );
 }
 
 export function haltForImplementRetry(haltSite: TransitionHaltSite<"retry-implement">): string {
   rewriteValidationReport(haltSite);
-  return haltAt(
-    haltSite,
-    haltSite.haltData.haltReason,
-    guardDetailLinesOf(haltSite),
-    haltSite.haltData.resumeNode ?? haltSite.haltNode,
-  );
+  return haltAt(haltSite, haltSite.haltData.haltReason, guardDetailLinesOf(haltSite), haltSite.haltData.resumeNode ?? haltSite.haltNode);
 }
 
 export function haltForEscalationApproval(haltSite: TransitionHaltSite<"escalation-approval">): string {

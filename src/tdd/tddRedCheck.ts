@@ -3,31 +3,24 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { canonicalPath, commitRepositoryPaths } from "../specification/specRepository.js";
-import { inheritedNodeOptionsVariable, type NodeTestResultLine } from "./tddReporter.js";
-import type { TestFramework } from "./testFrameworks.js";
-import { tddStubToken, normalizedTddStubToken, normalizedForTokenMatch, isTddStubPath } from "./tddPaths.js";
 import {
-  tddUnmarkCommitSubject,
-  fileAtCommit,
-  workingTreeFile,
-  addedLinesSince,
-  type TddRecord,
-  readTddRecord,
-} from "./tddRecord.js";
-import {
-  type MarkerKind,
-  rspecPendingReason,
-  markerPatternSources,
-  isMarkedSubtestLine,
-  isStrippableNodeTodoLine,
-  strayNodeTodoLineNumbers,
   canonicalNodeTodoAdvice,
   canonicalRspecPendingAdvice,
-  strayRspecReasonLineNumbers,
   countTddMarkers,
   countTestDeclarations,
+  isMarkedSubtestLine,
+  isStrippableNodeTodoLine,
+  type MarkerKind,
+  markerPatternSources,
+  rspecPendingReason,
+  strayNodeTodoLineNumbers,
+  strayRspecReasonLineNumbers,
   stripTddMarkers,
 } from "./tddMarkers.js";
+import { isTddStubPath, normalizedForTokenMatch, normalizedTddStubToken, tddStubToken } from "./tddPaths.js";
+import { addedLinesSince, fileAtCommit, readTddRecord, type TddRecord, tddUnmarkCommitSubject, workingTreeFile } from "./tddRecord.js";
+import { inheritedNodeOptionsVariable, type NodeTestResultLine } from "./tddReporter.js";
+import type { TestFramework } from "./testFrameworks.js";
 
 export interface SuiteRunOutcome {
   passed: boolean;
@@ -38,11 +31,7 @@ export interface SuiteRunOutcome {
 // expectedResult only shapes how the caller reports the run; the outcome is judged here.
 export type SuiteResult = "pass" | "fail";
 
-export type TddSuiteRunner = (
-  extraEnvironment: Record<string, string>,
-  runLabel: string,
-  expectedResult: SuiteResult,
-) => SuiteRunOutcome;
+export type TddSuiteRunner = (extraEnvironment: Record<string, string>, runLabel: string, expectedResult: SuiteResult) => SuiteRunOutcome;
 
 export type TddRedCheckOutcome =
   | { outcome: "not-applicable" }
@@ -89,13 +78,17 @@ function staticRedCheckProblems(roundFiles: TddRoundFile[]): string[] {
   for (const roundFile of roundFiles) {
     const lineTexts = addedLineTexts(roundFile);
     if (lineTexts.some((lineText) => normalizedForTokenMatch(lineText).includes(normalizedTddStubToken))) {
-      problems.push(`${roundFile.relativePath} references a ${tddStubToken} placeholder — tests load production code at its real path (AC2d)`);
+      problems.push(
+        `${roundFile.relativePath} references a ${tddStubToken} placeholder — tests load production code at its real path (AC2d)`,
+      );
     }
     const fileLineTexts = roundFile.currentText.split("\n");
     const strayLineNumbers = strayNodeTodoLineNumbers(roundFile.currentText, roundFile.relativePath, roundFile.addedLineNumbers);
     const strayLineNumbersOutsideSubtests = strayLineNumbers.filter((lineNumber) => !isMarkedSubtestLine(fileLineTexts[lineNumber - 1]));
     if (strayLineNumbersOutsideSubtests.length < strayLineNumbers.length) {
-      problems.push(`${roundFile.relativePath}: a subtest carries { todo: true } — mark only the test that declares it; its subtests inherit the marker`);
+      problems.push(
+        `${roundFile.relativePath}: a subtest carries { todo: true } — mark only the test that declares it; its subtests inherit the marker`,
+      );
     }
     if (strayLineNumbersOutsideSubtests.length > 0) {
       problems.push(
@@ -110,10 +103,13 @@ function staticRedCheckProblems(roundFiles: TddRoundFile[]): string[] {
     }
     const declarationCount = countTestDeclarations(lineTexts, roundFile.relativePath);
     if (declarationCount > roundFile.markerCount) {
-      problems.push(`${roundFile.relativePath}: ${declarationCount} tests added but only ${roundFile.markerCount} carry an expected-failure marker`);
+      problems.push(
+        `${roundFile.relativePath}: ${declarationCount} tests added but only ${roundFile.markerCount} carry an expected-failure marker`,
+      );
     }
   }
-  if (roundFiles.every((roundFile) => roundFile.markerCount <= 0)) problems.push("tdd added or changed no test carrying an expected-failure marker");
+  if (roundFiles.every((roundFile) => roundFile.markerCount <= 0))
+    problems.push("tdd added or changed no test carrying an expected-failure marker");
   return problems;
 }
 
@@ -151,7 +147,8 @@ function nodeResultProblems(resultsPath: string, repositoryDirectory: string, ro
   const resultsText = existsSync(resultsPath) ? readFileSync(resultsPath, "utf8").trim() : "";
   // With no node:test marker counted, the validation commands may not run node:test at all (a
   // mixed-framework target); results that did arrive are still judged.
-  if (resultsText === "") return markedTestCount === 0 ? [] : ["node:test wrote no results — the reporter injected through NODE_OPTIONS did not run"];
+  if (resultsText === "")
+    return markedTestCount === 0 ? [] : ["node:test wrote no results — the reporter injected through NODE_OPTIONS did not run"];
   const results: NodeTestResultLine[] = [];
   for (const [lineIndex, resultLine] of resultsText.split("\n").entries()) {
     try {
@@ -173,7 +170,7 @@ function nodeResultProblems(resultsPath: string, repositoryDirectory: string, ro
   const judge = (nestedResult: NestedNodeResult, insideTodoSuite: boolean): void => {
     const { result } = nestedResult;
     if (result.suite) {
-      nestedResult.subtestResults.forEach((subtestResult) => judge(subtestResult, insideTodoSuite || result.todo));
+      for (const subtestResult of nestedResult.subtestResults) judge(subtestResult, insideTodoSuite || result.todo);
       return;
     }
     const relativePath = result.file ? relative(repositoryRoot, canonicalPath(result.file.replace(/^file:\/\//, ""))) : "";
@@ -194,17 +191,22 @@ function nodeResultProblems(resultsPath: string, repositoryDirectory: string, ro
       if (markerIsStrippable) reportedMarkerLines.add(`${relativePath}:${result.line}`);
       if (!result.todo) problems.push(`${place} was added by tdd without its todo marker`);
       else if (insideTodoSuite) {
-        problems.push(`${place} is todo through the suite around it, which code cannot remove — mark each test, never a suite, and add no test to a suite that is already todo`);
+        problems.push(
+          `${place} is todo through the suite around it, which code cannot remove — mark each test, never a suite, and add no test to a suite that is already todo`,
+        );
       } else if (!markerIsStrippable) problems.push(`${place} is todo in a form code cannot remove — ${canonicalNodeTodoAdvice}`);
-      else if (result.outcome !== "fail" && !hasFailedSubtest(nestedResult)) problems.push(`${place} passes before implement — it does not test the missing behavior`);
+      else if (result.outcome !== "fail" && !hasFailedSubtest(nestedResult))
+        problems.push(`${place} passes before implement — it does not test the missing behavior`);
       return;
     }
     if (result.outcome === "fail" && !result.todo && !result.skip) problems.push(`${place} fails and is not a tdd test`);
-    nestedResult.subtestResults.forEach((subtestResult) => judge(subtestResult, insideTodoSuite));
+    for (const subtestResult of nestedResult.subtestResults) judge(subtestResult, insideTodoSuite);
   };
-  nestedNodeResults(results).forEach((nestedResult) => judge(nestedResult, false));
+  for (const nestedResult of nestedNodeResults(results)) judge(nestedResult, false);
   if (reportedMarkerLines.size < markedTestCount) {
-    problems.push(`only ${reportedMarkerLines.size} of ${markedTestCount} marked node:test tests were reported — the rest were not collected or not run`);
+    problems.push(
+      `only ${reportedMarkerLines.size} of ${markedTestCount} marked node:test tests were reported — the rest were not collected or not run`,
+    );
   }
   return problems;
 }
@@ -221,7 +223,9 @@ interface RspecExample {
 // added there is the marker, the example's first statement.
 function rspecMarkerOpensExample(roundFile: TddRoundFile, declarationLineNumber: number): boolean {
   const fileLineTexts = roundFile.currentText.split("\n");
-  const firstStatementIndex = fileLineTexts.findIndex((lineText, lineIndex) => lineIndex >= declarationLineNumber && lineText.trim() !== "");
+  const firstStatementIndex = fileLineTexts.findIndex(
+    (lineText, lineIndex) => lineIndex >= declarationLineNumber && lineText.trim() !== "",
+  );
   return (
     firstStatementIndex !== -1 &&
     roundFile.addedLineNumbers.has(firstStatementIndex + 1) &&
@@ -284,7 +288,9 @@ function rspecResultProblems(resultsPath: string, roundFiles: TddRoundFile[]): s
     const reportedCount = reportedLinesByPath.get(roundFile.relativePath)?.size ?? 0;
     const confirmedCount = confirmedLinesByPath.get(roundFile.relativePath)?.size ?? 0;
     if (reportedCount < expectedCount) {
-      problems.push(`only ${reportedCount} of ${expectedCount} pending RSpec examples reported in ${roundFile.relativePath} — the rest were not collected or not run`);
+      problems.push(
+        `only ${reportedCount} of ${expectedCount} pending RSpec examples reported in ${roundFile.relativePath} — the rest were not collected or not run`,
+      );
     } else if (confirmedCount > expectedCount) {
       problems.push(
         `${confirmedCount} examples in ${roundFile.relativePath} are pending as "${rspecPendingReason}" but only ${expectedCount} carry the statement — ${canonicalRspecPendingAdvice}`,
@@ -309,14 +315,18 @@ function reporterEnvironment(testFrameworks: TestFramework[], resultsDirectory: 
       `--test-reporter-destination=${shellQuoted(join(resultsDirectory, "node-test-results.jsonl"))}`,
       "--test-reporter=spec",
       "--test-reporter-destination=stdout",
-    ].join(" ").trim();
+    ]
+      .join(" ")
+      .trim();
   }
   if (testFrameworks.includes("rspec")) {
     extraEnvironment.SPEC_OPTS = [
       process.env.SPEC_OPTS ?? "",
       "--format progress --format json --out",
       shellQuoted(join(resultsDirectory, "rspec-results.json")),
-    ].join(" ").trim();
+    ]
+      .join(" ")
+      .trim();
   }
   return extraEnvironment;
 }
@@ -347,7 +357,9 @@ export function confirmTddTestsRed(
   try {
     const markedRun = runSuite(reporterEnvironment(testFrameworks, resultsDirectory), "tdd red check (marked)", "pass");
     const markedRunProblems = [
-      ...(testFrameworks.includes("node:test") ? nodeResultProblems(join(resultsDirectory, "node-test-results.jsonl"), repositoryDirectory, roundFiles) : []),
+      ...(testFrameworks.includes("node:test")
+        ? nodeResultProblems(join(resultsDirectory, "node-test-results.jsonl"), repositoryDirectory, roundFiles)
+        : []),
       ...(testFrameworks.includes("rspec") ? rspecResultProblems(join(resultsDirectory, "rspec-results.json"), roundFiles) : []),
     ];
     if (!markedRun.passed || markedRunProblems.length > 0) {
@@ -367,7 +379,10 @@ export function confirmTddTestsRed(
   const markersLeft: string[] = [];
   for (const roundFile of unmarkedFiles) {
     const strippedText = stripTddMarkers(roundFile.currentText, roundFile.relativePath, roundFile.addedLineNumbers);
-    if (countTddMarkers(roundFile.currentText, roundFile.relativePath) - countTddMarkers(strippedText, roundFile.relativePath) < roundFile.markerCount) {
+    if (
+      countTddMarkers(roundFile.currentText, roundFile.relativePath) - countTddMarkers(strippedText, roundFile.relativePath) <
+      roundFile.markerCount
+    ) {
       markersLeft.push(roundFile.relativePath);
     }
     writeFileSync(join(repositoryDirectory, roundFile.relativePath), strippedText);
@@ -395,5 +410,8 @@ export function confirmTddTestsRed(
     return haltOutcome("the unmarked tdd tests could not be committed", unmarkedPaths);
   }
   const markerTotal = unmarkedFiles.reduce((runningTotal, roundFile) => runningTotal + roundFile.markerCount, 0);
-  return { outcome: "confirmed", summaryLine: `tdd: ${markerTotal} marked test(s) confirmed red; markers removed in ${unmarkedPaths.join(", ")}` };
+  return {
+    outcome: "confirmed",
+    summaryLine: `tdd: ${markerTotal} marked test(s) confirmed red; markers removed in ${unmarkedPaths.join(", ")}`,
+  };
 }

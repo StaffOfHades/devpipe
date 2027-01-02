@@ -1,13 +1,13 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { cleanupRuns } from "../../dist/commands/cleanup.js";
-import { ensureSpecRepository, specDirectoryPath, writeSpecFile } from "../../dist/specification/specRepository.js";
 import { archiveRootForRepository, ensureRunWorktree, runBranchName } from "../../dist/platform/worktree.js";
+import { ensureSpecRepository, specDirectoryPath, writeSpecFile } from "../../dist/specification/specRepository.js";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 
@@ -50,7 +50,12 @@ function finishedRun(checkoutDirectory, specDirectoryName, { publish = true } = 
   ensureSpecRepository(checkoutDirectory, specDirectory);
   configureIdentity(specDirectory);
   writeSpecFile(specDirectory, "requirements.md", "# Reqs\n\nDECIDED: thing — because\n");
-  if (publish) writeSpecFile(specDirectory, "publish.md", `# Publish\n\nPUSHED: ${runBranchName(specDirectoryName)} to origin\nMR: ${mergeRequestUrl}\n`);
+  if (publish)
+    writeSpecFile(
+      specDirectory,
+      "publish.md",
+      `# Publish\n\nPUSHED: ${runBranchName(specDirectoryName)} to origin\nMR: ${mergeRequestUrl}\n`,
+    );
   return { worktreePath, specDirectory };
 }
 
@@ -87,7 +92,10 @@ test("cleanup refreshes an existing archive from the live spec folder, drops sta
   assert.match(readFileSync(join(archivePath, "requirements.md"), "utf8"), /human note after publish/);
   assert.ok(existsSync(join(archivePath, "publish.md")));
   assert.match(readFileSync(join(archivePath, "cleanup.md"), "utf8"), /^MR-STATE: merged$/m);
-  assert.match(git(archivePath, "log", "--format=%s"), /^devpipe: write cleanup\.md\nhuman: edit requirements\.md\ndevpipe: write publish\.md/);
+  assert.match(
+    git(archivePath, "log", "--format=%s"),
+    /^devpipe: write cleanup\.md\nhuman: edit requirements\.md\ndevpipe: write publish\.md/,
+  );
   assert.equal(git(archivePath, "status", "--porcelain"), "");
   assert.ok(!existsSync(worktreePath));
 });

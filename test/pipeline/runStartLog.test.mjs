@@ -1,9 +1,9 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { test } from "node:test";
 
 process.env.DEVPIPE_HOME = mkdtempSync(join(tmpdir(), "devpipe-home-"));
 
@@ -34,7 +34,10 @@ function freshRunLogPath() {
 
 function runLogLines(runLogPath) {
   if (!existsSync(runLogPath)) return [];
-  return readFileSync(runLogPath, "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
+  return readFileSync(runLogPath, "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line));
 }
 
 test("setupCommands with a non-string entry fails setup naming the value, before any command runs", async () => {
@@ -43,7 +46,10 @@ test("setupCommands with a non-string entry fails setup naming the value, before
   const markerPath = join(worktreeDirectory, "first-command-ran");
   for (const setupCommands of [[`touch "${markerPath}"`, ["npm", "run", "build"]], "npm ci", null]) {
     writeFileSync(join(worktreeDirectory, ".devpipe.json"), JSON.stringify({ setupCommands }));
-    assert.throws(() => runWorktreeSetupCommands(worktreeDirectory), /^Error: worktree setup failed: setupCommands in .*\.devpipe\.json is .*not a list of command strings$/);
+    assert.throws(
+      () => runWorktreeSetupCommands(worktreeDirectory),
+      /^Error: worktree setup failed: setupCommands in .*\.devpipe\.json is .*not a list of command strings$/,
+    );
     assert.equal(existsSync(markerPath), false);
   }
 });

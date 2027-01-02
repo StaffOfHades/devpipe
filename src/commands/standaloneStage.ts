@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
-import { runInteractiveStage } from "../stage/interactive.js";
-import { harvestObservations } from "../run/observations.js";
-import { modelForStageAtTier, type ComplexityTier } from "../routing/router.js";
+import { formatStageBanner, formatStageDone } from "../platform/terminal.js";
+import { type ComplexityTier, modelForStageAtTier } from "../routing/router.js";
 import { levelOneRouterInput, type RoutingDecision } from "../routing/routerInput.js";
 import { resolveComplexityTier } from "../routing/tierResolution.js";
+import { harvestObservations } from "../run/observations.js";
 import { appendRunLogEntry, runLogRouting, runLogStageEntries } from "../run/runLog.js";
+import { runInteractiveStage } from "../stage/interactive.js";
 import { runStage, type StageRunResult } from "../stage/stageSession.js";
-import { stageDefinitionByName, type PipelineStageDefinition, type StageName } from "../stage/stages.js";
-import { formatStageBanner, formatStageDone } from "../platform/terminal.js";
+import { type PipelineStageDefinition, type StageName, stageDefinitionByName } from "../stage/stages.js";
 
 export interface StandaloneStageRun {
   stageName: StageName;
@@ -52,7 +52,9 @@ export async function runStandaloneStage(standaloneStageRun: StandaloneStageRun)
     stageModelIdentifier = modelIdentifier;
     const runInteractively = standaloneStageRun.conversationalOnTerminal && process.stdin.isTTY === true;
     const stagePrompt = standaloneStageRun.buildPrompt(stageDefinition, runInteractively);
-    const bannerModelText = standaloneStageRun.bannerModelNote ? `${modelIdentifier}, ${standaloneStageRun.bannerModelNote}` : modelIdentifier;
+    const bannerModelText = standaloneStageRun.bannerModelNote
+      ? `${modelIdentifier}, ${standaloneStageRun.bannerModelNote}`
+      : modelIdentifier;
     console.log(formatStageBanner(stageName, bannerModelText, runInteractively ? "ai+human" : "ai"));
     const stageResult = await (runInteractively ? runInteractiveStage : runStage)(
       stageDefinition,

@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitRawOutput } from "../platform/git.js";
+import { countTddMarkers, strayNodeTodoLineNumbers } from "./tddMarkers.js";
 import { isTddStubPath } from "./tddPaths.js";
-import { strayNodeTodoLineNumbers, countTddMarkers } from "./tddMarkers.js";
 
 // tdd's file record is its own checkpoint commits (hooks.ts names them), so it survives
 // resume and needs no spec file; the unmark commit closes a round.
@@ -113,7 +113,11 @@ export function tddValidationFailures(repositoryDirectory: string, baseCommitSha
     if (currentText === undefined) continue;
     const remainingMarkers = countTddMarkers(currentText, relativePath) - countTddMarkers(preTddText ?? "", relativePath);
     if (remainingMarkers > 0) failures.push(`FAILED: ${remainingMarkers} tdd expected-failure marker(s) remain in ${relativePath}`);
-    const strayLineNumbers = strayNodeTodoLineNumbers(currentText, relativePath, addedLinesSince(repositoryDirectory, tddRecord.preTddSha, relativePath));
+    const strayLineNumbers = strayNodeTodoLineNumbers(
+      currentText,
+      relativePath,
+      addedLinesSince(repositoryDirectory, tddRecord.preTddSha, relativePath),
+    );
     if (strayLineNumbers.length > 0) {
       failures.push(
         `FAILED: { todo: true } outside a test declaration remains in ${relativePath} (line ${strayLineNumbers.join(", ")}) — remove the marker; spell test data of that shape another way`,
@@ -131,7 +135,15 @@ export function existingTestFilesChangedByTdd(repositoryDirectory: string, baseC
   if (!tddRecord?.unmarkCommitSha) return [];
   const tddTestPaths = tddRecord.filePaths.filter((relativePath) => !isTddStubPath(relativePath));
   if (tddTestPaths.length === 0) return [];
-  return git(repositoryDirectory, ["diff", "--numstat", "--no-renames", tddRecord.preTddSha, tddRecord.unmarkCommitSha, "--", ...tddTestPaths])
+  return git(repositoryDirectory, [
+    "diff",
+    "--numstat",
+    "--no-renames",
+    tddRecord.preTddSha,
+    tddRecord.unmarkCommitSha,
+    "--",
+    ...tddTestPaths,
+  ])
     .split("\n")
     .flatMap((numstatLine) => {
       const [, removedLineCount, changedPath] = numstatLine.split("\t");

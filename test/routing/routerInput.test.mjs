@@ -1,9 +1,8 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resolveComplexityTier } from "../../dist/routing/tierResolution.js";
+import { test } from "node:test";
 import { resolveTaskDescription } from "../../dist/pipeline/runStart.js";
 import { parseComplexityAnswer, parseComplexityTier } from "../../dist/routing/router.js";
 import {
@@ -15,6 +14,7 @@ import {
   routerInputForRun,
   routerTicketCharacterCap,
 } from "../../dist/routing/routerInput.js";
+import { resolveComplexityTier } from "../../dist/routing/tierResolution.js";
 import { runLogRouting } from "../../dist/run/runLog.js";
 import { issueTaskDescription, trackerTicketMarkdown } from "../../dist/tracker/tracker.js";
 
@@ -156,7 +156,14 @@ test("a routed run records tier, given and judged level, sufficiency and why in 
 test("an unreported self-report records as unreported and never blocks routing", async () => {
   const specDirectory = specDirectoryWithIssue(undefined);
   const stubWithoutReport = async () => ({ complexityTier: "trivial", costUsd: 0, durationMs: 1 });
-  const routingDecision = await resolveComplexityTier(levelOneRouterInput("task"), specDirectory, specDirectory, [], undefined, stubWithoutReport);
+  const routingDecision = await resolveComplexityTier(
+    levelOneRouterInput("task"),
+    specDirectory,
+    specDirectory,
+    [],
+    undefined,
+    stubWithoutReport,
+  );
   assert.equal(routingDecision.complexityTier, "trivial");
   assert.equal(
     readFileSync(join(specDirectory, "complexity.md"), "utf8"),

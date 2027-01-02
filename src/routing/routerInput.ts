@@ -1,12 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  issueExtrasFileName,
-  issueFileName,
-  requirementsFileName,
-  ticketSummaryFileName,
-} from "../specification/specFileNames.js";
-import { childTicketSections, issueTaskDescription, trackerTicketMarkdown, type TrackerTicket } from "../tracker/tracker.js";
+import { issueExtrasFileName, issueFileName, requirementsFileName, ticketSummaryFileName } from "../specification/specFileNames.js";
+import { childTicketSections, issueTaskDescription, type TrackerTicket, trackerTicketMarkdown } from "../tracker/tracker.js";
 import type { ComplexityTier } from "./router.js";
 
 // Level 1: the task text alone (runs without --issue, review, tickets). Level 2: the task
@@ -117,10 +112,7 @@ export function routerInputForRun(taskText: string, specDirectory: string): Task
 }
 
 export function routerInputForTicket(trackerTicket: TrackerTicket, extraInstructions: string): TaskRouterInput {
-  return composeRouterInput(
-    issueTaskDescription(trackerTicket, extraInstructions),
-    trackerTicketMarkdown(trackerTicket),
-  );
+  return composeRouterInput(issueTaskDescription(trackerTicket, extraInstructions), trackerTicketMarkdown(trackerTicket));
 }
 
 // The cap is the ticket's: a requirements document longer than a ticket is already a deep job.
@@ -163,8 +155,7 @@ export function parseRouterSelfReport(answerText: string): RouterSelfReport {
   const contextWhy = levelMatch?.[2].trim().slice(0, contextWhyCharacterCap) || null;
 
   const sufficiencyValue = reportLineValue(answerText, "CONTEXT-SUFFICIENCY")?.toLowerCase();
-  const sufficiencyMatch =
-    sufficiencyValue === undefined ? null : /^[*_]*(not[-\s_]enough|too[-\s_]much|enough)\b/.exec(sufficiencyValue);
+  const sufficiencyMatch = sufficiencyValue === undefined ? null : /^[*_]*(not[-\s_]enough|too[-\s_]much|enough)\b/.exec(sufficiencyValue);
 
   return {
     judgedContextLevel: contextLevels.find((contextLevel) => contextLevel === Number(levelMatch?.[1])) ?? null,
